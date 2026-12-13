@@ -23,7 +23,9 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
         mwByCompany: Object.fromEntries(s.companies.map((c) => [c.id, D.ASSET_TYPES.reduce((n, a) => n + c.holdings[t.spec.id][a] * D.ASSETS[a].mw, 0)])),
         holdings: Object.fromEntries(s.companies.map((c) => [c.id, { ...c.holdings[t.spec.id] }])),
         stress: t.stress, gridValue: s.gridValue(t.spec.id),
-        estimate: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateYearly(t.spec.id, a)])) as Record<D.AssetType, number>,
+        estimate: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateYearly(t.spec.id, a, me)])) as Record<D.AssetType, number>,
+        estimateByProduct: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateByProduct(t.spec.id, a, me)])) as Record<D.AssetType, Record<D.Product, number | null>>,
+        localCeiling: D.LOCAL_MARKET.krPerMwSeason, localAnnounced: !!t.announced,
         pendingMine: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.pending(me, a, t.spec.id)])) as Record<D.AssetType, number>,
       };
     }),
@@ -32,7 +34,12 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
       const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0;
       return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: c.staff, bankrupt: c.bankrupt, active: s.active(c), income12 };
     }),
-    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: D.FINANCE.creditLimit, batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, perf: me.perf, batteryResale: D.batteryResale(s.year), releaseFeeShare: D.RELEASE_FEE_SHARE, ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
+    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: D.FINANCE.creditLimit, batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline,
+      assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { ...me.assign[t.id], ...me.assignNext[t.id] }])) as Record<string, Record<D.AssetType, D.Product>>,
+      assignNow: me.assign, bids: me.bids,
+      locked: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.locked(me, t.id, a)]))])) as Record<string, Record<D.AssetType, boolean>>,
+      research: me.research, perf: me.perf, batteryResale: D.batteryResale(s.year), releaseFeeShare: D.RELEASE_FEE_SHARE, ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
+    tenders: s.tenders, winterCeiling: D.WINTER_RESERVE.krPerMwSeason, winterNeedMw: D.WINTER_RESERVE.mwBoughtByZone, research: s.researchView(me),
     result, events,
   };
 }

@@ -1,0 +1,36 @@
+#research { position: fixed; inset: 0; display: none; place-items: center; background: #0b1110b0; z-index: 4; }
+#research.open { display: grid; }
+#research .sheet { position: relative; width: min(1180px, 96vw); max-height: 90vh; overflow: auto; background: var(--ink-2); border: 1px solid var(--amber); border-radius: 6px; padding: 18px 22px; }
+#research .close { position: absolute; right: 16px; top: 14px; }
+#research .head { display: flex; align-items: center; gap: 12px; margin: 4px 0 4px; min-height: 22px; }
+#research .head b { font-weight: 600; }
+#research .head .rbar { flex: 1; max-width: 320px; }
+#research .rbar { height: 6px; background: #2a3b37; border-radius: 3px; overflow: hidden; }
+#research .rbar i { display: block; height: 100%; background: var(--amber); }
+#research .muted { color: var(--muted); }
+#research .timeline { overflow-x: auto; margin-top: 12px; padding-bottom: 6px; }
+#research .grid { position: relative; display: grid; grid-template-columns: repeat(15, 76px); grid-auto-rows: auto; gap: 10px 0; min-width: 1140px; }
+#research .yr { grid-row: 1; text-align: left; color: var(--muted); font-size: 10px; letter-spacing: .06em; border-left: 1px solid #2a3b37; padding: 0 0 4px 5px; }
+#research .yr.now { color: var(--amber); border-left-color: var(--amber); }
+#research .yr.past { color: #56675f; }
+#research .nowline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--amber); opacity: .55; pointer-events: none; }
+#research .card { margin-right: 10px; background: #18231f; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 4px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+#research .card h4 { margin: 0; font-family: Georgia, "Iowan Old Style", serif; font-size: 14px; font-weight: 400; color: var(--paper); }
+#research .card p { margin: 0; font-size: 11.5px; color: var(--muted); }
+#research .card .effect { color: var(--paper); }
+#research .card .meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+#research .chip { font-size: 10px; letter-spacing: .03em; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+#research .chip.need { border-color: var(--amber); color: var(--amber); }
+#research .chip.ok { border-color: var(--green); color: var(--green); }
+#research .card button { margin-top: 4px; padding: 4px 8px; font-size: 12px; }
+#research .card .pm { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+#research .card.done { border-left-color: var(--green); }
+#research .card.done h4::after { content: " ✓"; color: var(--green); }
+#research .card.standard { border-left-color: var(--blue); opacity: .8; }
+#research .card.active { border-color: var(--amber); border-left-color: var(--amber); }
+#research .card.available { border-left-color: var(--amber); }
+#research .card.needs { border-left-color: #6b5a34; }
+#research .card.future { opacity: .55; border-style: dashed; }
+#research .state { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+#research .card.done .state { color: var(--green); } #research .card.active .state, #research .card.available .state { color: var(--amber); } #research .card.standard .state { color: var(--blue); }
+#research .note { margin-top: 12px; }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, PLAYER_BOTS } from '../src/sim/bots.ts';
 import * as D from '../src/sim/data.ts';
+import { Simulation } from '../src/sim/sim.ts';
 
 const play = (seed: number, key: string) => newGame(seed, PLAYER_BOTS[key].bot).run();
 const cache = new Map<string, ReturnType<typeof play>>();
@@ -38,6 +39,10 @@ for (const seed of [1, 2, 3]) {
     const aware = game(seed, 'careful').company('player'); const blind = game(seed, 'anywhere').company('player');
     assert.ok(blind.bankrupt || blind.cash < 0.5 * aware.cash);
     for (const y of [2013, 2014, 2015, 2016]) if (blind.ledger[y]) assert.ok(Object.values(blind.ledger[y]).reduce((a, b) => a + b, 0) < 0, `signing anywhere loses money in ${y}`);
+  });
+  test(`seed ${seed}: working the portfolio beats signing and forgetting`, () => {
+    const worked = game(seed, 'careful').company('player'); const left = game(seed, 'static').company('player');
+    assert.ok(left.cash < 0.7 * worked.cash, `${left.cash} vs ${worked.cash}: reassigning, bidding and research must pay`);
   });
   test(`seed ${seed}: the fast reserve saturates`, () => {
     const s = game(seed, 'careful').stats; const y = (n: number) => s.find((x) => x.year === n)!;
@@ -104,4 +109,132 @@ test('contracts can be ended and batteries sold', () => {
   cash = me.cash;
   assert.equal(sim.act(me, { type: 'sellBattery', town: 'T04', count: 1 }), true);
   assert.equal(me.holdings.T04.battery, 0); assert.equal(me.cash, cash + D.batteryResale(sim.year));
+});
+
+// ---------- value stacking, bidding and research ----------
+/** A world with companies that only do what the test tells them. */
+const bare = (...ids: string[]) => new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) });
+const MONTH_START_DAY = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+/** Runs up to, but not into, the first hour of a month: the next step() does that month's start-of-month work. */
+const until = (sim: Simulation, year: number, month = 0) => { const h = (year - D.START_YEAR) * 8760 + MONTH_START_DAY[month] * 24; while (sim.hour < h) sim.step(); };
+const income = (l: Record<string, number>) => ({ winter: l.winter, tariff: l.tariff, fast: l.fast, local: l.local, trade: l.arbitrage });
+
+test('a group earns only from the product it is assigned to', () => {
+  const sim = bare('a', 'b'); const a = sim.company('a'); const b = sim.company('b'); sim.step();
+  a.holdings.T05.industry = 1; a.assign.T05.industry = 'tariff';
+  b.holdings.T04.industry = 1; b.assign.T04.industry = 'winter';
+  until(sim, 2014);
+  const ia = income(a.ledger[2013]); const ib = income(b.ledger[2013]);
+  assert.ok(ia.tariff > 100_000); assert.equal(ia.winter, 0); assert.equal(ia.fast + ia.local + ia.trade, 0);
+  assert.ok(ib.winter > 100_000); assert.equal(ib.tariff, 0); assert.equal(ib.fast + ib.local + ib.trade, 0);
+});
+test('a change of product waits for the next month, and ineligible products are refused', () => {
+  const sim = bare('a'); const a = sim.company('a'); sim.step();
+  a.holdings.T05.industry = 1; a.assign.T05.industry = 'tariff';
+  assert.equal(sim.act(a, { type: 'assign', town: 'T05', asset: 'industry', product: 'fast' }), false);
+  assert.equal(sim.act(a, { type: 'assign', town: 'T05', asset: 'industry', product: 'trade' }), false);
+  assert.equal(sim.act(a, { type: 'assign', town: 'T05', asset: 'industry', product: 'local' }), false, 'no local markets before 2019');
+  assert.equal(sim.act(a, { type: 'assign', town: 'T05', asset: 'industry', product: 'winter' }), true);
+  assert.equal(a.assign.T05.industry, 'tariff');
+  until(sim, 2012, 1); sim.step();
+  assert.equal(a.assign.T05.industry, 'winter');
+});
+test('tenders are pay-as-bid: the cheapest win, losers earn nothing, winners are locked for the season', () => {
+  const sim = bare('a', 'b', 'c'); const [a, b, c] = ['a', 'b', 'c'].map((id) => sim.company(id)); sim.step();
+  a.holdings.T04.industry = 2; a.assign.T04.industry = 'winter';
+  b.holdings.T05.industry = 1; b.assign.T05.industry = 'winter'; b.holdings.T08.industry = 1; b.assign.T08.industry = 'winter';
+  c.holdings.T06.industry = 2; c.assign.T06.industry = 'winter';
+  assert.equal(sim.act(a, { type: 'bid', market: 'winter', key: 'FM4', level: 0.5 }), true);
+  assert.equal(sim.act(b, { type: 'bid', market: 'winter', key: 'FM4', level: 0.8 }), true);
+  assert.equal(sim.act(c, { type: 'bid', market: 'winter', key: 'FM4', level: 1 }), true);
+  until(sim, 2012, 10); sim.step();
+  const t = sim.tenders.find((x) => x.market === 'winter' && x.key === 'FM4')!;
+  const need = D.WINTER_RESERVE.mwBoughtByZone.FM4; assert.equal(t.needMw, need); assert.equal(t.ceilingKrPerMw, D.WINTER_RESERVE.krPerMwSeason);
+  const won = Object.fromEntries(t.offers.map((o) => [o.company, o.wonMw]));
+  assert.equal(won.a, 10); assert.equal(won.b, need - 10); assert.equal(won.c, 0);
+  assert.equal(sim.locked(a, 'T04', 'industry'), true); assert.equal(sim.locked(c, 'T06', 'industry'), false);
+  assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'industry', product: 'tariff' }), false, 'locked');
+  assert.equal(sim.act(c, { type: 'assign', town: 'T06', asset: 'industry', product: 'tariff' }), true, 'the loser may move on');
+  const before = { a: a.ledger[2012].winter, b: b.ledger[2012].winter };
+  until(sim, 2013, 3);
+  const season = (x: typeof a) => x.ledger[2012].winter + x.ledger[2013].winter;
+  assert.equal(season(c), 0);
+  // Availability pay is bid x ceiling x share per won MW; activations in scarce hours come on top.
+  const base = (mw: number, bid: number) => mw * bid * D.WINTER_RESERVE.krPerMwSeason * D.ASSETS.industry.share;
+  assert.ok(season(a) - before.a >= base(10, 0.5) - 1 && season(a) - before.a < base(10, 0.5) * 1.5, `a earned ${season(a) - before.a}`);
+  assert.ok(season(b) - before.b >= base(need - 10, 0.8) - 1 && season(b) - before.b < base(need - 10, 0.8) * 1.5);
+  assert.equal(sim.locked(a, 'T04', 'industry'), false, 'free again after the season');
+  assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'industry', product: 'tariff' }), true);
+});
+test('equal bids share the need pro rata', () => {
+  const sim = bare('a', 'b'); const a = sim.company('a'); const b = sim.company('b'); sim.step();
+  a.holdings.T04.industry = 4; a.assign.T04.industry = 'winter'; b.holdings.T05.industry = 2; b.assign.T05.industry = 'winter';
+  until(sim, 2012, 10); sim.step();
+  const need = D.WINTER_RESERVE.mwBoughtByZone.FM4;
+  assert.ok(Math.abs(sim.winterAlloc.FM4.a - (need * 20) / 30) < 1e-9); assert.ok(Math.abs(sim.winterAlloc.FM4.b - (need * 10) / 30) < 1e-9);
+});
+test('bids are kept within bounds', () => {
+  const sim = bare('a'); const a = sim.company('a'); sim.step();
+  assert.equal(a.bids.winter.FM4, D.BID.default);
+  assert.equal(sim.act(a, { type: 'bid', market: 'winter', key: 'FM4', level: 5 }), true); assert.equal(a.bids.winter.FM4, D.BID.max);
+  assert.equal(sim.act(a, { type: 'bid', market: 'local', key: 'T05', level: 0 }), true); assert.equal(a.bids.local.T05, D.BID.min);
+  assert.equal(sim.act(a, { type: 'bid', market: 'local', key: 'nowhere', level: 0.5 }), false);
+  assert.equal(sim.act(a, { type: 'bid', market: 'winter', key: 'FM9', level: 0.5 }), false);
+  assert.equal(sim.act(a, { type: 'bid', market: 'winter', key: 'FM4', level: NaN }), false);
+});
+test('local markets are announced in October, tendered in November and pay only assigned groups', () => {
+  const sim = bare('a', 'b'); const a = sim.company('a'); const b = sim.company('b');
+  let town: string | undefined;
+  while (!town && !sim.finished) { sim.step(); if (sim.month === 9) town = sim.towns.find((t) => t.announced)?.spec.id; }
+  assert.ok(town, 'some town gets a local tender'); assert.ok(sim.year >= D.LOCAL_MARKET.opens);
+  const y = sim.year;
+  a.holdings[town!].freezer = 3; b.holdings[town!].freezer = 3; b.assign[town!].freezer = 'tariff';
+  assert.ok((sim.estimateByProduct(town!, 'freezer', a).local ?? 0) > -D.SERVICE_COST.freezer);
+  assert.equal(sim.act(a, { type: 'assign', town: town!, asset: 'freezer', product: 'local' }), true);
+  until(sim, y, 11);
+  assert.ok(a.ledger[y].local > 0); assert.equal(b.ledger[y].local, 0);
+  assert.equal(sim.locked(a, town!, 'freezer'), true);
+});
+test('research costs money, takes time and then changes the company', () => {
+  const sim = bare('a'); const a = sim.company('a'); sim.step();
+  for (const t of ['T04', 'T05', 'T08']) a.holdings[t].freezer = 10;
+  const staff = sim.staffRequired(a); const cash = a.cash;
+  assert.equal(sim.act(a, { type: 'research', id: 'platform' }), false, 'not on the market in 2012');
+  assert.equal(sim.act(a, { type: 'research', id: 'nonsense' }), false);
+  assert.equal(sim.act(a, { type: 'research', id: 'metering' }), true);
+  assert.equal(a.cash, cash - D.RESEARCH.metering.cost); assert.equal(a.ledger[2012].research, -D.RESEARCH.metering.cost);
+  assert.equal(sim.act(a, { type: 'research', id: 'metering' }), false, 'already under way');
+  assert.equal(sim.has(a, 'metering'), false);
+  while (sim.hour < D.RESEARCH.metering.months * 730 + 48) sim.step();
+  assert.equal(sim.has(a, 'metering'), true); assert.equal(a.research.active, undefined);
+  until(sim, 2014);
+  assert.equal(sim.act(a, { type: 'research', id: 'platform' }), true);
+  assert.equal(sim.act(a, { type: 'research', id: 'forecasting' }), false, 'one project at a time');
+  until(sim, 2015);
+  assert.equal(sim.has(a, 'platform'), true); assert.ok(sim.staffRequired(a) < staff, 'the platform lets fewer people run the same portfolio');
+});
+test('research has requirements, and technology becomes standard for free', () => {
+  const sim = bare('a'); const a = sim.company('a'); until(sim, 2014);
+  assert.equal(sim.act(a, { type: 'research', id: 'platform' }), false, 'needs metering first');
+  assert.equal(sim.researchView(a).find((r) => r.id === 'platform')!.state, 'needs');
+  assert.ok(D.researchCost('metering', 2014) < D.RESEARCH.metering.cost, 'older technology is cheaper');
+  until(sim, D.standardFrom('metering'));
+  assert.equal(sim.has(a, 'metering'), true); assert.equal(D.researchCost('metering', sim.year), 0);
+  assert.equal(sim.researchView(a).find((r) => r.id === 'metering')!.state, 'standard');
+  assert.equal(sim.act(a, { type: 'research', id: 'metering' }), false, 'nothing left to buy');
+  assert.equal(a.ledger[sim.year]?.research ?? 0, 0);
+});
+test('loads need prequalification research for the fast reserve, batteries do not', () => {
+  const sim = bare('a', 'b'); const a = sim.company('a'); const b = sim.company('b'); until(sim, 2017);
+  for (const c of [a, b]) { c.holdings.T04.freezer = 5; c.holdings.T04.battery = 1; }
+  b.research.done.push('metering', 'platform', 'fastPrequal');
+  assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'freezer', product: 'fast' }), false);
+  assert.equal(sim.estimateByProduct('T04', 'freezer', a).fast, null);
+  assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'battery', product: 'fast' }), true);
+  assert.equal(sim.act(b, { type: 'assign', town: 'T04', asset: 'freezer', product: 'fast' }), true);
+  until(sim, 2018);
+  assert.ok(b.perf.T04.freezer.lastYear > a.perf.T04.freezer.lastYear);
+  assert.ok(a.ledger[2017].fast > 0, 'the battery earns in the fast reserve');
+  until(sim, D.standardFrom('fastPrequal'));
+  assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'freezer', product: 'fast' }), true, 'standard for everyone by then');
 });

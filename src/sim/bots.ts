@@ -16,7 +16,7 @@ function recruitUpTo(sim: Simulation, me: Company, asset: Small, target: number,
   for (const town of order(sim)) {
     if (need <= 0) break;
     const n = Math.min(need, sim.freeSites(town, asset));
-    if (sim.estimateYearly(town, asset) < minEstimate) continue;
+    if (sim.estimateYearly(town, asset, me) < minEstimate) continue;
     if (n <= 0 || cash - n * D.ASSETS[asset].recruitCost < buffer - D.FINANCE.creditLimit * 0.4) continue;
     out.push({ type: 'recruit', town, asset, count: n }); need -= n; cash -= n * D.ASSETS[asset].recruitCost;
   }
@@ -28,12 +28,61 @@ const staffUp = (sim: Simulation, me: Company): Action => ({ type: 'setStaff', s
 const WORTH_IT = 55_000;
 /** Grid-aware: signs only where the expected income covers its share of staff, most strained towns first. */
 const pick = (sim: Simulation, me: Company, asset: Small, target: number): Action[] => recruitUpTo(sim, me, asset, target, 1, 500_000, townsByStress, WORTH_IT);
-export const careful: Bot = (sim, me) => [
+/** Signs customers where the grid needs them but never touches assignments, bids or research after that. */
+export const carefulStatic: Bot = (sim, me) => [
   staffUp(sim, me),
   ...pick(sim, me, 'industry', 5),
   ...pick(sim, me, 'freezer', 20),
   ...pick(sim, me, 'heatpump', 30),
   ...pick(sim, me, 'ev', 20),
+];
+
+/** The product a group will serve next month. */
+const planned = (c: Company, town: string, asset: D.AssetType): D.Product => c.assignNext[town][asset] ?? c.assign[town][asset];
+/** Moves every unlocked group to the product that pays best for the coming months. */
+export function autoAssign(sim: Simulation, me: Company): Action[] {
+  const out: Action[] = [];
+  for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
+    if (!me.holdings[t.id][a] || sim.locked(me, t.id, a)) continue;
+    const best = sim.bestProduct(me, t.id, a);
+    if (best !== planned(me, t.id, a)) out.push({ type: 'assign', town: t.id, asset: a, product: best });
+  }
+  return out;
+}
+/** Bids in October: the ceiling when nobody competes, lower the more MW is chasing the need. undercut is the company's own extra discount. */
+export function autoBid(sim: Simulation, me: Company, undercut: number): Action[] {
+  if (sim.month !== 9) return [];
+  const out: Action[] = [];
+  const level = (offered: number, need: number) => (offered <= need + 1e-6 ? 1 : Math.max(D.BID.min, 0.92 - 0.3 * Math.min(1, offered / need - 1) - undercut));
+  for (const z of ['FM3', 'FM4'] as const) {
+    const offered = sim.companies.reduce((n, c) => n + (sim.active(c) ? D.TOWNS.reduce((m, t) => m + (t.zone === z && planned(c, t.id, 'industry') === 'winter' ? c.holdings[t.id].industry * D.ASSETS.industry.mw : 0), 0) : 0), 0);
+    out.push({ type: 'bid', market: 'winter', key: z, level: level(offered, D.WINTER_RESERVE.mwBoughtByZone[z]) });
+  }
+  for (const t of sim.towns) {
+    if (!t.announced) continue;
+    const offered = sim.companies.reduce((n, c) => n + (sim.active(c) ? D.ASSET_TYPES.reduce((m, a) => m + (planned(c, t.spec.id, a) === 'local' ? c.holdings[t.spec.id][a] * D.ASSETS[a].mw : 0), 0) : 0), 0);
+    out.push({ type: 'bid', market: 'local', key: t.spec.id, level: level(offered, t.needMw) });
+  }
+  return out;
+}
+/** Starts the first technology in the list that is open and affordable with a cash buffer left over. */
+export function autoResearch(sim: Simulation, me: Company, order: D.ResearchId[], buffer: number): Action[] {
+  if (me.research.active) return [];
+  for (const id of order) {
+    const r = D.RESEARCH[id];
+    if (sim.has(me, id) || sim.year < r.availableFrom || (r.requires ?? []).some((q) => !sim.has(me, q))) continue;
+    if (me.cash - D.researchCost(id, sim.year) < buffer) return [];
+    return [{ type: 'research', id }];
+  }
+  return [];
+}
+const RESEARCH_ORDER: D.ResearchId[] = ['metering', 'platform', 'fastPrequal', 'forecasting', 'optimizer', 'onboarding', 'trading'];
+/** Grid-aware customers, plus the running work: reassign every group to its best product, bid to win, and invest in tools. */
+export const careful: Bot = (sim, me) => [
+  ...carefulStatic(sim, me),
+  ...autoAssign(sim, me),
+  ...autoBid(sim, me, 0.06),
+  ...autoResearch(sim, me, RESEARCH_ORDER, 1_200_000),
 ];
 
 const buyBatteries = (sim: Simulation, me: Company, n: number): Action[] => {
@@ -78,17 +127,22 @@ export const rivalAggregator: Bot = (sim, me) => [
   ...rivalPick(sim, me, 'freezer', 14, 1_000_000),
   ...rivalPick(sim, me, 'heatpump', 18, 1_000_000),
   ...rivalPick(sim, me, 'ev', 12, 1_000_000),
+  ...autoAssign(sim, me),
+  ...autoBid(sim, me, 0.03),
+  ...autoResearch(sim, me, ['metering', 'platform', 'fastPrequal', 'forecasting', 'onboarding', 'optimizer'], 2_000_000),
 ];
-/** Voltbjörn: a few well-placed customers, and batteries whenever last year's fast-reserve income would pay one back within four years. */
+/** Voltbjörn: a few well-placed customers, and batteries while one is expected to pay back within five years. */
 export const rivalBatteryInvestor: Bot = (sim, me) => {
-  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'freezer', 8, 2_000_000), ...rivalPick(sim, me, 'ev', 6, 2_000_000)];
+  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'freezer', 8, 2_000_000), ...rivalPick(sim, me, 'ev', 6, 2_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0), ...autoResearch(sim, me, ['platform', 'fastPrequal', 'forecasting', 'trading'], 4_000_000)];
   const capex = D.batteryCapex(sim.year);
-  if (sim.year >= 2017 && sim.month % 3 === 0 && sim.year <= 2021 && sim.lastFastKrPerMwYear() * 3 > capex && me.cash > capex * 0.6) out.push(...buyBatteries(sim, me, 1));
+  const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
+  if (sim.year >= 2017 && sim.year <= 2021 && sim.month % 3 === 0 && sim.estimateYearly(town, 'battery', me) * 5 > capex && me.cash > capex * 0.5) out.push({ type: 'buyBattery', town, count: 1 });
   return out;
 };
 
 export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
   careful: { label: 'Script: sign customers, buy no batteries', bot: careful },
+  static: { label: 'Script: sign customers, never reassign or research', bot: carefulStatic },
   timed: { label: 'Script: customers + a battery a year 2018-21', bot: timedBatteries },
   late: { label: 'Script: customers + late battery rush 2022-24', bot: lateRush },
   early: { label: 'Script: bet on batteries early, 2014-15', bot: earlyBatteries },
@@ -101,7 +155,7 @@ export function newGame(seed: number, playerBot?: Bot): Simulation {
   return new SimulationCtor({ seed, companies: [
     { id: 'player', name: 'Your company', bot: playerBot },
     { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013 },
-    { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 8_000_000 },
+    { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 10_000_000 },
   ] });
 }
 import { Simulation as SimulationCtor } from './sim.ts';

@@ -5,6 +5,8 @@ import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
+import { createMarkets } from './markets.ts';
+import { createResearch, researchSummary } from './research.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -15,9 +17,10 @@ const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToWorker) => worker.postMessage(m);
 const map = new MapView();
+const markets = createMarkets(send); const research = createResearch(send);
 let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0;
 
-const SPEEDS: [string, number][] = [['Pause', 0], ['Day / s', 24], ['Week / s', 168], ['Month / s', 720], ['Year / 2 s', 4380]];
+const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
 const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['loading', 'Grid loading', 'How hard each line and transformer is working. Dots move faster as load rises.', 'linear-gradient(90deg,#2f7fd0,#f2f2f2,#ff9a2e,#e0261c)', ['idle', 'at limit']],
   ['price', 'Prices', 'Wholesale price in each zone, and towns where the grid company is buying local flexibility.', 'linear-gradient(90deg,#f1e4ff,#a66bff,#4a1fb8)', ['0', '1,300 kr/MWh']],
@@ -30,9 +33,9 @@ function buildChrome(): void {
   $('topbar').innerHTML = `<span class="brand">Fjällmark</span><span class="date" id="date"></span>
     <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}">${l}</button>`).join('')}</span>
     <span class="stat"><small>Your cash</small><b id="s-cash"></b></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
-    <span class="stat"><small>Temperature</small><b id="s-temp"></b></span><span class="stat"><small>Fast reserve / MW</small><b id="s-fast"></b></span>
+    
     <span class="spacer"></span>
-    <button id="portfolio-btn" title="Every group of assets you hold, worst first">Assets</button><button id="finance-btn">Finances</button>
+    <button id="portfolio-btn" title="Every group of assets you hold, worst first">Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">Markets</button><button id="research-btn" title="Tools and technology">Research</button><button id="finance-btn">Finances</button>
     <span class="stat"><small>Played by</small><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
     <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
   $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
@@ -44,6 +47,8 @@ function buildChrome(): void {
   $('restart').addEventListener('click', () => { seed = 1 + Math.floor(Math.random() * 9999); start(); });
   window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
   $('finance-btn').addEventListener('click', () => { financeOpen = !financeOpen; renderFinance(); });
+  $('markets-btn').addEventListener('click', () => { markets.toggle(); if (snap) markets.update(snap); });
+  $('research-btn').addEventListener('click', () => { research.toggle(); if (snap) research.update(snap); });
   $('finance').addEventListener('pointerdown', (e) => { if (e.target === $('finance') || (e.target as HTMLElement).closest('[data-close]')) { financeOpen = false; renderFinance(); } });
   // pointerdown, not click: the panel is redrawn several times a second and a click can lose its button halfway.
   const onAct = (e: PointerEvent): void => {
@@ -51,6 +56,8 @@ function buildChrome(): void {
     const [kind, a, b2] = b.dataset.act!.split(':');
     if (kind === 'finance') { financeOpen = true; renderFinance(); return; }
     if (kind === 'portfolio') { portfolioOpen = true; renderPortfolio(); return; }
+    if (kind === 'markets') { markets.open(); markets.update(snap); return; }
+    if (kind === 'research') { research.open(); research.update(snap); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
       : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1 }
       : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1 }
@@ -125,8 +132,10 @@ function toast(text: string, bad = false, ms = 2600): void {
 }
 function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
-  if (a.type === 'setStaff') return;
+  if (a.type === 'setStaff' || a.type === 'bid') return;
+  if (a.type === 'research') { const r0 = s.research.find((x) => x.id === a.id); toast(r.ok ? `Research started: ${r0?.name ?? a.id}, ready in about ${r0?.months ?? '?'} months.` : 'That research could not be started.', !r.ok); return; }
   const town = TOWNS.find((t) => t.id === a.town)!.name;
+  if (a.type === 'assign') { if (!r.ok) toast(`That group in ${town} cannot switch product now.`, true); return; }
   if (a.type === 'release') { toast(r.ok ? `Contract ended: ${short(ASSETS[a.asset].label)} in ${town}.` : 'The contract could not be ended.', !r.ok); return; }
   if (a.type === 'sellBattery') { toast(r.ok ? `Battery sold in ${town} for ${money(s.player.batteryResale)}.` : 'The battery could not be sold.', !r.ok); return; }
   if (a.type === 'recruit') toast(r.ok ? `Signed: ${short(ASSETS[a.asset].label)} in ${town}. Qualification and testing take ~${leadMonths(a.asset, s.year)} months.` : 'The contract could not be signed.', !r.ok);
@@ -134,7 +143,7 @@ function announce(s: Snapshot): void {
 }
 
 const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['arbitrage', 'Battery price trading'],
-  ['penalties', 'Penalties for failed delivery'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['capex', 'Batteries bought']];
+  ['penalties', 'Penalties for failed delivery'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['capex', 'Batteries bought']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 function renderFinance(): void {
   const el = $('finance'); el.className = financeOpen ? 'open' : ''; if (!financeOpen || !snap) return;
@@ -201,8 +210,6 @@ function renderTop(s: Snapshot): void {
   $('date').textContent = s.finished ? 'End of 2026' : `${s.day} ${MONTHS[s.month]} ${s.year}`;
   $('s-cash').textContent = me.bankrupt ? 'Bankrupt' : money(me.cash); $('s-cash').style.color = me.cash < 0 ? 'var(--red)' : '';
   $('s-mw').textContent = `${me.mw.toFixed(1)} MW · ${me.sites} sites`;
-  $('s-temp').textContent = `${s.temp.toFixed(0)} °C`;
-  $('s-fast').textContent = s.fastOpen ? money(s.fastKrPerMwYear) : 'not open yet';
 }
 function addEvents(s: Snapshot): void {
   const list = $('feed-list');
@@ -232,7 +239,7 @@ function companyBlock(s: Snapshot): string {
     <div class="kv"><span>Needed to run the portfolio</span><b>${p.staffRequired}</b></div><div class="kv"><span>Contracts you can still sign this month</span><b>${p.recruitsLeft}</b></div>
     ${runway(s)}<div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
-    <button class="wide" data-act="portfolio">Assets and portfolio</button><button class="wide" data-act="finance">Open finances</button>
+    <div class="note">${researchSummary(s)}</div><button class="wide" data-act="markets">Markets and bids</button><button class="wide" data-act="research">Research</button><button class="wide" data-act="portfolio">Assets and portfolio</button><button class="wide" data-act="finance">Open finances</button>
     <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
 }
 function riskAttr(s: Snapshot, why: string, cost: number, months: number): string {
@@ -286,6 +293,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
+  markets.update(snap); research.update(snap);
 };
 buildChrome();
 map.onSelect = () => { if (snap) renderPanel(snap); };

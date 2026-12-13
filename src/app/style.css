@@ -77,3 +77,4 @@ button.link { background: none; border: none; padding: 0; color: var(--amber); t
 button.risky { border-color: var(--red); color: #f0b9ab; }
 b.neg, span.neg { color: #e89a86; } b.pos { color: var(--green); }
 #postmortem { z-index: 6; } #postmortem .sheet { width: min(720px, 94vw); border-color: var(--red); } #postmortem p { margin: 6px 0; } #postmortem h2 { color: #e89a86; }
+#topbar button { padding: 5px 9px; } .speed::before { content: "Speed"; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; align-self: center; margin-right: 4px; }
