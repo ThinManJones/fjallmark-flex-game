@@ -19,10 +19,10 @@ let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let fi
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day / s', 24], ['Week / s', 168], ['Month / s', 720], ['Year / 2 s', 4380]];
 const LENSES: [Lens, string, string, string, [string, string]][] = [
-  ['loading', 'Grid loading', 'How hard each line and transformer is working. Dots move faster as load rises.', 'linear-gradient(90deg,#5fa8b5,#9cc7a0,#e9c35c,#d6583f)', ['idle', 'at limit']],
-  ['price', 'Prices', 'Wholesale price in each zone, and towns where the grid company is buying local flexibility.', 'linear-gradient(90deg,#6fae8a,#e9c35c,#d6583f)', ['0', '1,300 kr/MWh']],
-  ['potential', 'Flexibility potential', 'Flexible customers nobody has signed yet. Bigger halo, more megawatts.', 'linear-gradient(90deg,#8fbf7a33,#8fbf7a)', ['little', 'a lot']],
-  ['value', 'Grid value', 'Where helping the grid pays. Strained transformers pay more for flexibility.', 'linear-gradient(90deg,#6fae8a,#e9c35c,#d6583f)', ['little', 'a lot']],
+  ['loading', 'Grid loading', 'How hard each line and transformer is working. Dots move faster as load rises.', 'linear-gradient(90deg,#2f7fd0,#f2f2f2,#ff9a2e,#e0261c)', ['idle', 'at limit']],
+  ['price', 'Prices', 'Wholesale price in each zone, and towns where the grid company is buying local flexibility.', 'linear-gradient(90deg,#f1e4ff,#a66bff,#4a1fb8)', ['0', '1,300 kr/MWh']],
+  ['potential', 'Flexibility potential', 'Flexible customers nobody has signed yet. Bigger halo, more megawatts.', 'linear-gradient(90deg,#25d6e833,#25d6e8)', ['little', 'a lot']],
+  ['value', 'Grid value', 'Where helping the grid pays. Strained transformers pay more for flexibility.', 'linear-gradient(90deg,#cfd4d2,#ff4fa3,#b3002d)', ['little', 'a lot']],
   ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 33%,${css(COMPANY_COLORS.fjordflex)} 33% 66%,${css(COMPANY_COLORS.voltbjorn)} 66%)`, ['you · Fjordflex · Voltbjörn', '']],
 ];
 
@@ -128,7 +128,7 @@ function renderPortfolio(): void {
       const A = ASSETS[g.a]; const bat = g.a === 'battery';
       const btn = bat ? `<button data-act="sell:${g.t.id}" ${g.n ? '' : 'disabled'}>${g.n ? `Sell · ${money(p.batteryResale)}` : 'on order'}</button>`
         : `<button data-act="release:${g.t.id}:${g.a}" ${g.n ? '' : 'disabled'}>${g.n ? `End contract · fee ${money(releaseFee(s, g.a))}` : 'in qualification'}</button>`;
-      return `<tr class="${g.n && g.rank < -500 ? 'loser' : g.n && g.rank > 500 ? 'winner' : ''}"><td>${esc(g.name)}</td><td class="l">${label(g.a)}</td><td>${g.n}${g.pend ? `<small> +${g.pend} ${bat ? 'on order' : 'in qualification'}</small>` : ''}</td><td>${(g.n * A.mw).toFixed(1)}</td>
+      return `<tr class="${g.n && g.rank < -500 ? 'loser' : g.n && g.rank > 500 ? 'winner' : ''}"><td>${esc(g.name)}</td><td class="l">${label(g.a)}</td><td>${g.n}${g.pend ? `<small> +${g.pend} ${bat ? 'on order' : 'in qualification'}</small><div class="pcell">${pipeFor(s, g.t.id, g.a).slice(0, 1).map((q) => pipeBar(q, s)).join('')}</div>` : ''}</td><td>${(g.n * A.mw).toFixed(1)}</td>
         <td class="${gvClass(g.t.gridValue)}">${gvWord(g.t.gridValue)}</td>${result(g.f.lastYear, !g.hasLast)}${result(g.f.thisYear)}${result(g.t.estimate[g.a])}<td>${btn}</td></tr>`;
     }).join('');
     body = `<table class="totals"><tr><th>Asset type</th><th>Sites</th><th>MW</th><th>Result ${s.year - 1}</th><th>${s.year} so far</th></tr>
@@ -161,6 +161,13 @@ function addEvents(s: Snapshot): void {
   for (const e of s.events) { const li = document.createElement('li'); li.className = e.kind; li.innerHTML = `<time>${e.date}</time>${esc(e.text)}`; list.prepend(li); }
   while (list.children.length > 60) list.lastChild!.remove();
 }
+/** Progress bar, current stage and expected operational date for something signed or ordered. */
+function pipeBar(q: Snapshot['player']['pipeline'][number], s: Snapshot): string {
+  const f = Math.min(1, Math.max(0, (s.hour - q.startHour) / Math.max(1, q.readyHour - q.startHour)));
+  const stage = q.retested ? 'Retest after a failed test' : q.asset === 'battery' ? (f < 0.6 ? 'Delivery' : f < 0.9 ? 'Grid connection' : 'Commissioning') : f < 0.4 ? 'Installation' : f < 0.75 ? 'Prequalification' : 'Testing';
+  return `<div class="pbar${q.retested ? ' retest' : ''}"><i style="width:${(f * 100).toFixed(0)}%"></i></div><div class="pmeta"><span>${stage} · ${(f * 100).toFixed(0)}%</span><span>operational ${readyLabel(q.readyHour)}</span></div>`;
+}
+const pipeFor = (s: Snapshot, town: string, asset: string) => s.player.pipeline.filter((q) => q.town === town && q.asset === asset).sort((a, b) => a.readyHour - b.readyHour);
 function companyBlock(s: Snapshot): string {
   const p = s.player; const me = s.companies[0]; if (!p.manual) return '';
   if (me.bankrupt) return '<h2>Your company</h2><div class="note warn">Bankrupt. Press Restart to try again.</div>';
@@ -171,7 +178,7 @@ function companyBlock(s: Snapshot): string {
     <div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
     <button class="wide" data-act="portfolio">Assets and portfolio</button><button class="wide" data-act="finance">Open finances</button>
-    <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}${q.retested ? ' <i>(retest)</i>' : ''}</span><b>${readyLabel(q.readyHour)}</b></div>`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
+    <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
 }
 function offers(s: Snapshot, townId: string): string {
   const t = s.towns.find((x) => x.id === townId)!; const p = s.player; const me = s.companies[0]; const mine = t.holdings.player;
@@ -180,11 +187,11 @@ function offers(s: Snapshot, townId: string): string {
     const A = ASSETS[a]; const free = t.freeSites[a]; const total = TOWNS.find((x) => x.id === townId)!.sites[a];
     const why = me.bankrupt ? 'bankrupt' : s.year < A.firstYear ? `from ${A.firstYear}` : free <= 0 ? 'none left' : p.recruitsLeft <= 0 ? 'sales team busy' : !room(A.recruitCost) ? 'no credit' : '';
     const pend = t.pendingMine[a];
-    return `<div class="offer"><div><b>${A.label}</b><small>${A.mw} MW each · ${free} of ${total} free · you have ${mine[a]}${mine[a] ? ` <button class="link" data-act="release:${townId}:${a}" title="End one contract for a fee of ${money(releaseFee(s, a))}">End one</button>` : ''}${pend ? ` · ${pend} in qualification` : ''}</small>
+    return `<div class="offer"><div><b>${A.label}</b><small>${A.mw} MW each · ${free} of ${total} free · you have ${mine[a]}${mine[a] ? ` <button class="link" data-act="release:${townId}:${a}" title="End one contract for a fee of ${money(releaseFee(s, a))}">End one</button>` : ''}${pend ? ` · ${pend} in qualification` : ''}</small>${pipeFor(s, townId, a).map((q) => pipeBar(q, s)).join('')}
       <small>${perYear(t.estimate[a])} at today's prices · earning after ~${leadMonths(a, s.year)} months of installation and testing</small></div><button data-act="recruit:${townId}:${a}" ${why ? 'disabled' : ''}>${why || `Sign · ${money(A.recruitCost)}`}</button></div>`;
   }).join('');
   const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
-  return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${mine.battery ? ` <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">Sell one</button>` : ''}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}${s.year < FAST_RESERVE_OPENS ? ` · earns little before ${FAST_RESERVE_OPENS}` : ''}</small>
+  return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${mine.battery ? ` <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">Sell one</button>` : ''}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}${s.year < FAST_RESERVE_OPENS ? ` · earns little before ${FAST_RESERVE_OPENS}` : ''}</small>${pipeFor(s, townId, 'battery').map((q) => pipeBar(q, s)).join('')}
       <small>${perYear(t.estimate.battery)} at today's prices · delivery and connection ~${leadMonths('battery', s.year)} months</small></div><button data-act="battery:${townId}" ${why ? 'disabled' : ''}>${why || `Buy · ${money(p.batteryPrice)}`}</button></div>
     ${p.recruitsLeft <= 0 ? '<div class="note">Each employee can sign two contracts a month. Hire staff from the company view to sign faster.</div>' : ''}`;
 }
