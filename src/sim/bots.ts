@@ -82,7 +82,7 @@ export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
 export function newGame(seed: number, playerBot?: Bot): Simulation {
   // Imported lazily to keep this file free of a circular import at module load.
   return new SimulationCtor({ seed, companies: [
-    { id: 'player', name: 'Player', bot: playerBot },
+    { id: 'player', name: 'Your company', bot: playerBot },
     { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013 },
     { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 8_000_000 },
   ] });

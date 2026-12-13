@@ -29,7 +29,7 @@ export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: 
 interface TownState {
   spec: D.TownSpec; limitMw: number; demandMw: number; seasonMaxLoading: number;
   marketOpen: boolean; needMw: number; alloc: Record<string, number>; budgetMwh: Record<string, number>;
-  callsToday: number; activeNow: boolean; unservedHoursYear: number; overloadHoursYear: number; reinforceYear?: number;
+  callsToday: number; activeNow: boolean; everOpen?: boolean; warnedYear?: number; unservedHoursYear: number; overloadHoursYear: number; reinforceYear?: number;
 }
 export interface YearStats {
   year: number; fastKrPerMwYear: number; fastSupplyMw: number; priceFM3: number; priceFM4: number;
@@ -57,6 +57,9 @@ export class Simulation {
   companies: Company[] = [];
   towns: TownState[];
   stats: YearStats[] = [];
+  /** Things worth telling the player, newest last. */
+  events: { hour: number; date: string; kind: 'market' | 'grid' | 'company' | 'world'; text: string }[] = [];
+  private say(kind: 'market' | 'grid' | 'company' | 'world', text: string): void { this.events.push({ hour: this.hour, date: this.dateLabel(), kind, text }); }
   private cur!: YearStats; private fastSupplySum = 0;
 
   constructor(opts: { seed: number; companies: CompanyInit[] }) {
@@ -71,6 +74,7 @@ export class Simulation {
       });
     }
     this.newYearStats();
+    this.say('world', 'January 2012. Meters are read monthly, dispatch is done by phone, and hydro plants keep the frequency.');
   }
 
   // ---------- public helpers (also used by bots and, later, the interface) ----------
@@ -105,7 +109,9 @@ export class Simulation {
     if (this.year < D.ASSETS.battery.firstYear || a.count <= 0) return false;
     const cost = a.count * D.batteryCapex(this.year);
     if (c.cash - cost < -D.FINANCE.creditLimit) return false;
-    c.cash -= cost; this.book(c, 'capex', -cost); c.holdings[a.town].battery += a.count; return true;
+    c.cash -= cost; this.book(c, 'capex', -cost); c.holdings[a.town].battery += a.count;
+    this.say('company', `${c.name} installs ${a.count === 1 ? 'a grid battery' : a.count + ' grid batteries'} in ${this.town(a.town).spec.name}.`);
+    return true;
   }
 
   run(): this { while (!this.finished) this.step(); return this; }
@@ -148,9 +154,11 @@ export class Simulation {
   private monthStart(): void {
     for (const c of this.companies) c.recruitsThisMonth = 0;
     if (this.hour === 0 || this.month === 10) this.runWinterTender();
+    if (this.month === 0 && this.year === D.FAST_RESERVE_OPENS) this.say('market', 'Riksnätet opens the fast frequency reserve to batteries and aggregated loads.');
+    if (this.month === 0 && this.year === D.LOCAL_MARKET.opens) this.say('market', 'Grid companies may now buy local flexibility where transformers run hot.');
     if (this.month === 10) this.runLocalTenders();
     if (this.month === 3) for (const t of this.towns) { t.marketOpen = false; t.alloc = {}; }
-    if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; }
+    if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. Capacity is up 30%.`); }
     for (const c of this.companies) if (this.active(c) && c.bot) for (const a of c.bot(this, c)) this.act(c, a);
   }
 
@@ -241,6 +249,7 @@ export class Simulation {
     const total = offers.reduce((n, o) => n + o.mw, 0);
     const f = total > 0 ? Math.min(1, D.WINTER_RESERVE.mwBought / total) : 0;
     this.winterAlloc = Object.fromEntries(offers.map((o) => [o.c.id, o.mw * f]));
+    if (total > 0) this.say('market', `Winter peak reserve tender: ${total.toFixed(0)} MW offered for ${D.WINTER_RESERVE.mwBought} MW. ` + offers.filter((o) => o.mw > 0).map((o) => `${o.c.name} wins ${(o.mw * f).toFixed(1)} MW`).join(', ') + '.');
   }
   private winterReserve(): void {
     if (!(this.month === 11 || this.month <= 1)) return;
@@ -272,7 +281,10 @@ export class Simulation {
   }
   private runLocalTenders(): void {
     for (const t of this.towns) {
+      const was = t.marketOpen || t.everOpen;
       t.marketOpen = this.year >= D.LOCAL_MARKET.opens && t.seasonMaxLoading > D.LOCAL_MARKET.openAboveLoading;
+      if (t.marketOpen && !was) this.say('market', `A local flexibility market opens in ${t.spec.name} for the winter.`);
+      if (t.marketOpen) t.everOpen = true;
       t.alloc = {}; t.needMw = 0;
       if (t.marketOpen) {
         t.needMw = Math.max(1, (t.seasonMaxLoading - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2);
@@ -289,7 +301,10 @@ export class Simulation {
     for (const t of this.towns) {
       t.activeNow = false;
       const overload = t.demandMw - t.limitMw;
-      if (overload > 0) { t.overloadHoursYear++; this.cur.overloadHours++; }
+      if (overload > 0) {
+        t.overloadHoursYear++; this.cur.overloadHours++;
+        if (t.warnedYear !== this.year) { t.warnedYear = this.year; this.say('grid', `The transformer in ${t.spec.name} is overloaded at ${this.temp.toFixed(0)} °C.`); }
+      }
       if (!t.marketOpen) { if (overload > 0) { t.unservedHoursYear++; this.cur.unservedHours++; } continue; }
       const parts = this.companies.filter((c) => this.active(c) && (t.alloc[c.id] ?? 0) > 0)
         .map((c) => { const cap = this.localCapacity(c, t); return { c, cap, alloc: Math.min(t.alloc[c.id], cap.mw) }; });
@@ -346,7 +361,7 @@ export class Simulation {
       for (const a of D.ASSET_TYPES) c.fatigue[a] = 0;
       c.monthsBelow = c.cash < -F.creditLimit ? c.monthsBelow + 1 : 0;
       if (c.monthsBelow >= F.monthsBelowLimitToBankrupt) {
-        c.bankrupt = true; c.bankruptAt = this.dateLabel();
+        c.bankrupt = true; c.bankruptAt = this.dateLabel(); this.say('company', `${c.name} is declared bankrupt.`);
         for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) c.holdings[t.id][a] = 0;
       }
     }
@@ -361,8 +376,9 @@ export class Simulation {
     this.cur.localMarkets = this.towns.filter((t) => t.marketOpen).length;
     this.stats.push(this.cur);
     for (const c of this.companies) c.cashAtYearEnd[this.year] = c.cash;
+    this.say('world', `${this.year} closes. Coldest hour ${this.cur.minTemp.toFixed(0)} °C, ${this.cur.overloadHours} transformer overload hours in the region.`);
     for (const t of this.towns) {
-      if (t.unservedHoursYear > D.DSO.reinforceAfterUnservedHours && !t.reinforceYear) t.reinforceYear = this.year + 1 + D.DSO.reinforceLeadYears;
+      if (t.unservedHoursYear > D.DSO.reinforceAfterUnservedHours && !t.reinforceYear) { t.reinforceYear = this.year + 1 + D.DSO.reinforceLeadYears; this.say('grid', `The grid company orders a new transformer for ${t.spec.name}, ready in ${t.reinforceYear}.`); }
       t.unservedHoursYear = 0; t.overloadHoursYear = 0;
     }
     this.year++; this.newYearStats(); this.cur.year = this.year;

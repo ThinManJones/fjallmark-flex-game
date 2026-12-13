@@ -72,24 +72,28 @@ export const CHURN = { basePerMonth: 0.004, perActivationHour: 0.0005 };
 /** Wholesale price level per year, kr per MWh. Loosely follows real Nordic history. */
 export const priceLevel = byYear({ 2012: 320, 2015: 220, 2018: 450, 2020: 180, 2021: 650, 2022: 1200, 2023: 600, 2024: 420, 2026: 520 });
 
-export interface TownSpec { id: string; name: string; zone: 'FM3' | 'FM4'; hub: string; peakMw: number; limitMw: number; growth: number; hotspot?: boolean; sites: Record<Exclude<AssetType, 'battery'>, number> }
-export interface HubSpec { id: string; name: string; zone: 'FM3' | 'FM4'; limitMw: number }
+export interface TownSpec { x: number; y: number; id: string; name: string; zone: 'FM3' | 'FM4'; hub: string; peakMw: number; limitMw: number; growth: number; hotspot?: boolean; sites: Record<Exclude<AssetType, 'battery'>, number> }
+export interface HubSpec { x: number; y: number; id: string; name: string; zone: 'FM3' | 'FM4'; limitMw: number }
 
 export const HUBS: HubSpec[] = [
-  { id: 'H1', name: 'Tallfors regional', zone: 'FM3', limitMw: 190 },
-  { id: 'H2', name: 'Stålvik regional', zone: 'FM4', limitMw: 330 },
-  { id: 'H3', name: 'Björkhamn regional', zone: 'FM4', limitMw: 250 },
+  { id: 'H1', x: 900, y: 300, name: 'Tallfors regional', zone: 'FM3', limitMw: 190 },
+  { id: 'H2', x: 620, y: 520, name: 'Stålvik regional', zone: 'FM4', limitMw: 330 },
+  { id: 'H3', x: 1060, y: 730, name: 'Björkhamn regional', zone: 'FM4', limitMw: 250 },
 ];
 
 export const TOWNS: TownSpec[] = [
-  { id: 'T01', name: 'Tallfors', zone: 'FM3', hub: 'H1', peakMw: 55, limitMw: 75, growth: 0.010, sites: { industry: 2, freezer: 3, heatpump: 6, ev: 3 } },
-  { id: 'T02', name: 'Norrsund', zone: 'FM3', hub: 'H1', peakMw: 40, limitMw: 52, growth: 0.012, sites: { industry: 1, freezer: 2, heatpump: 5, ev: 2 } },
-  { id: 'T03', name: 'Isfjärd', zone: 'FM3', hub: 'H1', peakMw: 30, limitMw: 36, growth: 0.022, sites: { industry: 1, freezer: 2, heatpump: 4, ev: 2 } },
-  { id: 'T04', name: 'Stålvik', zone: 'FM4', hub: 'H2', peakMw: 120, limitMw: 150, growth: 0.015, sites: { industry: 2, freezer: 8, heatpump: 10, ev: 8 } },
-  { id: 'T05', name: 'Stålvik hamn', zone: 'FM4', hub: 'H2', peakMw: 70, limitMw: 80, growth: 0.030, hotspot: true, sites: { industry: 1, freezer: 6, heatpump: 4, ev: 5 } },
-  { id: 'T06', name: 'Gråvik', zone: 'FM4', hub: 'H2', peakMw: 45, limitMw: 55, growth: 0.024, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 5 } },
-  { id: 'T07', name: 'Kvarnlid', zone: 'FM4', hub: 'H2', peakMw: 35, limitMw: 46, growth: 0.012, sites: { industry: 0, freezer: 2, heatpump: 6, ev: 3 } },
-  { id: 'T08', name: 'Björkhamn', zone: 'FM4', hub: 'H3', peakMw: 90, limitMw: 108, growth: 0.020, sites: { industry: 1, freezer: 7, heatpump: 9, ev: 7 } },
-  { id: 'T09', name: 'Solnäs', zone: 'FM4', hub: 'H3', peakMw: 50, limitMw: 58, growth: 0.027, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 6 } },
-  { id: 'T10', name: 'Skärö', zone: 'FM4', hub: 'H3', peakMw: 25, limitMw: 32, growth: 0.015, sites: { industry: 0, freezer: 2, heatpump: 5, ev: 2 } },
+  { id: 'T01', x: 985, y: 205, name: 'Tallfors', zone: 'FM3', hub: 'H1', peakMw: 55, limitMw: 75, growth: 0.010, sites: { industry: 2, freezer: 3, heatpump: 6, ev: 3 } },
+  { id: 'T02', x: 640, y: 160, name: 'Norrsund', zone: 'FM3', hub: 'H1', peakMw: 40, limitMw: 52, growth: 0.012, sites: { industry: 1, freezer: 2, heatpump: 5, ev: 2 } },
+  { id: 'T03', x: 1215, y: 335, name: 'Isfjärd', zone: 'FM3', hub: 'H1', peakMw: 30, limitMw: 36, growth: 0.022, sites: { industry: 1, freezer: 2, heatpump: 4, ev: 2 } },
+  { id: 'T04', x: 520, y: 575, name: 'Stålvik', zone: 'FM4', hub: 'H2', peakMw: 120, limitMw: 150, growth: 0.015, sites: { industry: 2, freezer: 8, heatpump: 10, ev: 8 } },
+  { id: 'T05', x: 415, y: 640, name: 'Stålvik hamn', zone: 'FM4', hub: 'H2', peakMw: 70, limitMw: 80, growth: 0.030, hotspot: true, sites: { industry: 1, freezer: 6, heatpump: 4, ev: 5 } },
+  { id: 'T06', x: 705, y: 665, name: 'Gråvik', zone: 'FM4', hub: 'H2', peakMw: 45, limitMw: 55, growth: 0.024, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 5 } },
+  { id: 'T07', x: 825, y: 495, name: 'Kvarnlid', zone: 'FM4', hub: 'H2', peakMw: 35, limitMw: 46, growth: 0.012, sites: { industry: 0, freezer: 2, heatpump: 6, ev: 3 } },
+  { id: 'T08', x: 985, y: 815, name: 'Björkhamn', zone: 'FM4', hub: 'H3', peakMw: 90, limitMw: 108, growth: 0.020, sites: { industry: 1, freezer: 7, heatpump: 9, ev: 7 } },
+  { id: 'T09', x: 1190, y: 715, name: 'Solnäs', zone: 'FM4', hub: 'H3', peakMw: 50, limitMw: 58, growth: 0.027, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 6 } },
+  { id: 'T10', x: 770, y: 905, name: 'Skärö', zone: 'FM4', hub: 'H3', peakMw: 25, limitMw: 32, growth: 0.015, sites: { industry: 0, freezer: 2, heatpump: 5, ev: 2 } },
 ];
+
+/** Map size in world units, and the transmission backbone drawn on it (flows on it are not simulated yet). */
+export const WORLD = { width: 1600, height: 1000, zoneBorderY: 410 };
+export const BACKBONE = { source: { id: 'TS', name: 'Fjällkraft hydro', x: 1120, y: 95 }, path: ['TS', 'H1', 'H2', 'H3'], limitsMw: [700, 560, 240] };
