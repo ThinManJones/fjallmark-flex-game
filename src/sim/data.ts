@@ -1,0 +1,95 @@
+// World and balance data for the MVP region. Money is in kronor (kr).
+// Values marked WIKI are anchored in flex-wiki (flexnavet.se); the rest are design assumptions.
+
+export type AssetType = 'industry' | 'freezer' | 'heatpump' | 'ev' | 'battery';
+export const ASSET_TYPES: AssetType[] = ['industry', 'freezer', 'heatpump', 'ev', 'battery'];
+
+export interface AssetSpec {
+  label: string;
+  mw: number;            // controllable power per site or cluster
+  firstYear: number;     // general availability
+  recruitCost: number;   // kr per site (batteries use BATTERY_CAPEX instead)
+  share: number;         // FSP share of gross income. WIKI: 20% aggregator fee for households
+  fastFactor: number;    // share of mw that counts in the fast frequency reserve (0 = not eligible)
+  fastFromYear: number;  // year the type can first be remote-controlled fast enough
+  slow: boolean;         // eligible for the winter peak reserve
+  tariffService: boolean;// earns the peak-tariff savings fee
+  hours: number;         // how long it can sustain a local activation per day
+  reliability: [number, number]; // before 2017 (phone and spreadsheet era), from 2017
+  winterOnly: boolean;
+}
+
+export const ASSETS: Record<AssetType, AssetSpec> = {
+  industry: { label: 'Industrial load', mw: 5, firstYear: 2012, recruitCost: 400_000, share: 0.4, fastFactor: 0, fastFromYear: 9999, slow: true, tariffService: true, hours: 2, reliability: [0.85, 0.95], winterOnly: false },
+  freezer: { label: 'Freezer warehouse', mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
+  heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 150_000, share: 0.2, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: false, hours: 2, reliability: [0.93, 0.93], winterOnly: true },
+  ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.6, fastFromYear: 2019, slow: false, tariffService: false, hours: 2, reliability: [0.9, 0.9], winterOnly: false },
+  battery: { label: 'Grid battery 1 MW / 1 MWh (owned)', mw: 1, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
+};
+
+export const START_YEAR = 2012;
+export const END_YEAR = 2026; // inclusive
+
+const byYear = (table: Record<number, number>) => (year: number): number => {
+  const ys = Object.keys(table).map(Number).sort((a, b) => a - b);
+  if (year <= ys[0]) return table[ys[0]];
+  if (year >= ys[ys.length - 1]) return table[ys[ys.length - 1]];
+  for (let i = 0; i < ys.length - 1; i++) {
+    if (year >= ys[i] && year <= ys[i + 1]) {
+      const f = (year - ys[i]) / (ys[i + 1] - ys[i]);
+      return table[ys[i]] + f * (table[ys[i + 1]] - table[ys[i]]);
+    }
+  }
+  return table[ys[0]];
+};
+
+/** Battery price, kr per 1 MW / 1 MWh unit. Assumption. */
+export const batteryCapex = byYear({ 2014: 12_000_000, 2017: 8_000_000, 2019: 6_000_000, 2021: 4_500_000, 2023: 3_800_000, 2026: 2_800_000 });
+export const BATTERY_UPKEEP = 100_000; // kr per year
+
+/** Fast reserve: unsaturated value in kr per MW per year. WIKI: ~4.5M theoretical at 2021-23 prices. */
+export const fastReserveBase = byYear({ 2017: 1_500_000, 2018: 1_800_000, 2019: 2_200_000, 2020: 2_800_000, 2021: 3_500_000, 2026: 3_500_000 });
+export const FAST_RESERVE_OPENS = 2017;
+export const FAST_RESERVE_NEED_MW = 60;       // regional share of the TSO need. WIKI: need is flat over time
+export const FAST_SATURATION_EXPONENT = 1.3;
+/** Fast reserve supply from everyone who is not a modelled company (hydro, other batteries), MW. WIKI: ~8x overhang by 2026. */
+export const backgroundFastSupply = byYear({ 2017: 5, 2018: 10, 2019: 15, 2020: 22, 2021: 35, 2022: 55, 2023: 95, 2024: 170, 2025: 260, 2026: 350 });
+export const DISTURBANCES_PER_YEAR = 35;      // events that call the fast reserve
+export const FAST_PENALTY_HOURS = 24;         // a failed MW loses this many hours of availability pay
+
+/** Winter peak reserve: seasonal tender for slow loads, Dec-Feb. Assumption. */
+export const WINTER_RESERVE = { mwBought: 25, krPerMwSeason: 400_000, activationKrPerMwh: 2_000, penaltyKrPerMwh: 5_000, scarcityLoadRatio: 0.9 };
+/** Peak-tariff savings service, kr per MW per year gross. Assumption. */
+export const TARIFF_SAVING_KR_PER_MW_YEAR = 120_000;
+
+/** Local flexibility market. WIKI: 236,000 SEK/MW/season availability; 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
+export const LOCAL_MARKET = { opens: 2019, krPerMwSeason: 236_000, activationKrPerMwh: 3_000, hotspotActivationKrPerMwh: 16_000, penaltyKrPerMwh: 6_000, maxCallHoursPerDay: 2, openAboveLoading: 0.95 };
+export const DSO = { connectionCapOverLimit: 1.08, reinforceAfterUnservedHours: 20, reinforceLeadYears: 4, reinforceFactor: 1.3 };
+
+export const FINANCE = { startCash: 5_000_000, creditLimit: 5_000_000, interest: 0.06, staffCostPerYear: 700_000, overheadPerYear: 150_000, monthsBelowLimitToBankrupt: 3, sitesPerStaff: 15, mwPerStaff: 20, founders: 2, recruitsPerStaffPerMonth: 2 };
+export const CHURN = { basePerMonth: 0.004, perActivationHour: 0.0005 };
+
+/** Wholesale price level per year, kr per MWh. Loosely follows real Nordic history. */
+export const priceLevel = byYear({ 2012: 320, 2015: 220, 2018: 450, 2020: 180, 2021: 650, 2022: 1200, 2023: 600, 2024: 420, 2026: 520 });
+
+export interface TownSpec { id: string; name: string; zone: 'FM3' | 'FM4'; hub: string; peakMw: number; limitMw: number; growth: number; hotspot?: boolean; sites: Record<Exclude<AssetType, 'battery'>, number> }
+export interface HubSpec { id: string; name: string; zone: 'FM3' | 'FM4'; limitMw: number }
+
+export const HUBS: HubSpec[] = [
+  { id: 'H1', name: 'Tallfors regional', zone: 'FM3', limitMw: 190 },
+  { id: 'H2', name: 'Stålvik regional', zone: 'FM4', limitMw: 330 },
+  { id: 'H3', name: 'Björkhamn regional', zone: 'FM4', limitMw: 250 },
+];
+
+export const TOWNS: TownSpec[] = [
+  { id: 'T01', name: 'Tallfors', zone: 'FM3', hub: 'H1', peakMw: 55, limitMw: 75, growth: 0.010, sites: { industry: 2, freezer: 3, heatpump: 6, ev: 3 } },
+  { id: 'T02', name: 'Norrsund', zone: 'FM3', hub: 'H1', peakMw: 40, limitMw: 52, growth: 0.012, sites: { industry: 1, freezer: 2, heatpump: 5, ev: 2 } },
+  { id: 'T03', name: 'Isfjärd', zone: 'FM3', hub: 'H1', peakMw: 30, limitMw: 36, growth: 0.022, sites: { industry: 1, freezer: 2, heatpump: 4, ev: 2 } },
+  { id: 'T04', name: 'Stålvik', zone: 'FM4', hub: 'H2', peakMw: 120, limitMw: 150, growth: 0.015, sites: { industry: 2, freezer: 8, heatpump: 10, ev: 8 } },
+  { id: 'T05', name: 'Stålvik hamn', zone: 'FM4', hub: 'H2', peakMw: 70, limitMw: 80, growth: 0.030, hotspot: true, sites: { industry: 1, freezer: 6, heatpump: 4, ev: 5 } },
+  { id: 'T06', name: 'Gråvik', zone: 'FM4', hub: 'H2', peakMw: 45, limitMw: 55, growth: 0.024, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 5 } },
+  { id: 'T07', name: 'Kvarnlid', zone: 'FM4', hub: 'H2', peakMw: 35, limitMw: 46, growth: 0.012, sites: { industry: 0, freezer: 2, heatpump: 6, ev: 3 } },
+  { id: 'T08', name: 'Björkhamn', zone: 'FM4', hub: 'H3', peakMw: 90, limitMw: 108, growth: 0.020, sites: { industry: 1, freezer: 7, heatpump: 9, ev: 7 } },
+  { id: 'T09', name: 'Solnäs', zone: 'FM4', hub: 'H3', peakMw: 50, limitMw: 58, growth: 0.027, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 6 } },
+  { id: 'T10', name: 'Skärö', zone: 'FM4', hub: 'H3', peakMw: 25, limitMw: 32, growth: 0.015, sites: { industry: 0, freezer: 2, heatpump: 5, ev: 2 } },
+];

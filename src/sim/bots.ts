@@ -1,0 +1,90 @@
+// Scripted strategies. They stand in for the player in headless tests and drive the computer rivals.
+import * as D from './data.ts';
+import type { Action, Bot, Company, Simulation } from './sim.ts';
+
+type Small = 'industry' | 'freezer' | 'heatpump' | 'ev';
+
+/** Towns ordered by how stressed their transformer is: congested towns have local markets. */
+const townsByStress = (sim: Simulation): string[] =>
+  [...sim.towns].sort((a, b) => b.demandMw / b.limitMw + (b.marketOpen ? 1 : 0) - (a.demandMw / a.limitMw + (a.marketOpen ? 1 : 0))).map((t) => t.spec.id);
+
+function recruitUpTo(sim: Simulation, me: Company, asset: Small, target: number, perMonth: number, buffer = 500_000): Action[] {
+  const out: Action[] = [];
+  let need = Math.min(perMonth, target - sim.count(me, asset));
+  if (need <= 0 || sim.year < D.ASSETS[asset].firstYear) return out;
+  let cash = me.cash;
+  for (const town of townsByStress(sim)) {
+    if (need <= 0) break;
+    const n = Math.min(need, sim.freeSites(town, asset));
+    if (n <= 0 || cash - n * D.ASSETS[asset].recruitCost < buffer - D.FINANCE.creditLimit * 0.4) continue;
+    out.push({ type: 'recruit', town, asset, count: n }); need -= n; cash -= n * D.ASSETS[asset].recruitCost;
+  }
+  return out;
+}
+const staffUp = (sim: Simulation, me: Company): Action => ({ type: 'setStaff', staff: sim.staffRequired(me) });
+
+export const careful: Bot = (sim, me) => [
+  staffUp(sim, me),
+  ...(sim.year <= 2016 ? recruitUpTo(sim, me, 'industry', 5, 1) : recruitUpTo(sim, me, 'industry', 5, 1)),
+  ...(sim.year >= 2013 ? recruitUpTo(sim, me, 'freezer', 20, 1) : []),
+  ...recruitUpTo(sim, me, 'heatpump', 30, 1),
+  ...recruitUpTo(sim, me, 'ev', 20, 1),
+];
+
+const buyBatteries = (sim: Simulation, me: Company, n: number): Action[] => {
+  const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
+  return n > 0 ? [{ type: 'buyBattery', town, count: n }] : [];
+};
+
+/** Careful, plus one battery each January 2018-2021 when half the price is in the bank. */
+export const timedBatteries: Bot = (sim, me) => [
+  ...careful(sim, me),
+  ...(sim.month === 0 && sim.year >= 2018 && sim.year <= 2021 && me.cash > D.batteryCapex(sim.year) * 0.5 ? buyBatteries(sim, me, 1) : []),
+];
+/** Careful, plus three batteries each January 2022-2024: arriving after the crowd. */
+export const lateRush: Bot = (sim, me) => [
+  ...careful(sim, me),
+  ...(sim.month === 0 && sim.year >= 2022 && sim.year <= 2024 ? buyBatteries(sim, me, 3) : []),
+];
+/** Buys batteries in 2014 and 2015, years before any market pays for them. */
+export const earlyBatteries: Bot = (sim, me) => [
+  ...(sim.year < 2014 ? careful(sim, me) : [staffUp(sim, me)]),
+  ...(sim.month === 0 && (sim.year === 2014 || sim.year === 2015) ? buyBatteries(sim, me, 1) : []),
+];
+/** Signs one industrial contract and then does nothing. */
+export const idle: Bot = (sim, me) => (sim.hour === 0 ? [{ type: 'recruit', town: 'T01', asset: 'industry', count: 1 }] : []);
+
+// ----- computer rivals -----
+/** Fjordflex: a steady aggregator that competes for the same customers. */
+export const rivalAggregator: Bot = (sim, me) => [
+  staffUp(sim, me),
+  ...recruitUpTo(sim, me, 'industry', 3, 1, 1_500_000),
+  ...(sim.year >= 2014 ? recruitUpTo(sim, me, 'freezer', 12, 1, 1_500_000) : []),
+  ...(sim.year >= 2018 ? recruitUpTo(sim, me, 'heatpump', 20, 1, 1_500_000) : []),
+  ...(sim.year >= 2020 ? recruitUpTo(sim, me, 'ev', 12, 1, 1_500_000) : []),
+];
+/** Voltbjörn: buys batteries whenever last year's fast-reserve income would pay one back within four years. */
+export const rivalBatteryInvestor: Bot = (sim, me) => {
+  const out: Action[] = [staffUp(sim, me), ...recruitUpTo(sim, me, 'freezer', 6, 1, 2_000_000)];
+  const capex = D.batteryCapex(sim.year);
+  if (sim.year >= 2018 && sim.month % 3 === 0 && sim.lastFastKrPerMwYear() * 4 > capex && me.cash > capex * 0.6) out.push(...buyBatteries(sim, me, 1));
+  return out;
+};
+
+export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
+  careful: { label: 'Careful aggregator, no batteries', bot: careful },
+  timed: { label: 'Plus one battery a year, 2018 to 2021', bot: timedBatteries },
+  late: { label: 'Plus three batteries a year, 2022 to 2024', bot: lateRush },
+  early: { label: 'Batteries bought in 2014 and 2015', bot: earlyBatteries },
+  idle: { label: 'One contract, then nothing', bot: idle },
+};
+
+export function newGame(seed: number, playerBot?: Bot): Simulation {
+  // Imported lazily to keep this file free of a circular import at module load.
+  return new SimulationCtor({ seed, companies: [
+    { id: 'player', name: 'Player', bot: playerBot },
+    { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013 },
+    { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 8_000_000 },
+  ] });
+}
+import { Simulation as SimulationCtor } from './sim.ts';
