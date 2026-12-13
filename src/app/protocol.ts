@@ -1,14 +1,30 @@
-import type { AssetType } from '../sim/data.ts';
+import type { AssetType, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
+export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending } from '../sim/sim.ts';
 export interface PlayerSnap { manual: boolean; staff: number; staffRequired: number; recruitsLeft: number; creditLimit: number; batteryPrice: number; /** Net kr earned per town and asset type, this year so far and last year. */
   perf: Record<string, Record<AssetType, { thisYear: number; lastYear: number }>>; batteryResale: number; releaseFeeShare: number;
   /** Signed or ordered, not yet earning. readyHour is on the same clock as Snapshot.hour. */
+  /** The product chosen for each group (town, asset type), including a change that waits for the next month start. */
+  assign: Record<string, Record<AssetType, Product>>;
+  /** The product each group is earning from right now. Differs from assign while a change is waiting. */
+  assignNow: Record<string, Record<AssetType, Product>>;
+  /** Bids as a fraction (0.3 to 1) of the ceiling price: winter by zone, local by town id. */
+  bids: { winter: Record<'FM3' | 'FM4', number>; local: Record<string, number> };
+  /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
+  locked: Record<string, Record<AssetType, boolean>>;
+  research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   pipeline: Pending[]; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
 export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
   /** Last year's highest transformer loading (1 = at limit) and the income multiplier it gives peak shaving (0.1 to 2). */
   stress: number; gridValue: number;
   /** Rough net kr per year of one more site of each type here, at today's prices. */
   estimate: Record<AssetType, number>;
+  /** Net kr per site per year for each product at today's prices; null when not eligible now. */
+  estimateByProduct: Record<AssetType, Record<Product, number | null>>;
+  /** Ceiling price of the local market tender here, kr per MW per season. */
+  localCeiling: number;
+  /** The grid company has announced a tender here for 1 November (set during October); needMw is then the MW it will buy. */
+  localAnnounced: boolean;
   /** The player's sites and batteries here that are signed or ordered but not yet earning. */
   pendingMine: Record<AssetType, number> }
 export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number }
@@ -17,6 +33,14 @@ export interface Snapshot {
   temp: number; wind: number; price: { FM3: number; FM4: number }; loadRatio: { FM3: number; FM4: number };
   fastKrPerMwYear: number; fastSupplyMw: number; fastOpen: boolean;
   towns: TownSnap[]; companies: CompanySnap[]; player: PlayerSnap;
+  /** Latest result of each seasonal tender (winter reserve per zone, local market per town). */
+  tenders: TenderResult[];
+  /** Ceiling price of the winter reserve tender, kr per MW per season. */
+  winterCeiling: number;
+  /** MW the winter reserve buys per zone. */
+  winterNeedMw: Record<'FM3' | 'FM4', number>;
+  /** The technology list from the player's point of view. */
+  research: ResearchView[];
   /** Set when this snapshot answers a player action. */
   result?: { ok: boolean; action: Action };
   events: { date: string; kind: string; text: string }[];

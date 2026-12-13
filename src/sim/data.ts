@@ -27,6 +27,17 @@ export const ASSETS: Record<AssetType, AssetSpec> = {
   battery: { label: 'Grid battery 1 MW / 1 MWh (owned)', mw: 1, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
 };
 
+/** A group of sites (one town, one asset type) serves exactly one product at a time. */
+export type Product = 'tariff' | 'winter' | 'fast' | 'local' | 'trade';
+export const PRODUCTS: Product[] = ['tariff', 'winter', 'fast', 'local', 'trade'];
+export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Fast frequency reserve', local: 'Local flexibility market', trade: 'Price trading' };
+export type ResearchId = string;
+export interface ResearchSpec { name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; requires?: ResearchId[] }
+/** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
+export interface TenderResult { year: number; market: 'winter' | 'local'; key: string; name: string; needMw: number; ceilingKrPerMw: number; offers: { company: string; name: string; offeredMw: number; bid: number; wonMw: number }[] }
+export type ResearchState = 'done' | 'active' | 'available' | 'needs' | 'future' | 'standard';
+export interface ResearchView { id: ResearchId; name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; standardFrom: number; requires: ResearchId[]; state: ResearchState }
+
 export const START_YEAR = 2012;
 export const END_YEAR = 2026; // inclusive
 
@@ -63,9 +74,9 @@ export const FAST_PENALTY_HOURS = 24;         // a failed MW loses this many hou
 
 /** Winter peak reserve: seasonal tender for slow loads, Dec-Feb. Assumption. */
 /** The reserve is bought per zone: the south (FM4) is the deficit area and buys most. */
-export const WINTER_RESERVE = { mwBought: 20, mwBoughtByZone: { FM3: 5, FM4: 15 } as Record<'FM3' | 'FM4', number>, krPerMwSeason: 250_000, activationKrPerMwh: 2_000, penaltyKrPerMwh: 5_000, scarcityLoadRatio: 0.9 };
+export const WINTER_RESERVE = { mwBought: 20, mwBoughtByZone: { FM3: 5, FM4: 15 } as Record<'FM3' | 'FM4', number>, krPerMwSeason: 400_000, activationKrPerMwh: 2_000, penaltyKrPerMwh: 5_000, scarcityLoadRatio: 0.9 };
 /** Peak-tariff savings service, kr per MW per year gross. Assumption. */
-export const TARIFF_SAVING_KR_PER_MW_YEAR = 200_000;
+export const TARIFF_SAVING_KR_PER_MW_YEAR = 260_000;
 /** Peak shaving is worth more where the transformer is strained. Input: last year's highest loading (1 = at the limit). */
 export const gridValue = (peakLoading: number): number => Math.min(2, Math.max(0.1, (peakLoading - 0.7) / 0.2));
 /** Yearly cost per signed site for control equipment, metering and customer care, kr. */
@@ -76,8 +87,8 @@ export const leadMonths = (asset: AssetType, year: number): number =>
 /** Chance that the prequalification test fails once, which costs a retest. */
 export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
 
-/** Local flexibility market. WIKI: 236,000 SEK/MW/season availability; 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
-export const LOCAL_MARKET = { opens: 2019, krPerMwSeason: 236_000, activationKrPerMwh: 3_000, hotspotActivationKrPerMwh: 16_000, penaltyKrPerMwh: 6_000, maxCallHoursPerDay: 2, openAboveLoading: 0.95 };
+/** Local flexibility market. krPerMwSeason is the tender ceiling (WIKI: 236,000 SEK/MW/season was a typical cleared price); 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
+export const LOCAL_MARKET = { opens: 2019, krPerMwSeason: 400_000, activationKrPerMwh: 3_000, hotspotActivationKrPerMwh: 16_000, penaltyKrPerMwh: 6_000, maxCallHoursPerDay: 2, openAboveLoading: 0.95 };
 export const DSO = { connectionCapOverLimit: 1.08, reinforceAfterUnservedHours: 20, reinforceLeadYears: 4, reinforceFactor: 1.3 };
 
 export const FINANCE = { startCash: 5_000_000, creditLimit: 5_000_000, interest: 0.06, staffCostPerYear: 700_000, overheadPerYear: 150_000, monthsBelowLimitToBankrupt: 3, sitesPerStaff: 15, mwPerStaff: 20, founders: 2, recruitsPerStaffPerMonth: 2 };
@@ -111,3 +122,36 @@ export const TOWNS: TownSpec[] = [
 /** Map size in world units, and the transmission backbone drawn on it (flows on it are not simulated yet). */
 export const WORLD = { width: 1600, height: 1000, zoneBorderY: 410 };
 export const BACKBONE = { source: { id: 'TS', name: 'Fjällkraft hydro', x: 1120, y: 95 }, path: ['TS', 'H1', 'H2', 'H3'], limitsMw: [700, 560, 240] };
+
+// ---------- value stacking and bidding ----------
+/** krPerMwSeason in WINTER_RESERVE and LOCAL_MARKET are ceiling prices: tenders are pay-as-bid at a fraction of them. */
+export const BID = { min: 0.3, max: 1, default: 0.9 };
+/** Whether an asset type can serve a product at all in a given year (research may still be needed for loads in the fast reserve). */
+export function eligible(asset: AssetType, product: Product, year: number): boolean {
+  const A = ASSETS[asset];
+  if (product === 'winter') return asset === 'industry';
+  if (product === 'fast') return A.fastFactor > 0 && year >= Math.max(FAST_RESERVE_OPENS, A.fastFromYear);
+  if (product === 'local') return year >= LOCAL_MARKET.opens;
+  if (product === 'tariff') return A.tariffService;
+  return asset === 'battery';
+}
+/** Price trading: share of the daily price spread a 1 MWh battery captures, before and after trading algorithms. */
+export const TRADE = { capture: 1.5, algoFactor: 2.5, whileInFastShare: 0.4 };
+
+// ---------- research ----------
+export const GENERAL_AVAILABILITY_YEARS = 5;
+export const RESEARCH: Record<ResearchId, ResearchSpec> = {
+  metering: { name: 'Hourly remote metering', description: 'Replace monthly manual readings with hourly remote meters at every customer.', effect: 'Customers deliver far more reliably when called, so fewer penalties.', cost: 600_000, months: 6, availableFrom: 2012 },
+  platform: { name: 'Control platform', description: 'One system to dispatch every site instead of phone calls and spreadsheets.', effect: 'Each employee can run twice as many sites and megawatts.', cost: 1_500_000, months: 9, availableFrom: 2014, requires: ['metering'] },
+  forecasting: { name: 'Load and weather forecasting', description: 'Predict what each customer can deliver before promising it.', effect: 'Halves delivery shortfalls and the customer fatigue from activations.', cost: 800_000, months: 6, availableFrom: 2015, requires: ['metering'] },
+  fastPrequal: { name: 'Fast reserve prequalification for loads', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads.', effect: 'Freezers, heat pumps and EV chargers may be assigned to the fast frequency reserve. Batteries never need this.', cost: 1_200_000, months: 8, availableFrom: 2016, requires: ['platform'] },
+  onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers.', effect: 'Installation and testing of new customers take 40% less time and tests fail half as often.', cost: 1_000_000, months: 6, availableFrom: 2018, requires: ['platform'] },
+  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Price trading earns 2.5 times more, and batteries in the fast reserve also trade on the side.', cost: 1_200_000, months: 6, availableFrom: 2018, requires: ['forecasting'] },
+  optimizer: { name: 'Portfolio optimiser', description: 'Co-optimises each site across products hour by hour.', effect: 'Groups in the fast reserve or a local market also earn half of their tariff savings: true value stacking.', cost: 2_000_000, months: 9, availableFrom: 2019, requires: ['platform', 'forecasting'] },
+};
+export const RESEARCH_IDS: ResearchId[] = Object.keys(RESEARCH);
+/** The year a technology becomes standard for everyone, free of charge. */
+export const standardFrom = (id: ResearchId): number => RESEARCH[id].availableFrom + GENERAL_AVAILABILITY_YEARS;
+/** A technology gets cheaper every year after it appears, and is free once standard. */
+export const researchCost = (id: ResearchId, year: number): number =>
+  year >= standardFrom(id) ? 0 : Math.round(RESEARCH[id].cost * Math.max(0.4, 1 - 0.15 * Math.max(0, year - RESEARCH[id].availableFrom)));

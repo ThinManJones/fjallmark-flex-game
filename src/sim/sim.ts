@@ -1,18 +1,24 @@
 // Headless hourly simulation of the Fjällmark MVP region. No rendering, no browser APIs.
 import { Rng } from './rng.ts';
 import * as D from './data.ts';
-import type { AssetType } from './data.ts';
+import type { AssetType, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
+
+type Zone = 'FM3' | 'FM4';
+const ZONES: Zone[] = ['FM3', 'FM4'];
 
 export type Action =
   | { type: 'recruit'; town: string; asset: Exclude<AssetType, 'battery'>; count: number }
   | { type: 'buyBattery'; town: string; count: number }
   | { type: 'release'; town: string; asset: Exclude<AssetType, 'battery'>; count: number }
   | { type: 'sellBattery'; town: string; count: number }
-  | { type: 'setStaff'; staff: number };
+  | { type: 'setStaff'; staff: number }
+  | { type: 'assign'; town: string; asset: AssetType; product: Product }
+  | { type: 'bid'; market: 'winter' | 'local'; key: string; level: number }
+  | { type: 'research'; id: ResearchId };
 
 export type Bot = (sim: Simulation, me: Company) => Action[];
 
-export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex'] as const;
+export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research'] as const;
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
 export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
@@ -27,16 +33,25 @@ export interface Company {
   pipeline: Pending[];
   /** Net kr earned by each group of sites (all products minus penalties, service cost and battery upkeep), by town and type. */
   perf: Record<string, Record<AssetType, { thisYear: number; lastYear: number }>>;
+  /** The one product each group (town, asset type) serves right now. */
+  assign: Record<string, Record<AssetType, Product>>;
+  /** Changes of product that take effect at the next month start. */
+  assignNext: Record<string, Partial<Record<AssetType, Product>>>;
+  /** Groups whose product was chosen by someone (player or script) rather than by the default at commissioning. */
+  assigned: Record<string, Partial<Record<AssetType, boolean>>>;
+  /** Bids as a fraction of the ceiling price. */
+  bids: { winter: Record<Zone, number>; local: Record<string, number> };
+  research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   recruitsThisMonth: number; monthsBelow: number; bankrupt: boolean; bankruptAt?: string;
   bot?: Bot;
 }
 export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean }
 export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: number; cash?: number }
 
-interface TownState {
+export interface TownState {
   spec: D.TownSpec; limitMw: number; demandMw: number; seasonMaxLoading: number;
-  marketOpen: boolean; needMw: number; alloc: Record<string, number>; budgetMwh: Record<string, number>;
-  callsToday: number; activeNow: boolean; /** Highest loading last year and so far this year. */ stress: number; yearMax: number; everOpen?: boolean; warnedYear?: number; unservedHoursYear: number; overloadHoursYear: number; reinforceYear?: number;
+  marketOpen: boolean; needMw: number; alloc: Record<string, number>; /** kr per MW per season each winner is paid (pay-as-bid). */ paid: Record<string, number>; budgetMwh: Record<string, number>;
+  callsToday: number; activeNow: boolean; /** Highest loading last year and so far this year. */ stress: number; yearMax: number; everOpen?: boolean; /** The grid company has announced a tender for the coming winter. */ announced?: boolean; warnedYear?: number; unservedHoursYear: number; overloadHoursYear: number; reinforceYear?: number;
 }
 export interface YearStats {
   year: number; fastKrPerMwYear: number; fastSupplyMw: number; priceFM3: number; priceFM4: number;
@@ -59,7 +74,13 @@ export class Simulation {
   price: Record<'FM3' | 'FM4', number> = { FM3: 0, FM4: 0 };
   private dayMin = { FM3: Infinity, FM4: Infinity }; private dayMax = { FM3: 0, FM4: 0 };
   fastPriceHour = 0; fastSupplyMw = 0;
-  winterAlloc: Record<'FM3' | 'FM4', Record<string, number>> = { FM3: {}, FM4: {} };
+  winterAlloc: Record<Zone, Record<string, number>> = { FM3: {}, FM4: {} };
+  /** kr per MW per season each winter-reserve winner is paid (pay-as-bid). */
+  winterPaid: Record<Zone, Record<string, number>> = { FM3: {}, FM4: {} };
+  /** Latest result of each seasonal tender. */
+  tenders: TenderResult[] = [];
+  /** Average daily price spread a battery can trade on, kr per MWh, over the last full year per zone. */
+  private spreadSum: Record<Zone, number> = { FM3: 0, FM4: 0 }; private spreadLast: Record<Zone, number> = { FM3: 60, FM4: 60 };
   private scarcityCallsToday = { FM3: 0, FM4: 0 };
   companies: Company[] = [];
   towns: TownState[];
@@ -71,13 +92,17 @@ export class Simulation {
 
   constructor(opts: { seed: number; companies: CompanyInit[] }) {
     this.rng = new Rng(opts.seed);
-    this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, alloc: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
+    this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, alloc: {}, paid: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
     for (const c of opts.companies) {
       this.companies.push({
         id: c.id, name: c.name, cash: c.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, startYear: c.startYear ?? D.START_YEAR,
         holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
         ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
         pipeline: [], perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
+        assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
+        assignNext: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])), assigned: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])),
+        bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
+        research: { done: [] },
         recruitsThisMonth: 0, monthsBelow: 0, bankrupt: false, bot: c.bot,
       });
     }
@@ -92,7 +117,35 @@ export class Simulation {
   count(c: Company, asset: AssetType): number { return D.TOWNS.reduce((n, t) => n + c.holdings[t.id][asset], 0); }
   sites(c: Company): number { return D.ASSET_TYPES.reduce((n, a) => n + this.count(c, a), 0); }
   totalMw(c: Company): number { return D.ASSET_TYPES.reduce((n, a) => n + this.count(c, a) * D.ASSETS[a].mw, 0); }
-  staffRequired(c: Company): number { return D.FINANCE.founders + Math.floor(this.sites(c) / D.FINANCE.sitesPerStaff) + Math.floor(this.totalMw(c) / D.FINANCE.mwPerStaff); }
+  staffRequired(c: Company): number { const k = this.has(c, 'platform') ? 2 : 1; return D.FINANCE.founders + Math.floor(this.sites(c) / (D.FINANCE.sitesPerStaff * k)) + Math.floor(this.totalMw(c) / (D.FINANCE.mwPerStaff * k)); }
+  /** True once the company has finished the research, or the technology has become standard for everyone. */
+  has(c: Company, id: ResearchId): boolean { return c.research.done.includes(id) || this.year >= D.standardFrom(id); }
+  /** Months from signature or order until the asset earns, for this company. */
+  leadMonthsFor(c: Company, asset: AssetType): number { const m = D.leadMonths(asset, this.year); return asset !== 'battery' && this.has(c, 'onboarding') ? Math.max(1, Math.round(m * 0.6)) : m; }
+  /** Whether this company may put this asset type in this product now. Loads need prequalification research for the fast reserve. */
+  canServe(c: Company | undefined, asset: AssetType, product: Product): boolean {
+    if (!D.eligible(asset, product, this.year)) return false;
+    return !(product === 'fast' && asset !== 'battery' && c && !this.has(c, 'fastPrequal'));
+  }
+  /** A group that won MW in a seasonal tender is committed until the season ends. */
+  locked(c: Company, townId: string, asset: AssetType): boolean {
+    if (!c.holdings[townId][asset]) return false;
+    const t = this.town(townId); const p = c.assign[townId][asset];
+    if (p === 'winter') return (this.winterAlloc[t.spec.zone][c.id] ?? 0) > 0;
+    if (p === 'local') return t.marketOpen && (t.alloc[c.id] ?? 0) > 0;
+    return false;
+  }
+  /** MW of industry a company has assigned to the winter reserve in a zone. */
+  winterMw(c: Company, zone: Zone): number { return D.TOWNS.reduce((n, t) => n + (t.zone === zone && c.assign[t.id].industry === 'winter' ? c.holdings[t.id].industry : 0), 0) * D.ASSETS.industry.mw; }
+  /** The technology list as one company sees it. */
+  researchView(c: Company): ResearchView[] {
+    return D.RESEARCH_IDS.map((id) => {
+      const r = D.RESEARCH[id]; const requires = r.requires ?? [];
+      const state: ResearchView['state'] = c.research.done.includes(id) ? 'done' : this.year >= D.standardFrom(id) ? 'standard' : c.research.active?.id === id ? 'active'
+        : this.year < r.availableFrom ? 'future' : requires.some((q) => !this.has(c, q)) ? 'needs' : 'available';
+      return { id, name: r.name, description: r.description, effect: r.effect, cost: D.researchCost(id, this.year), months: r.months, availableFrom: r.availableFrom, standardFrom: D.standardFrom(id), requires, state };
+    });
+  }
   freeSites(townId: string, asset: Exclude<AssetType, 'battery'>): number {
     const spec = D.TOWNS.find((t) => t.id === townId)!;
     return spec.sites[asset] - this.companies.reduce((n, c) => n + c.holdings[townId][asset] + this.pending(c, asset, townId), 0);
@@ -100,15 +153,49 @@ export class Simulation {
   /** Sites signed or batteries ordered that are not earning yet. */
   pending(c: Company, asset?: AssetType, townId?: string): number { return c.pipeline.reduce((n, p) => n + ((!asset || p.asset === asset) && (!townId || p.town === townId) ? p.count : 0), 0); }
   gridValue(townId: string): number { return D.gridValue(this.town(townId).stress); }
-  /** Rough yearly income of one more site of this type here at today's prices, net of its running cost. */
-  estimateYearly(townId: string, asset: AssetType): number {
-    const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone; let kr = -D.SERVICE_COST[asset];
-    if (A.tariffService) kr += A.mw * A.share * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId);
-    if (asset === 'industry') { const W = D.WINTER_RESERVE; const offered = this.companies.reduce((n, c) => n + (this.active(c) ? this.industryMw(c, z) : 0), 0); kr += A.mw * A.share * W.krPerMwSeason * Math.min(1, W.mwBoughtByZone[z] / (offered + A.mw)); }
-    if (A.fastFactor && this.year >= Math.max(D.FAST_RESERVE_OPENS, A.fastFromYear)) kr += A.mw * A.fastFactor * (A.winterOnly ? 0.5 : 1) * this.fastPriceHour * HOURS_PER_YEAR * A.share;
-    if (t.marketOpen) { const offered = this.companies.reduce((n, c) => n + (this.active(c) ? this.localCapacity(c, t).mw : 0), 0); kr += A.mw * A.share * D.LOCAL_MARKET.krPerMwSeason * Math.min(1, t.needMw / (offered + A.mw)); }
-    if (asset === 'battery') kr += 30_000 - D.BATTERY_UPKEEP;
-    return kr;
+  /** Net kr per site per year in each product at today's prices; null where the asset cannot serve the product now. Pass a company to respect its research. */
+  estimateByProduct(townId: string, asset: AssetType, c?: Company): Record<Product, number | null> {
+    const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone;
+    const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP : 0);
+    const out = { tariff: null, winter: null, fast: null, local: null, trade: null } as Record<Product, number | null>;
+    const tariff = A.tariffService ? A.mw * A.share * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId) : 0;
+    const side = c && this.has(c, 'optimizer') ? 0.5 * tariff : 0;
+    const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
+    if (this.canServe(c, asset, 'tariff')) out.tariff = tariff - cost;
+    if (this.canServe(c, asset, 'winter')) {
+      const W = D.WINTER_RESERVE; const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.winterMw(o, z) : 0), 0);
+      out.winter = A.mw * A.share * W.krPerMwSeason * 0.85 * Math.min(1, W.mwBoughtByZone[z] / (offered + A.mw)) - cost;
+    }
+    if (this.canServe(c, asset, 'fast')) {
+      const rate = this.year >= D.FAST_RESERVE_OPENS ? (D.fastReserveBase(this.year) * Math.pow(Math.min(1, D.FAST_RESERVE_NEED_MW / Math.max(1, this.fastSupplyMw || D.backgroundFastSupply(this.year))), D.FAST_SATURATION_EXPONENT)) : 0;
+      out.fast = A.mw * A.fastFactor * (A.winterOnly ? 0.5 : 1) * rate * A.share + side + (c && this.has(c, 'trading') ? D.TRADE.whileInFastShare * trade : 0) - cost;
+    }
+    if (this.canServe(c, asset, 'local')) {
+      let kr = 0;
+      if (t.marketOpen || t.announced) { const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.localCapacity(o, t).mw : 0), 0); kr = A.mw * A.share * D.LOCAL_MARKET.krPerMwSeason * 0.85 * Math.min(1, t.needMw / (offered + A.mw)); }
+      out.local = kr + side - cost;
+    }
+    if (this.canServe(c, asset, 'trade')) out.trade = trade - cost;
+    return out;
+  }
+  /** Rough yearly income of one more site of this type here at today's prices in its best product, net of its running cost. */
+  estimateYearly(townId: string, asset: AssetType, c?: Company): number {
+    const e = this.estimateByProduct(townId, asset, c); let best = -Infinity;
+    for (const p of D.PRODUCTS) { const v = e[p]; if (v !== null && v > best) best = v; }
+    return best === -Infinity ? -D.SERVICE_COST[asset] : best;
+  }
+  /** The product worth most for this group over the coming months: seasonal tenders only count in October, before they are held. */
+  bestProduct(c: Company, townId: string, asset: AssetType): Product {
+    const e = this.estimateByProduct(townId, asset, c); let best: Product = c.assign[townId][asset]; let top = -Infinity;
+    const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP : 0);
+    for (const p of D.PRODUCTS) {
+      if (e[p] === null) continue;
+      let v = e[p]! + cost;
+      if (p === 'winter' || p === 'local') { if (this.month !== 9) v = 0; }
+      else if (this.month === 9) v *= 5 / 12;
+      if (v > top + 1) { top = v; best = p; }
+    }
+    return best;
   }
   town(id: string): TownState { return this.towns.find((t) => t.spec.id === id)!; }
   /** What one MW in the fast reserve earned over the last full year, kr. */
@@ -118,6 +205,32 @@ export class Simulation {
   act(c: Company, a: Action): boolean {
     if (!this.active(c)) return false;
     if (a.type === 'setStaff') { c.staff = Math.max(D.FINANCE.founders, Math.round(a.staff)); return true; }
+    if (a.type === 'assign') {
+      if (!c.assign[a.town] || !this.canServe(c, a.asset, a.product) || this.locked(c, a.town, a.asset)) return false;
+      c.assigned[a.town][a.asset] = true;
+      // Nothing is operating in the group yet, so the change needs no notice period.
+      if (!c.holdings[a.town][a.asset]) { c.assign[a.town][a.asset] = a.product; delete c.assignNext[a.town][a.asset]; }
+      else if (c.assign[a.town][a.asset] === a.product) delete c.assignNext[a.town][a.asset];
+      else c.assignNext[a.town][a.asset] = a.product;
+      return true;
+    }
+    if (a.type === 'bid') {
+      if (!Number.isFinite(a.level)) return false;
+      const level = clamp(a.level, D.BID.min, D.BID.max);
+      if (a.market === 'winter') { if (a.key !== 'FM3' && a.key !== 'FM4') return false; c.bids.winter[a.key] = level; return true; }
+      if (!(a.key in c.bids.local)) return false;
+      c.bids.local[a.key] = level; return true;
+    }
+    if (a.type === 'research') {
+      const r = D.RESEARCH[a.id];
+      if (!r || c.research.active || this.has(c, a.id) || this.year < r.availableFrom || (r.requires ?? []).some((q) => !this.has(c, q))) return false;
+      const cost = D.researchCost(a.id, this.year);
+      if (c.cash - cost < -D.FINANCE.creditLimit) return false;
+      c.cash -= cost; this.book(c, 'research', -cost);
+      c.research.active = { id: a.id, startHour: this.hour, readyHour: this.hour + r.months * 730 };
+      if (!c.bot) this.say('company', `${c.name} starts developing ${r.name.toLowerCase()}. It takes ${r.months} months.`);
+      return true;
+    }
     const cap = c.staff * D.FINANCE.recruitsPerStaffPerMonth;
     if (a.type === 'recruit') {
       const spec = D.ASSETS[a.asset];
@@ -126,7 +239,7 @@ export class Simulation {
       const cost = n * spec.recruitCost;
       if (c.cash - cost < -D.FINANCE.creditLimit) return false;
       c.cash -= cost; this.book(c, 'recruit', -cost); c.recruitsThisMonth += n;
-      c.pipeline.push({ town: a.town, asset: a.asset, count: n, startHour: this.hour, readyHour: this.hour + D.leadMonths(a.asset, this.year) * 730 }); return true;
+      c.pipeline.push({ town: a.town, asset: a.asset, count: n, startHour: this.hour, readyHour: this.hour + this.leadMonthsFor(c, a.asset) * 730 }); return true;
     }
     if (a.type === 'release') {
       const spec = D.ASSETS[a.asset]; const h = c.holdings[a.town];
@@ -192,20 +305,29 @@ export class Simulation {
   private pay(c: Company, key: LedgerKey, amount: number): void { c.cash += amount; this.book(c, key, amount); }
   private attr(c: Company, townId: string, asset: AssetType, amount: number): void { c.perf[townId][asset].thisYear += amount; }
   private reliability(c: Company, asset: AssetType): number {
-    const base = D.ASSETS[asset].reliability[this.year < 2017 ? 0 : 1];
+    const base = D.ASSETS[asset].reliability[this.has(c, 'metering') ? 1 : 0];
     const missing = Math.max(0, this.staffRequired(c) - c.staff);
     return clamp(base * (1 - 0.1 * missing), 0, 1);
   }
-  /** Share of a called MW that fails to show up this time. Mean is (1 - reliability). */
-  private shortfall(c: Company, asset: AssetType): number { return clamp((1 - this.reliability(c, asset)) * this.rng.next() * 2, 0, 1); }
+  /** Share of a called MW that fails to show up this time. Mean is (1 - reliability), halved with forecasting. */
+  private shortfall(c: Company, asset: AssetType): number { return clamp((1 - this.reliability(c, asset)) * this.rng.next() * 2 * (this.has(c, 'forecasting') ? 0.5 : 1), 0, 1); }
 
   private monthStart(): void {
-    for (const c of this.companies) c.recruitsThisMonth = 0;
-    if (this.hour === 0 || this.month === 10) this.runWinterTender();
-    if (this.month === 0 && this.year === D.FAST_RESERVE_OPENS) this.say('market', 'Riksnätet opens the fast frequency reserve to batteries and aggregated loads.');
+    for (const c of this.companies) {
+      c.recruitsThisMonth = 0;
+      for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
+        const next = c.assignNext[t.id][a]; if (!next) continue;
+        delete c.assignNext[t.id][a];
+        if (this.canServe(c, a, next) && !this.locked(c, t.id, a)) c.assign[t.id][a] = next;
+      }
+    }
+    if (this.month === 2) { this.winterAlloc = { FM3: {}, FM4: {} }; this.winterPaid = { FM3: {}, FM4: {} }; }
+    if (this.month === 3) for (const t of this.towns) { t.marketOpen = false; t.alloc = {}; t.paid = {}; }
+    if (this.month === 10) { this.runWinterTender(); this.runLocalTenders(); }
+    if (this.month === 9) this.announceLocalTenders();
+    if (this.month === 0 && this.year === D.FAST_RESERVE_OPENS) this.say('market', 'Riksnätet opens the fast frequency reserve to batteries, and to aggregated loads that pass prequalification.');
     if (this.month === 0 && this.year === D.LOCAL_MARKET.opens) this.say('market', 'Grid companies may now buy local flexibility where transformers run hot.');
-    if (this.month === 10) this.runLocalTenders();
-    if (this.month === 3) for (const t of this.towns) { t.marketOpen = false; t.alloc = {}; }
+    if (this.month === 0) for (const id of D.RESEARCH_IDS) if (D.standardFrom(id) === this.year) this.say('world', `${D.RESEARCH[id].name} is now standard equipment: every company has it.`);
     if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. Capacity is up 30%.`); }
     for (const c of this.companies) if (this.active(c) && c.bot) for (const a of c.bot(this, c)) this.act(c, a);
   }
@@ -213,16 +335,20 @@ export class Simulation {
   /** Moves signed sites and ordered batteries into operation once qualified, tested or connected. */
   private commission(): void {
     for (const c of this.companies) {
+      const r = c.research.active;
+      if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research.active = undefined; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`); }
       if (!c.pipeline.length) continue;
       const still: Pending[] = [];
       for (const p of c.pipeline) {
         if (p.readyHour > this.hour) { still.push(p); continue; }
         const name = this.town(p.town).spec.name; const label = D.ASSETS[p.asset].label.replace(/ \(.*/, '').toLowerCase();
-        if (p.asset !== 'battery' && !p.retested && this.rng.chance(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1])) {
+        if (p.asset !== 'battery' && !p.retested && this.rng.chance(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1))) {
           p.retested = true; p.readyHour = this.hour + D.QUALIFY.retestMonths * 730; still.push(p);
           if (!c.bot) this.say('company', `The ${label} in ${name} failed its prequalification test. A retest takes ${D.QUALIFY.retestMonths} months.`);
           continue;
         }
+        // A new group starts in the product that looks best on the day it goes live, unless one was chosen already.
+        if (!c.holdings[p.town][p.asset] && !c.assigned[p.town][p.asset]) { c.assign[p.town][p.asset] = this.bestProduct(c, p.town, p.asset); delete c.assignNext[p.town][p.asset]; }
         c.holdings[p.town][p.asset] += p.count;
         if (p.asset === 'battery') this.say('company', `${c.name} connects ${p.count === 1 ? 'a grid battery' : p.count + ' grid batteries'} in ${name}.`);
         else if (!c.bot) this.say('company', `The ${label} in ${name} passed its tests and is now earning.`);
@@ -281,14 +407,13 @@ export class Simulation {
     this.cur.priceFM3 += this.price.FM3 / HOURS_PER_YEAR; this.cur.priceFM4 += this.price.FM4 / HOURS_PER_YEAR;
   }
 
-  /** Fast-reserve MW by asset type for one company right now (assets busy in a local call are left out). */
+  /** Fast-reserve MW by asset type for one company right now: only groups assigned to the fast reserve count. */
   private fastMwByType(c: Company, parts?: { town: string; asset: AssetType; mw: number }[]): Record<AssetType, number> {
     const out: Record<AssetType, number> = { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 };
     for (const t of this.towns) {
-      if (t.activeNow && (t.alloc[c.id] ?? 0) > 0) continue;
       for (const a of D.ASSET_TYPES) {
         const s = D.ASSETS[a]; const n = c.holdings[t.spec.id][a];
-        if (!n || !s.fastFactor || this.year < s.fastFromYear) continue;
+        if (!n || c.assign[t.spec.id][a] !== 'fast' || !this.canServe(c, a, 'fast')) continue;
         if (s.winterOnly && this.temp > 10) continue;
         out[a] += n * s.mw * s.fastFactor; parts?.push({ town: t.spec.id, asset: a, mw: n * s.mw * s.fastFactor });
       }
@@ -316,38 +441,52 @@ export class Simulation {
     }
   }
 
-  private industryMw(c: Company, zone: 'FM3' | 'FM4'): number { return D.TOWNS.reduce((n, t) => n + (t.zone === zone ? c.holdings[t.id].industry : 0), 0) * D.ASSETS.industry.mw; }
+  /** Pay-as-bid clearing: cheapest bids win first until the need is filled; equal bids share what is left pro rata. */
+  private clear(market: 'winter' | 'local', key: string, name: string, needMw: number, ceiling: number, offers: { c: Company; mw: number; bid: number }[]): { alloc: Record<string, number>; paid: Record<string, number> } {
+    const alloc: Record<string, number> = {}; const paid: Record<string, number> = {};
+    const live = offers.filter((o) => o.mw > 0).sort((a, b) => a.bid - b.bid);
+    let left = needMw;
+    for (let i = 0; i < live.length;) {
+      let j = i; let mw = 0;
+      while (j < live.length && Math.abs(live[j].bid - live[i].bid) < 1e-9) mw += live[j++].mw;
+      const f = mw > 0 ? Math.min(1, Math.max(0, left) / mw) : 0;
+      for (let k = i; k < j; k++) { alloc[live[k].c.id] = live[k].mw * f; paid[live[k].c.id] = live[k].bid * ceiling; }
+      left -= mw * f; i = j;
+    }
+    this.tenders = this.tenders.filter((t) => !(t.market === market && t.key === key));
+    this.tenders.push({ year: this.year, market, key, name, needMw, ceilingKrPerMw: ceiling, offers: live.map((o) => ({ company: o.c.id, name: o.c.name, offeredMw: o.mw, bid: o.bid, wonMw: alloc[o.c.id] ?? 0 })) });
+    if (live.length) this.say('market', `${name}: ${live.reduce((n, o) => n + o.mw, 0).toFixed(1)} MW offered for ${needMw.toFixed(1)} MW. ` + live.map((o) => `${o.c.name} bids ${(o.bid * 100).toFixed(0)}% and wins ${(alloc[o.c.id] ?? 0).toFixed(1)} MW`).join(', ') + '.');
+    return { alloc, paid };
+  }
   private runWinterTender(): void {
-    for (const z of ['FM3', 'FM4'] as const) {
-      const bought = D.WINTER_RESERVE.mwBoughtByZone[z];
-      const offers = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.industryMw(c, z) }));
-      const total = offers.reduce((n, o) => n + o.mw, 0);
-      const f = total > 0 ? Math.min(1, bought / total) : 0;
-      this.winterAlloc[z] = Object.fromEntries(offers.map((o) => [o.c.id, o.mw * f]));
-      if (total > 0) this.say('market', `Winter peak reserve tender, zone ${z}: ${total.toFixed(0)} MW offered for ${bought} MW. ` + offers.filter((o) => o.mw > 0).map((o) => `${o.c.name} wins ${(o.mw * f).toFixed(1)} MW`).join(', ') + '.');
+    for (const z of ZONES) {
+      const offers = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.winterMw(c, z), bid: c.bids.winter[z] }));
+      const r = this.clear('winter', z, `Winter peak reserve tender, zone ${z}`, D.WINTER_RESERVE.mwBoughtByZone[z], D.WINTER_RESERVE.krPerMwSeason, offers);
+      this.winterAlloc[z] = r.alloc; this.winterPaid[z] = r.paid;
     }
   }
   private winterReserve(): void {
     if (!(this.month === 11 || this.month <= 1)) return;
     const W = D.WINTER_RESERVE; const share = D.ASSETS.industry.share;
-    for (const z of ['FM3', 'FM4'] as const) {
-    const scarcity = this.loadRatio[z] > W.scarcityLoadRatio && this.scarcityCallsToday[z] < 4;
-    if (scarcity) { this.scarcityCallsToday[z]++; if (z === 'FM4') this.cur.scarcityHours++; }
-    for (const c of this.companies) {
-      if (!this.active(c)) continue;
-      const mw = Math.min(this.winterAlloc[z][c.id] ?? 0, this.industryMw(c, z)); if (!mw) continue;
-      let net = (mw * W.krPerMwSeason * share) / WINTER_SEASON_HOURS;
-      this.pay(c, 'winter', net);
-      if (scarcity) {
-        const miss = mw * this.shortfall(c, 'industry');
-        this.pay(c, 'winter', (mw - miss) * W.activationKrPerMwh * share);
-        this.pay(c, 'penalties', -miss * W.penaltyKrPerMwh);
-        net += (mw - miss) * W.activationKrPerMwh * share - miss * W.penaltyKrPerMwh;
-        c.fatigue.industry++;
+    for (const z of ZONES) {
+      const scarcity = this.loadRatio[z] > W.scarcityLoadRatio && this.scarcityCallsToday[z] < 4;
+      if (scarcity) { this.scarcityCallsToday[z]++; if (z === 'FM4') this.cur.scarcityHours++; }
+      for (const c of this.companies) {
+        if (!this.active(c)) continue;
+        const have = this.winterMw(c, z);
+        const mw = Math.min(this.winterAlloc[z][c.id] ?? 0, have); if (!mw) continue;
+        let net = (mw * (this.winterPaid[z][c.id] ?? 0) * share) / WINTER_SEASON_HOURS;
+        this.pay(c, 'winter', net);
+        if (scarcity) {
+          const miss = mw * this.shortfall(c, 'industry');
+          this.pay(c, 'winter', (mw - miss) * W.activationKrPerMwh * share);
+          this.pay(c, 'penalties', -miss * W.penaltyKrPerMwh);
+          net += (mw - miss) * W.activationKrPerMwh * share - miss * W.penaltyKrPerMwh;
+          c.fatigue.industry += this.has(c, 'forecasting') ? 0.5 : 1;
+        }
+        const sites = have / D.ASSETS.industry.mw;
+        for (const t of D.TOWNS) if (t.zone === z && c.assign[t.id].industry === 'winter' && c.holdings[t.id].industry) this.attr(c, t.id, 'industry', (net * c.holdings[t.id].industry) / sites);
       }
-      const sitesInZone = this.industryMw(c, z) / D.ASSETS.industry.mw;
-      for (const t of D.TOWNS) if (t.zone === z && c.holdings[t.id].industry) this.attr(c, t.id, 'industry', (net * c.holdings[t.id].industry) / sitesInZone);
-    }
     }
   }
 
@@ -356,26 +495,28 @@ export class Simulation {
     let mw = 0, mwh = 0, sh = 0, rel = 0;
     for (const a of D.ASSET_TYPES) {
       const s = D.ASSETS[a]; const n = c.holdings[t.spec.id][a];
-      if (!n) continue;
+      if (!n || c.assign[t.spec.id][a] !== 'local') continue;
       const m = n * s.mw; mw += m; mwh += m * s.hours; sh += m * s.share; rel += m * this.reliability(c, a);
     }
     return { mw, mwh, share: mw ? sh / mw : 0, rel: mw ? rel / mw : 1 };
   }
+  /** In October the grid company says where it will buy flexibility this winter, so companies can assign assets and set bids. */
+  private announceLocalTenders(): void {
+    for (const t of this.towns) {
+      t.announced = this.year >= D.LOCAL_MARKET.opens && t.seasonMaxLoading > D.LOCAL_MARKET.openAboveLoading;
+      t.needMw = t.announced ? Math.max(1, (t.seasonMaxLoading - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2) : 0;
+      if (t.announced) this.say('market', `The grid company will tender ${t.needMw.toFixed(1)} MW of local flexibility in ${t.spec.name} on 1 November.`);
+      t.seasonMaxLoading = 0;
+    }
+  }
   private runLocalTenders(): void {
     for (const t of this.towns) {
-      const was = t.marketOpen || t.everOpen;
-      t.marketOpen = this.year >= D.LOCAL_MARKET.opens && t.seasonMaxLoading > D.LOCAL_MARKET.openAboveLoading;
-      if (t.marketOpen && !was) this.say('market', `A local flexibility market opens in ${t.spec.name} for the winter.`);
-      if (t.marketOpen) t.everOpen = true;
-      t.alloc = {}; t.needMw = 0;
-      if (t.marketOpen) {
-        t.needMw = Math.max(1, (t.seasonMaxLoading - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2);
-        const offers = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.localCapacity(c, t).mw }));
-        const total = offers.reduce((n, o) => n + o.mw, 0);
-        const f = total > 0 ? Math.min(1, t.needMw / total) : 0;
-        for (const o of offers) if (o.mw > 0) t.alloc[o.c.id] = o.mw * f;
-      }
-      t.seasonMaxLoading = 0;
+      t.marketOpen = !!t.announced; t.announced = false; t.alloc = {}; t.paid = {};
+      if (!t.marketOpen) { t.needMw = 0; continue; }
+      t.everOpen = true;
+      const offers = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.localCapacity(c, t).mw, bid: c.bids.local[t.spec.id] }));
+      const r = this.clear('local', t.spec.id, `Local flexibility tender in ${t.spec.name}`, t.needMw, D.LOCAL_MARKET.krPerMwSeason, offers);
+      t.alloc = r.alloc; t.paid = r.paid;
     }
   }
   private localMarkets(): void {
@@ -389,10 +530,10 @@ export class Simulation {
       }
       if (!t.marketOpen) { if (overload > 0) { t.unservedHoursYear++; this.cur.unservedHours++; } continue; }
       const parts = this.companies.filter((c) => this.active(c) && (t.alloc[c.id] ?? 0) > 0)
-        .map((c) => { const cap = this.localCapacity(c, t); return { c, cap, alloc: Math.min(t.alloc[c.id], cap.mw) }; });
+        .map((c) => { const cap = this.localCapacity(c, t); return { c, cap, alloc: Math.min(t.alloc[c.id], cap.mw) }; }).filter((p) => p.alloc > 0);
       const totalAlloc = parts.reduce((n, p) => n + p.alloc, 0);
-      const spread = (c: Company, mw: number, amount: number): void => { for (const a of D.ASSET_TYPES) { const n = c.holdings[t.spec.id][a]; if (n) this.attr(c, t.spec.id, a, (amount * n * D.ASSETS[a].mw) / mw); } };
-      for (const p of parts) { const kr = (p.alloc * L.krPerMwSeason * p.cap.share) / LOCAL_SEASON_HOURS; this.pay(p.c, 'local', kr); spread(p.c, p.cap.mw, kr); }
+      const spread = (c: Company, mw: number, amount: number): void => { for (const a of D.ASSET_TYPES) { const n = c.holdings[t.spec.id][a]; if (n && c.assign[t.spec.id][a] === 'local') this.attr(c, t.spec.id, a, (amount * n * D.ASSETS[a].mw) / mw); } };
+      for (const p of parts) { const kr = (p.alloc * (t.paid[p.c.id] ?? 0) * p.cap.share) / LOCAL_SEASON_HOURS; this.pay(p.c, 'local', kr); spread(p.c, p.cap.mw, kr); }
       if (overload <= 0) continue;
       let delivered = 0;
       if (totalAlloc > 0 && t.callsToday < L.maxCallHoursPerDay) {
@@ -401,13 +542,13 @@ export class Simulation {
         const price = t.spec.hotspot ? L.hotspotActivationKrPerMwh : L.activationKrPerMwh;
         for (const p of parts) {
           const want = (called * p.alloc) / totalAlloc;
-          const miss = clamp((1 - p.cap.rel) * this.rng.next() * 2, 0, 1);
+          const miss = clamp((1 - p.cap.rel) * this.rng.next() * 2 * (this.has(p.c, 'forecasting') ? 0.5 : 1), 0, 1);
           const got = Math.min(want, t.budgetMwh[p.c.id] ?? 0) * (1 - miss);
           t.budgetMwh[p.c.id] = (t.budgetMwh[p.c.id] ?? 0) - got; delivered += got;
           this.pay(p.c, 'local', got * price * p.cap.share);
           this.pay(p.c, 'penalties', -(want - got) * L.penaltyKrPerMwh);
           spread(p.c, p.cap.mw, got * price * p.cap.share - (want - got) * L.penaltyKrPerMwh);
-          for (const a of D.ASSET_TYPES) if (p.c.holdings[t.spec.id][a]) p.c.fatigue[a]++;
+          for (const a of D.ASSET_TYPES) if (p.c.holdings[t.spec.id][a] && p.c.assign[t.spec.id][a] === 'local') p.c.fatigue[a] += this.has(p.c, 'forecasting') ? 0.5 : 1;
         }
       }
       if (overload - delivered > 0.05) { t.unservedHoursYear++; this.cur.unservedHours++; }
@@ -415,14 +556,17 @@ export class Simulation {
   }
 
   private dayEnd(): void {
+    for (const z of ZONES) this.spreadSum[z] += Math.max(0, this.dayMax[z] * 0.9 - this.dayMin[z]);
     for (const c of this.companies) {
       if (!this.active(c)) continue;
-      for (const z of ['FM3', 'FM4'] as const) {
-        const n = this.towns.filter((t) => t.spec.zone === z).reduce((s, t) => s + c.holdings[t.spec.id].battery, 0);
-        if (!n) continue;
-        const each = Math.max(0, this.dayMax[z] * 0.9 - this.dayMin[z]) * 0.5;
-        this.pay(c, 'arbitrage', n * each);
-        for (const t of this.towns) if (t.spec.zone === z && c.holdings[t.spec.id].battery) this.attr(c, t.spec.id, 'battery', c.holdings[t.spec.id].battery * each);
+      const algo = this.has(c, 'trading');
+      for (const t of this.towns) {
+        const n = c.holdings[t.spec.id].battery; if (!n) continue;
+        const p = c.assign[t.spec.id].battery;
+        const k = p === 'trade' ? D.TRADE.capture * (algo ? D.TRADE.algoFactor : 1) : p === 'fast' && algo ? D.TRADE.capture * D.TRADE.algoFactor * D.TRADE.whileInFastShare : 0;
+        if (!k) continue;
+        const kr = n * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]);
+        this.pay(c, 'arbitrage', kr); this.attr(c, t.spec.id, 'battery', kr);
       }
     }
   }
@@ -437,7 +581,9 @@ export class Simulation {
         service += n * D.SERVICE_COST[a];
         let net = -(n * D.SERVICE_COST[a]) / 12;
         if (a === 'battery') net -= (n * D.BATTERY_UPKEEP) / 12;
-        if (D.ASSETS[a].tariffService) { const mw = n * D.ASSETS[a].mw * D.ASSETS[a].share * D.gridValue(t.stress); tariffMw += mw; net += (mw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12; }
+        const p = c.assign[t.spec.id][a];
+        const part = !D.ASSETS[a].tariffService ? 0 : p === 'tariff' ? 1 : (p === 'fast' || p === 'local') && this.has(c, 'optimizer') ? 0.5 : 0;
+        if (part) { const mw = part * n * D.ASSETS[a].mw * D.ASSETS[a].share * D.gridValue(t.stress); tariffMw += mw; net += (mw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12; }
         this.attr(c, t.spec.id, a, net);
       }
       this.pay(c, 'tariff', (tariffMw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12);
@@ -458,7 +604,7 @@ export class Simulation {
       if (c.monthsBelow >= F.monthsBelowLimitToBankrupt) {
         c.bankrupt = true; c.bankruptAt = this.dateLabel(); this.say('company', `${c.name} is declared bankrupt.`);
         for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) c.holdings[t.id][a] = 0;
-        c.pipeline = [];
+        c.pipeline = []; c.research.active = undefined;
       }
     }
   }
@@ -469,6 +615,7 @@ export class Simulation {
   }
   private yearEnd(): void {
     this.cur.fastSupplyMw = this.fastSupplySum / HOURS_PER_YEAR;
+    for (const z of ZONES) { this.spreadLast[z] = this.spreadSum[z] / 365; this.spreadSum[z] = 0; }
     this.cur.localMarkets = this.towns.filter((t) => t.marketOpen).length;
     this.stats.push(this.cur);
     for (const c of this.companies) { c.cashAtYearEnd[this.year] = c.cash; for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) { const f = c.perf[t.id][a]; f.lastYear = f.thisYear; f.thisYear = 0; } }
