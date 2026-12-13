@@ -56,8 +56,17 @@ function buildChrome(): void {
       : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1 }
       : kind === 'release' ? { type: 'release', town: a, asset: b2 as 'industry', count: 1 }
       : { type: 'recruit', town: a, asset: b2 as 'industry', count: 1 };
+    // An order that would take the company past its credit limit before it earns needs a second press.
+    const risk = b.dataset.risk;
+    if (risk && armed !== b.dataset.act) { armed = b.dataset.act!; clearTimeout(armTimer); armTimer = window.setTimeout(() => { armed = ''; }, 6000); toast(risk + ' Press again to go ahead.', true, 6000); return; }
+    armed = '';
     send({ type: 'act', action });
   };
+  $('postmortem').addEventListener('pointerdown', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-restart]')) { $('postmortem').className = ''; seed = 1 + Math.floor(Math.random() * 9999); start(); }
+    else if (t === $('postmortem') || t.closest('[data-close]')) $('postmortem').className = '';
+  });
   $('panel').addEventListener('pointerdown', onAct);
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
   $('portfolio').addEventListener('pointerdown', (e) => {
@@ -70,10 +79,49 @@ const short = (label: string) => label.replace(/ \(.*/, '');
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const readyLabel = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
 const perYear = (kr: number) => `<span class="${kr < 0 ? 'neg' : 'pos'}">≈ ${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}/yr</span>`;
+let armed = ''; let armTimer = 0; let wasBankrupt = false;
+const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
+/** The company's result per month over roughly the last twelve months, without one-off signing and battery purchases. */
+function monthlyNet(s: Snapshot): number {
+  const sum = (y: number) => RECURRING.reduce((n, k) => n + (s.player.ledgers[y]?.[k] ?? 0), 0);
+  const m = (s.hour % 8760) / 730;
+  return s.player.ledgers[s.year - 1] ? (sum(s.year - 1) * (12 - m) / 12 + sum(s.year)) / 12 : sum(s.year) / Math.max(1, m);
+}
+/** A warning when paying this now, then waiting out its lead time at the current monthly result, would pass the credit limit. */
+function orderRisk(s: Snapshot, cost: number, months: number): string {
+  const net = monthlyNet(s); const cash = s.companies[0].cash; const low = cash - cost + Math.min(0, net) * months;
+  if (low >= -s.player.creditLimit) return '';
+  const left = cash - cost + s.player.creditLimit; const when = net < 0 ? Math.max(0, Math.floor(left / -net)) : 0;
+  return `Risky: you are losing ${money(-net)} a month, so this would take you past the credit limit in about ${when} months, before it earns anything in ${months}.`;
+}
+function postMortem(s: Snapshot): void {
+  const p = s.player; const years = Object.keys(p.ledgers).map(Number).sort((a, b) => a - b);
+  const total = (k: LedgerKey) => years.reduce((n, y) => n + (p.ledgers[y][k] ?? 0), 0);
+  const income = (['winter', 'tariff', 'fast', 'local', 'arbitrage'] as LedgerKey[]).reduce((n, k) => n + total(k), 0);
+  const bought = -years.reduce((n, y) => n + Math.min(0, p.ledgers[y].capex), 0);
+  const costs = LEDGER_ROWS.slice(5).map(([k, l]) => ({ l, kr: k === 'capex' ? bought : -total(k) })).filter((c) => c.kr > 500).sort((a, b) => b.kr - a.kr);
+  const spent = costs.reduce((n, c) => n + c.kr, 0);
+  const why: string[] = [];
+  if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The fast reserve and price trading brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the fast reserve opens in ${FAST_RESERVE_OPENS}.`);
+  if (-total('staff') > income) why.push(`Salaries of ${money(-total('staff'))} were higher than your total income of ${money(income)}. The portfolio was too small, or in towns that pay too little, to carry the team.`);
+  if (-total('penalties') > 0.15 * income) why.push(`Penalties for failed delivery cost ${money(-total('penalties'))}. Understaffing and early, unreliable equipment are the usual causes.`);
+  if (-total('interest') > 0.08 * spent) why.push(`Interest on the overdraft cost ${money(-total('interest'))}: the company lived on credit for a long time.`);
+  if (-total('recruit') > income) why.push(`You spent ${money(-total('recruit'))} signing customers and earned ${money(income)} from them. Contracts in towns with spare grid capacity rarely pay back.`);
+  if (!why.length) why.push('No single cause stands out: running costs stayed a little above income for too long.');
+  const shown = years.slice(-8); const net = (y: number) => LEDGER_ROWS.reduce((n, [k]) => n + (p.ledgers[y]?.[k] ?? 0), 0);
+  $('postmortem').className = 'open';
+  $('postmortem').innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Bankrupt in ${MONTHS[s.month]} ${s.year}</h2>
+    <div class="note">The bank called in the loan after three months beyond the credit limit of ${money(p.creditLimit)}.</div>
+    <h3>What sank the company</h3>${why.map((w) => `<p>${w}</p>`).join('')}
+    <h3>Where the money went</h3><div class="kv"><span>Total income</span><b>${money(income)}</b></div>${costs.slice(0, 5).map((c) => `<div class="kv"><span>${c.l}</span><b class="neg">−${money(c.kr)}</b></div>`).join('')}
+    <h3>Year by year, million kronor</h3><table><tr><th></th>${shown.map((y) => `<th>${y}</th>`).join('')}</tr>
+    <tr><td>Result</td>${shown.map((y) => cell(net(y))).join('')}</tr><tr><td>Cash at year end</td>${shown.map((y) => cell(p.cashAtYearEnd[y] ?? s.companies[0].cash)).join('')}</tr></table>
+    <button class="wide" data-restart>Start a new company</button></div>`;
+}
 let toastTimer = 0;
-function toast(text: string, bad = false): void {
+function toast(text: string, bad = false, ms = 2600): void {
   const t = $('toast'); t.textContent = text; t.className = bad ? 'show bad' : 'show';
-  clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.className = ''; }, 2600);
+  clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.className = ''; }, ms);
 }
 function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
@@ -168,6 +216,13 @@ function pipeBar(q: Snapshot['player']['pipeline'][number], s: Snapshot): string
   return `<div class="pbar${q.retested ? ' retest' : ''}"><i style="width:${(f * 100).toFixed(0)}%"></i></div><div class="pmeta"><span>${stage} · ${(f * 100).toFixed(0)}%</span><span>operational ${readyLabel(q.readyHour)}</span></div>`;
 }
 const pipeFor = (s: Snapshot, town: string, asset: string) => s.player.pipeline.filter((q) => q.town === town && q.asset === asset).sort((a, b) => a.readyHour - b.readyHour);
+function runway(s: Snapshot): string {
+  const net = monthlyNet(s); const left = s.companies[0].cash + s.player.creditLimit;
+  const row = `<div class="kv"><span>Result per month, last 12</span><b class="${net < 0 ? 'neg' : 'pos'}">${net < 0 ? '−' : '+'}${money(Math.abs(net))}</b></div>`;
+  if (net >= 0) return row;
+  const months = Math.floor(left / -net);
+  return row + `<div class="kv"><span>Months until the credit limit</span><b class="${months < 18 ? 'neg' : ''}">${months > 120 ? '10+ years' : months}</b></div>`;
+}
 function companyBlock(s: Snapshot): string {
   const p = s.player; const me = s.companies[0]; if (!p.manual) return '';
   if (me.bankrupt) return '<h2>Your company</h2><div class="note warn">Bankrupt. Press Restart to try again.</div>';
@@ -175,10 +230,14 @@ function companyBlock(s: Snapshot): string {
   return `<h2>Your company</h2><div class="kv"><span>Cash</span><b>${money(me.cash)}</b></div><div class="kv"><span>Bank credit left</span><b>${money(Math.max(0, me.cash + p.creditLimit) - Math.max(0, me.cash))}</b></div>
     <div class="kv"><span>Staff</span><b><button class="mini" data-act="staff:-1" ${p.staff <= FINANCE.founders ? 'disabled' : ''}>−</button> ${p.staff} <button class="mini" data-act="staff:1">+</button></b></div>
     <div class="kv"><span>Needed to run the portfolio</span><b>${p.staffRequired}</b></div><div class="kv"><span>Contracts you can still sign this month</span><b>${p.recruitsLeft}</b></div>
-    <div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
+    ${runway(s)}<div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
     <button class="wide" data-act="portfolio">Assets and portfolio</button><button class="wide" data-act="finance">Open finances</button>
     <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
+}
+function riskAttr(s: Snapshot, why: string, cost: number, months: number): string {
+  const r = why ? '' : orderRisk(s, cost, months);
+  return r ? `class="risky" data-risk="${esc(r)}" title="${esc(r)}"` : '';
 }
 function offers(s: Snapshot, townId: string): string {
   const t = s.towns.find((x) => x.id === townId)!; const p = s.player; const me = s.companies[0]; const mine = t.holdings.player;
@@ -188,11 +247,11 @@ function offers(s: Snapshot, townId: string): string {
     const why = me.bankrupt ? 'bankrupt' : s.year < A.firstYear ? `from ${A.firstYear}` : free <= 0 ? 'none left' : p.recruitsLeft <= 0 ? 'sales team busy' : !room(A.recruitCost) ? 'no credit' : '';
     const pend = t.pendingMine[a];
     return `<div class="offer"><div><b>${A.label}</b><small>${A.mw} MW each · ${free} of ${total} free · you have ${mine[a]}${mine[a] ? ` <button class="link" data-act="release:${townId}:${a}" title="End one contract for a fee of ${money(releaseFee(s, a))}">End one</button>` : ''}${pend ? ` · ${pend} in qualification` : ''}</small>${pipeFor(s, townId, a).map((q) => pipeBar(q, s)).join('')}
-      <small>${perYear(t.estimate[a])} at today's prices · earning after ~${leadMonths(a, s.year)} months of installation and testing</small></div><button data-act="recruit:${townId}:${a}" ${why ? 'disabled' : ''}>${why || `Sign · ${money(A.recruitCost)}`}</button></div>`;
+      <small>${perYear(t.estimate[a])} at today's prices · earning after ~${leadMonths(a, s.year)} months of installation and testing</small></div><button data-act="recruit:${townId}:${a}" ${why ? 'disabled' : ''} ${riskAttr(s, why, A.recruitCost, leadMonths(a, s.year))}>${why || `Sign · ${money(A.recruitCost)}`}</button></div>`;
   }).join('');
   const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
   return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${mine.battery ? ` <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">Sell one</button>` : ''}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}${s.year < FAST_RESERVE_OPENS ? ` · earns little before ${FAST_RESERVE_OPENS}` : ''}</small>${pipeFor(s, townId, 'battery').map((q) => pipeBar(q, s)).join('')}
-      <small>${perYear(t.estimate.battery)} at today's prices · delivery and connection ~${leadMonths('battery', s.year)} months</small></div><button data-act="battery:${townId}" ${why ? 'disabled' : ''}>${why || `Buy · ${money(p.batteryPrice)}`}</button></div>
+      <small>${perYear(t.estimate.battery)} at today's prices · delivery and connection ~${leadMonths('battery', s.year)} months</small></div><button data-act="battery:${townId}" ${why ? 'disabled' : ''} ${riskAttr(s, why, p.batteryPrice, leadMonths('battery', s.year))}>${why || `Buy · ${money(p.batteryPrice)}`}</button></div>
     ${p.recruitsLeft <= 0 ? '<div class="note">Each employee can sign two contracts a month. Hire staff from the company view to sign faster.</div>' : ''}`;
 }
 function renderPanel(s: Snapshot): void {
@@ -224,7 +283,8 @@ function renderPanel(s: Snapshot): void {
 }
 
 worker.onmessage = (e: MessageEvent<Snapshot>) => {
-  snap = e.data; map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
+  snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
+  map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
 };
 buildChrome();
