@@ -48,10 +48,10 @@ button.mini { padding: 0 7px; line-height: 18px; } button.wide { width: 100%; ma
 .note.warn { color: var(--amber); }
 #toast { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); background: #141d1cf2; border: 1px solid var(--green); border-radius: 4px; padding: 7px 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 5; }
 #toast.show { opacity: 1; } #toast.bad { border-color: var(--red); }
-#finance, #portfolio { position: fixed; inset: 0; display: none; place-items: center; background: #0b1110b0; z-index: 4; } #finance.open, #portfolio.open { display: grid; }
-#finance .sheet, #portfolio .sheet { position: relative; width: min(880px, 94vw); max-height: 88vh; overflow: auto; background: var(--ink-2); border: 1px solid var(--amber); border-radius: 6px; padding: 18px 22px; }
-#finance .close, #portfolio .close { position: absolute; right: 16px; top: 14px; }
-#finance td.neg, #portfolio td.neg { color: #e89a86; } #finance td.zero, #portfolio td.zero { color: #56675f; }
+#finance, #portfolio, #postmortem { position: fixed; inset: 0; display: none; place-items: center; background: #0b1110b0; z-index: 4; } #finance.open, #portfolio.open, #postmortem.open { display: grid; }
+#finance .sheet, #portfolio .sheet, #postmortem .sheet { position: relative; width: min(880px, 94vw); max-height: 88vh; overflow: auto; background: var(--ink-2); border: 1px solid var(--amber); border-radius: 6px; padding: 18px 22px; }
+#finance .close, #portfolio .close, #postmortem .close { position: absolute; right: 16px; top: 14px; }
+#finance td.neg, #portfolio td.neg, #postmortem td.neg { color: #e89a86; } #finance td.zero, #portfolio td.zero { color: #56675f; }
 #finance tr.group td { text-align: left; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .07em; padding-top: 12px; border-bottom-color: var(--line); }
 #finance tr.total td, #portfolio tr.total td { font-weight: 600; border-top: 1px solid var(--line); }
 
@@ -73,3 +73,7 @@ button.link { background: none; border: none; padding: 0; color: var(--amber); t
 .pmeta { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10.5px; margin-bottom: 6px; white-space: nowrap; }
 .pcell { min-width: 190px; text-align: left; }
 .offer > div { min-width: 0; flex: 1; } .offer .pmeta { white-space: normal; }
+
+button.risky { border-color: var(--red); color: #f0b9ab; }
+b.neg, span.neg { color: #e89a86; } b.pos { color: var(--green); }
+#postmortem { z-index: 6; } #postmortem .sheet { width: min(720px, 94vw); border-color: var(--red); } #postmortem p { margin: 6px 0; } #postmortem h2 { color: #e89a86; }
