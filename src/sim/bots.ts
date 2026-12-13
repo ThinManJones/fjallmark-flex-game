@@ -70,19 +70,20 @@ export const anywhere: Bot = (sim, me) => {
 export const idle: Bot = (sim, me) => (sim.hour === 0 ? [{ type: 'recruit', town: 'T01', asset: 'industry', count: 1 }] : []);
 
 // ----- computer rivals -----
-/** Fjordflex: a steady aggregator that competes for the same customers. */
+/** Fjordflex: a grid-aware aggregator that competes for the same customers in the strained towns. */
+const rivalPick = (sim: Simulation, me: Company, asset: Small, target: number, buffer: number): Action[] => recruitUpTo(sim, me, asset, target, 1, buffer, townsByStress, WORTH_IT);
 export const rivalAggregator: Bot = (sim, me) => [
   staffUp(sim, me),
-  ...recruitUpTo(sim, me, 'industry', 3, 1, 1_500_000),
-  ...(sim.year >= 2014 ? recruitUpTo(sim, me, 'freezer', 12, 1, 1_500_000) : []),
-  ...(sim.year >= 2018 ? recruitUpTo(sim, me, 'heatpump', 20, 1, 1_500_000) : []),
-  ...(sim.year >= 2020 ? recruitUpTo(sim, me, 'ev', 12, 1, 1_500_000) : []),
+  ...rivalPick(sim, me, 'industry', 3, 1_000_000),
+  ...rivalPick(sim, me, 'freezer', 14, 1_000_000),
+  ...rivalPick(sim, me, 'heatpump', 18, 1_000_000),
+  ...rivalPick(sim, me, 'ev', 12, 1_000_000),
 ];
-/** Voltbjörn: buys batteries whenever last year's fast-reserve income would pay one back within four years. */
+/** Voltbjörn: a few well-placed customers, and batteries whenever last year's fast-reserve income would pay one back within four years. */
 export const rivalBatteryInvestor: Bot = (sim, me) => {
-  const out: Action[] = [staffUp(sim, me), ...recruitUpTo(sim, me, 'freezer', 6, 1, 2_000_000)];
+  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'freezer', 8, 2_000_000), ...rivalPick(sim, me, 'ev', 6, 2_000_000)];
   const capex = D.batteryCapex(sim.year);
-  if (sim.year >= 2018 && sim.month % 3 === 0 && sim.lastFastKrPerMwYear() * 4 > capex && me.cash > capex * 0.6) out.push(...buyBatteries(sim, me, 1));
+  if (sim.year >= 2017 && sim.month % 3 === 0 && sim.year <= 2021 && sim.lastFastKrPerMwYear() * 3 > capex && me.cash > capex * 0.6) out.push(...buyBatteries(sim, me, 1));
   return out;
 };
 
