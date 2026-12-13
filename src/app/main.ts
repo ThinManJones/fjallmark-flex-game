@@ -27,10 +27,10 @@ function buildChrome(): void {
   $('topbar').innerHTML = `<span class="brand">Fjällmark</span><span class="date" id="date"></span>
     <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}">${l}</button>`).join('')}</span>
     <span class="stat"><small>Your cash</small><b id="s-cash"></b></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
-    <span class="stat"><small>Temperature</small><b id="s-temp"></b></span><span class="stat"><small>Fast reserve / MW / year</small><b id="s-fast"></b></span>
+    <span class="stat"><small>Temperature</small><b id="s-temp"></b></span><span class="stat"><small>Fast reserve / MW</small><b id="s-fast"></b></span>
     <span class="spacer"></span>
-    <select id="strategy" title="The player company is run by a script in this prototype">${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select>
-    <button id="restart">New run</button>`;
+    <span class="stat"><small>Your company is played by</small><select id="strategy">${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
+    <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
   $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });

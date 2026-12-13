@@ -11,11 +11,11 @@ const lerp = (a: number, b: number, t: number) => { const A = hex(a), B = hex(b)
 export function loadingColor(r: number): number { return r < 0.6 ? lerp(0x5fa8b5, 0x9cc7a0, r / 0.6) : r < 0.85 ? lerp(0x9cc7a0, 0xe9c35c, (r - 0.6) / 0.25) : r < 1 ? lerp(0xe9c35c, 0xd6583f, (r - 0.85) / 0.15) : 0xff6a4a; }
 export function priceColor(p: number): number { return p < 400 ? lerp(0x6fae8a, 0xe9c35c, p / 400) : lerp(0xe9c35c, 0xd6583f, (p - 400) / 900); }
 const POS: Record<string, { x: number; y: number }> = Object.fromEntries([...TOWNS, ...HUBS, BACKBONE.source].map((n) => [n.id, { x: n.x, y: n.y }]));
-const label = (text: string, size: number, fill: number, italic = false) => new Text({ text, style: { fontFamily: 'Georgia, "Iowan Old Style", serif', fontSize: size, fill, fontStyle: italic ? 'italic' : 'normal', letterSpacing: 1.2, stroke: { color: 0x10181a, width: 3.5, join: 'round' } }, resolution: 3 });
+const label = (text: string, size: number, fill: number, italic = false) => new Text({ text, style: { fontFamily: 'Georgia, "Iowan Old Style", serif', fontSize: size, fill, fontStyle: italic ? 'italic' : 'normal', letterSpacing: 1.2, stroke: { color: 0x10181a, width: 2, join: 'round' } }, resolution: 3 });
 
 export class MapView {
   private app = new Application(); private world = new Container();
-  private snowSprite!: Sprite; private zones = new Graphics(); private lines = new Graphics(); private nodes = new Graphics(); private labels = new Container();
+  private snowSprite!: Sprite; private zones = new Graphics(); private lines = new Graphics(); private nodes = new Graphics(); private plates = new Graphics(); private labels = new Container();
   private townText: Record<string, { name: Text; value: Text }> = {}; private zoneText: Record<string, Text> = {};
   private snap?: Snapshot; private snowiness = 0; private t = 0; private dragged = false;
   lens: Lens = 'loading'; selected?: string; onSelect: (id?: string) => void = () => {};
@@ -27,17 +27,18 @@ export class MapView {
     const place = (sp: Sprite) => { sp.position.set(PAINT.x0, PAINT.y0); sp.width = PAINT.x1 - PAINT.x0; sp.height = PAINT.y1 - PAINT.y0; return sp; };
     const landSprite = place(new Sprite(Texture.from(land)));
     this.snowSprite = place(new Sprite(Texture.from(snow))); this.snowSprite.alpha = 0;
-    this.world.addChild(landSprite, this.snowSprite, this.zones, this.lines, this.nodes, this.labels);
+    this.world.addChild(landSprite, this.snowSprite, this.zones, this.lines, this.nodes, this.plates, this.labels);
     this.app.stage.addChild(this.world);
     for (const z of ['FM3', 'FM4']) { const t = label('', 19, 0xece6d6, true); t.alpha = 0.9; this.zoneText[z] = t; this.labels.addChild(t); }
-    this.zoneText.FM3.anchor.set(0, 1); this.zoneText.FM4.anchor.set(0, 0); this.zoneText.FM3.position.set(300, 402); this.zoneText.FM4.position.set(300, 418);
+    this.zoneText.FM3.anchor.set(1, 1); this.zoneText.FM4.anchor.set(1, 0); this.zoneText.FM3.position.set(1140, 398); this.zoneText.FM4.position.set(1140, 422);
     const src = label(BACKBONE.source.name.toUpperCase(), 12.5, 0xd5e2dc); src.anchor.set(0.5, 1); src.position.set(BACKBONE.source.x, BACKBONE.source.y - 14); this.labels.addChild(src);
     for (const t of TOWNS) {
       const name = label(t.name.toUpperCase(), t.peakMw > 80 ? 17 : 14, 0xf6f1e3); name.anchor.set(0.5, 0);
       const value = label('', 12.5, 0xf0c36c); value.anchor.set(0.5, 0);
       this.townText[t.id] = { name, value }; this.labels.addChild(name, value);
     }
-    this.fit(el); this.bind(el);
+    this.fit(el); this.clampView(el); this.bind(el);
+    window.addEventListener('resize', () => this.clampView(el));
     this.app.ticker.add((tk) => { this.t += tk.deltaMS / 1000; this.draw(); });
   }
   setSnapshot(s: Snapshot): void { this.snap = s; }
@@ -47,10 +48,18 @@ export class MapView {
     const s = Math.max(0.5, Math.min(el.clientWidth / 1000, el.clientHeight / 900));
     this.world.scale.set(s); this.world.position.set(el.clientWidth / 2 - 810 * s, el.clientHeight / 2 - 520 * s);
   }
+  /** Keep the painted area covering the view at every zoom and pan. */
+  private clampView(el: HTMLElement): void {
+    const w = el.clientWidth, h = el.clientHeight; const min = Math.max(w / (PAINT.x1 - PAINT.x0), h / (PAINT.y1 - PAINT.y0));
+    if (this.world.scale.x < min) this.world.scale.set(min);
+    const k = this.world.scale.x;
+    this.world.x = Math.min(-PAINT.x0 * k, Math.max(w - PAINT.x1 * k, this.world.x));
+    this.world.y = Math.min(-PAINT.y0 * k, Math.max(h - PAINT.y1 * k, this.world.y));
+  }
   private bind(el: HTMLElement): void {
     let down: { x: number; y: number; wx: number; wy: number } | undefined;
     el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, wx: this.world.x, wy: this.world.y }; this.dragged = false; });
-    window.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (Math.hypot(dx, dy) > 4) this.dragged = true; if (this.dragged) this.world.position.set(down.wx + dx, down.wy + dy); });
+    window.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (Math.hypot(dx, dy) > 4) this.dragged = true; if (this.dragged) { this.world.position.set(down.wx + dx, down.wy + dy); this.clampView(el); } });
     window.addEventListener('pointerup', (e) => {
       if (down && !this.dragged) {
         const r = el.getBoundingClientRect(); const x = (e.clientX - r.left - this.world.x) / this.world.scale.x, y = (e.clientY - r.top - this.world.y) / this.world.scale.y;
@@ -62,7 +71,7 @@ export class MapView {
     el.addEventListener('wheel', (e) => {
       e.preventDefault(); const r = el.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
       const old = this.world.scale.x; const next = Math.min(3.5, Math.max(0.35, old * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
-      this.world.position.set(mx - ((mx - this.world.x) / old) * next, my - ((my - this.world.y) / old) * next); this.world.scale.set(next);
+      this.world.position.set(mx - ((mx - this.world.x) / old) * next, my - ((my - this.world.y) / old) * next); this.world.scale.set(next); this.clampView(el);
     }, { passive: false });
   }
 
@@ -73,18 +82,20 @@ export class MapView {
 
   private draw(): void {
     const s = this.snap; if (!s) return;
-    const cold = Math.min(1, Math.max(0, (3 - s.temp) / 8)); this.snowiness += (cold - this.snowiness) * 0.04; this.snowSprite.alpha = this.snowiness * 0.9;
+    const cold = Math.min(1, Math.max(0, (3 - s.temp) / 8)); this.snowiness += (cold - this.snowiness) * 0.04; this.snowSprite.alpha = this.snowiness * 0.8;
     const byId = Object.fromEntries(s.towns.map((t) => [t.id, t]));
-    const z = this.zones.clear(); const g = this.lines.clear(); const n = this.nodes.clear();
+    const z = this.zones.clear(); const g = this.lines.clear(); const n = this.nodes.clear(); const pl = this.plates.clear();
+    const plate = (t: Text) => { if (!t.text) return; const b = t.getBounds(); const k = this.world.scale.x; const w = b.width / k, h = b.height / k; const x = (b.x - this.world.x) / k, y = (b.y - this.world.y) / k; pl.roundRect(x - 6, y - 1, w + 12, h + 2, 4).fill({ color: 0x121b1b, alpha: 0.78 }); };
     const lens = this.lens; const neutral = 0xd9d2bd;
 
     // Zone tint and border.
     if (lens === 'price') {
-      z.rect(PAINT.x0, PAINT.y0, PAINT.x1 - PAINT.x0, WORLD.zoneBorderY - PAINT.y0).fill({ color: priceColor(s.price.FM3), alpha: 0.3 });
-      z.rect(PAINT.x0, WORLD.zoneBorderY, PAINT.x1 - PAINT.x0, PAINT.y1 - WORLD.zoneBorderY).fill({ color: priceColor(s.price.FM4), alpha: 0.3 });
+      z.rect(PAINT.x0, PAINT.y0, PAINT.x1 - PAINT.x0, WORLD.zoneBorderY - PAINT.y0).fill({ color: priceColor(s.price.FM3), alpha: 0.2 });
+      z.rect(PAINT.x0, WORLD.zoneBorderY, PAINT.x1 - PAINT.x0, PAINT.y1 - WORLD.zoneBorderY).fill({ color: priceColor(s.price.FM4), alpha: 0.2 });
     }
-    for (let x = PAINT.x0; x < PAINT.x1; x += 22) z.moveTo(x, WORLD.zoneBorderY).lineTo(x + 11, WORLD.zoneBorderY).stroke({ width: 1.5, color: 0xece6d6, alpha: lens === 'price' ? 0.8 : 0.3 });
+    for (let x = PAINT.x0; x < PAINT.x1; x += 22) z.moveTo(x, WORLD.zoneBorderY).lineTo(x + 11, WORLD.zoneBorderY).stroke({ width: 2, color: 0x1a2526, alpha: lens === 'price' ? 0.8 : 0.3 });
     this.zoneText.FM3.text = lens === 'price' ? `Zone FM3 · ${s.price.FM3.toFixed(0)} kr/MWh` : 'Zone FM3'; this.zoneText.FM4.text = lens === 'price' ? `Zone FM4 · ${s.price.FM4.toFixed(0)} kr/MWh` : 'Zone FM4';
+    plate(this.zoneText.FM3); plate(this.zoneText.FM4);
 
     // Transmission backbone. Loading here is indicative: flows between hubs are not simulated yet.
     const total = s.towns.reduce((a, t) => a + t.demandMw, 0);
@@ -128,7 +139,8 @@ export class MapView {
       if (lens === 'loading') value = `${(loading * 100).toFixed(0)}% of ${d.limitMw.toFixed(0)} MW`;
       if (lens === 'potential') value = d.freeMw > 0 ? `${d.freeMw.toFixed(1)} MW unsigned` : 'fully signed';
       if (lens === 'price') value = d.marketOpen ? `local market · ${d.needMw.toFixed(1)} MW wanted` : '';
-      const tx = this.townText[t.id]; tx.name.position.set(t.x, t.y + r + 5); tx.value.text = value; tx.value.position.set(t.x, t.y + r + 5 + tx.name.height - 2);
+      const tx = this.townText[t.id]; tx.name.position.set(t.x, t.y + r + 5); tx.value.text = value; tx.value.position.set(t.x, t.y + r + 5 + tx.name.height + 1);
+      plate(tx.name); plate(tx.value);
     }
   }
 }

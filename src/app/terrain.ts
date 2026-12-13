@@ -12,24 +12,32 @@ function fbm(x: number, y: number, s: number, oct = 5): number { let v = 0, a = 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * clamp(t));
 
+const SITES = [...TOWNS, ...HUBS];
 /** Signed distance-like value: positive on land, negative at sea, in world units. */
-export function landValue(x: number, y: number): number {
-  const west = x - (245 + 120 * fbm(y / 230, 3.1, 11, 4) + 18 * fbm(y / 40, 1.7, 12, 3));
-  const south = 835 + 45 * fbm(x / 260, 7.7, 21, 4) + 14 * fbm(x / 45, 2.2, 22, 3) - y;
-  let v = Math.min(west, south);
-  // A fjord cutting in from the west towards Norrsund.
-  if (x < 600) { const width = 30 * (1 - (x - 240) / 380) + 6; const centre = 205 + 26 * Math.sin(x / 85) + 0.06 * (x - 240); v = Math.min(v, Math.abs(y - centre) - width); }
-  // The island of Skärö off the south coast.
-  const dx = x - 772, dy = y - 915; const island = 52 + 16 * fbm(Math.atan2(dy, dx) * 1.3 + 9, 0.5, 31, 3) - Math.hypot(dx * 0.8, dy * 1.15);
-  return Math.max(v, island);
+export function landValue(x0: number, y0: number): number {
+  // Warp the coordinates so the coast wanders instead of following straight edges.
+  const x = x0 + 190 * (fbm(x0 / 520, y0 / 520, 101, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 102, 3) - 0.5);
+  const y = y0 + 190 * (fbm(x0 / 520, y0 / 520, 103, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 104, 3) - 0.5);
+  // A west coast leaning north-east and a south coast leaning down to the east, joined by a broad rounded cape.
+  const west = x - (300 - 0.22 * (y - 500)); const south = 860 + 0.1 * (x - 800) - y; const R = 330;
+  let v = west < R && south < R ? R - Math.hypot(R - west, R - south) : Math.min(west, south);
+  // A wide bay south of Stålvik and a long fjord towards Norrsund.
+  v = Math.min(v, Math.hypot((x0 - 300) * 0.9, y0 - 800) - 150);
+  if (x0 < 610) { const width = 34 * (1 - (x0 - 200) / 420) + 7; const centre = 215 + 30 * Math.sin(x0 / 90) + 0.1 * (x0 - 240); v = Math.min(v, Math.abs(y0 - centre) - width); }
+  // The island of Skärö, plus skerries scattered along the coast.
+  const dx = x0 - 772, dy = y0 - 915; const island = 54 + 18 * fbm(Math.atan2(dy, dx) * 1.3 + 9, 0.5, 31, 3) - Math.hypot(dx * 0.8, dy * 1.1);
+  v = Math.max(v, island);
+  if (v < -8 && v > -170) { const sk = fbm(x0 / 34, y0 / 34, 111, 3) - 0.69 - Math.abs(v) / 1500; if (sk > 0) v = Math.max(v, sk * 160); }
+  // Every town and hub stands on solid ground.
+  for (const s of SITES) v = Math.max(v, 46 - Math.hypot(s.x - x0, s.y - y0));
+  return v;
 }
 export function elevation(x: number, y: number): number {
   const east = clamp((x - 650) / 950); const north = clamp(1 - y / 1000);
   return clamp(0.08 + 0.5 * east * east + 0.22 * north * east + 0.42 * (fbm(x / 210, y / 210, 41, 5) - 0.35) + 0.1 * fbm(x / 50, y / 50, 42, 3));
 }
-const SITES = [...TOWNS, ...HUBS];
 function isLake(x: number, y: number, e: number): boolean {
-  if (e > 0.42 || fbm(x / 120, y / 120, 55, 4) > 0.3) return false;
+  if (e > 0.42 || fbm(x / 120, y / 120, 55, 4) > 0.3 || landValue(x, y) < 18) return false;
   return !SITES.some((s) => Math.hypot(s.x - x, s.y - y) < 55);
 }
 
