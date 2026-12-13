@@ -4,11 +4,14 @@ import { BACKBONE, HUBS, TOWNS, WORLD } from '../sim/data.ts';
 import { PAINT, paintTerrain } from './terrain.ts';
 import type { Snapshot } from './protocol.ts';
 
-export type Lens = 'loading' | 'price' | 'potential' | 'contracts';
+export type Lens = 'loading' | 'price' | 'potential' | 'contracts' | 'value';
 export const COMPANY_COLORS: Record<string, number> = { player: 0xe2a94b, fjordflex: 0x7fb2c9, voltbjorn: 0xb79be0 };
 const hex = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 const lerp = (a: number, b: number, t: number) => { const A = hex(a), B = hex(b); t = Math.min(1, Math.max(0, t)); return (Math.round(A[0] + (B[0] - A[0]) * t) << 16) | (Math.round(A[1] + (B[1] - A[1]) * t) << 8) | Math.round(A[2] + (B[2] - A[2]) * t); };
 export function loadingColor(r: number): number { return r < 0.6 ? lerp(0x5fa8b5, 0x9cc7a0, r / 0.6) : r < 0.85 ? lerp(0x9cc7a0, 0xe9c35c, (r - 0.6) / 0.25) : r < 1 ? lerp(0xe9c35c, 0xd6583f, (r - 0.85) / 0.15) : 0xff6a4a; }
+/** Grid value 0.1 to 2: muted green when peak shaving is worth little, amber around 1, red from 1.5. */
+export function valueColor(v: number): number { return v < 1 ? lerp(0x7f9a8a, 0xe9c35c, (v - 0.1) / 0.9) : lerp(0xe9c35c, 0xd6583f, (v - 1) / 0.5); }
+const valueWord = (v: number) => (v < 0.4 ? 'low' : v < 0.9 ? 'medium' : v < 1.5 ? 'high' : 'very high');
 export function priceColor(p: number): number { return p < 400 ? lerp(0x6fae8a, 0xe9c35c, p / 400) : lerp(0xe9c35c, 0xd6583f, (p - 400) / 900); }
 const POS: Record<string, { x: number; y: number }> = Object.fromEntries([...TOWNS, ...HUBS, BACKBONE.source].map((n) => [n.id, { x: n.x, y: n.y }]));
 const label = (text: string, size: number, fill: number, italic = false) => new Text({ text, style: { fontFamily: 'Georgia, "Iowan Old Style", serif', fontSize: size, fill, fontStyle: italic ? 'italic' : 'normal', letterSpacing: 1.2, stroke: { color: 0x10181a, width: 2, join: 'round' } }, resolution: 3 });
@@ -131,12 +134,15 @@ export class MapView {
         for (const [id, mw] of Object.entries(d.mwByCompany)) { if (mw <= 0) continue; const a1 = a0 + (mw / sum) * Math.PI * 2; n.moveTo(t.x, t.y).arc(t.x, t.y, R, a0, a1).closePath().fill({ color: COMPANY_COLORS[id] ?? 0x999999, alpha: 0.85 }).stroke({ width: 1, color: 0x10181a }); a0 = a1; }
         value = sum > 0 ? `${sum.toFixed(1)} MW contracted` : '';
       }
+      if (lens === 'value') { const c = valueColor(d.gridValue); n.circle(t.x, t.y, r + 4 + d.gridValue * 14).fill({ color: c, alpha: 0.3 }).stroke({ width: 1.5, color: c, alpha: 0.85 }); value = `peak ${(d.stress * 100).toFixed(0)}% · value ${valueWord(d.gridValue)}`; }
       if (d.activeNow || loading > 1) n.circle(t.x, t.y, r + 6 + pulse * 7).stroke({ width: 2.5, color: d.activeNow ? 0xe2a94b : 0xff6a4a, alpha: 0.9 - pulse * 0.6 });
-      const ring = lens === 'loading' ? loadingColor(loading) : lens === 'price' ? priceColor(s.price[t.zone]) : 0x2b3a37;
-      n.circle(t.x, t.y, r).fill({ color: 0xf1ead8 }).stroke({ width: lens === 'loading' ? 4 : 2.5, color: ring });
+      const ring = lens === 'loading' ? loadingColor(loading) : lens === 'price' ? priceColor(s.price[t.zone]) : lens === 'value' ? valueColor(d.gridValue) : 0x2b3a37;
+      n.circle(t.x, t.y, r).fill({ color: 0xf1ead8 }).stroke({ width: lens === 'loading' || lens === 'value' ? 4 : 2.5, color: ring });
       n.circle(t.x, t.y, r * 0.38).fill({ color: 0x2b3a37 });
       if (this.selected === t.id) n.circle(t.x, t.y, r + 5).stroke({ width: 2, color: 0xffffff });
       if (d.marketOpen) n.poly([t.x + r + 3, t.y - r - 9, t.x + r + 9, t.y - r - 3, t.x + r + 3, t.y - r + 3, t.x + r - 3, t.y - r - 3]).fill({ color: 0xe2a94b }).stroke({ width: 1.5, color: 0x10181a });
+      // Hollow ring to the lower left: the player has sites or batteries here still in qualification or on order.
+      if (Object.values(d.pendingMine).some((k) => k > 0)) n.circle(t.x - r - 5, t.y + r - 1, 4).fill({ color: 0x10181a, alpha: 0.7 }).stroke({ width: 2, color: COMPANY_COLORS.player });
       if (lens === 'loading') value = `${(loading * 100).toFixed(0)}% of ${d.limitMw.toFixed(0)} MW`;
       if (lens === 'potential') value = d.freeMw > 0 ? `${d.freeMw.toFixed(1)} MW unsigned` : 'fully signed';
       if (lens === 'price') value = d.marketOpen ? `local market · ${d.needMw.toFixed(1)} MW wanted` : '';

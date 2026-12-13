@@ -21,9 +21,9 @@ export interface AssetSpec {
 
 export const ASSETS: Record<AssetType, AssetSpec> = {
   industry: { label: 'Industrial load', mw: 5, firstYear: 2012, recruitCost: 400_000, share: 0.4, fastFactor: 0, fastFromYear: 9999, slow: true, tariffService: true, hours: 2, reliability: [0.85, 0.95], winterOnly: false },
-  freezer: { label: 'Freezer warehouse', mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
-  heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 150_000, share: 0.2, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: false, hours: 2, reliability: [0.93, 0.93], winterOnly: true },
-  ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.6, fastFromYear: 2019, slow: false, tariffService: false, hours: 2, reliability: [0.9, 0.9], winterOnly: false },
+  freezer: { label: 'Freezer warehouse', mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
+  heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 150_000, share: 0.2, fastFactor: 0.3, fastFromYear: 2017, slow: false, tariffService: false, hours: 2, reliability: [0.93, 0.93], winterOnly: true },
+  ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.4, fastFromYear: 2019, slow: false, tariffService: false, hours: 2, reliability: [0.9, 0.9], winterOnly: false },
   battery: { label: 'Grid battery 1 MW / 1 MWh (owned)', mw: 1, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
 };
 
@@ -46,6 +46,10 @@ const byYear = (table: Record<number, number>) => (year: number): number => {
 /** Battery price, kr per 1 MW / 1 MWh unit. Assumption. */
 export const batteryCapex = byYear({ 2014: 12_000_000, 2017: 8_000_000, 2019: 6_000_000, 2021: 4_500_000, 2023: 3_800_000, 2026: 2_800_000 });
 export const BATTERY_UPKEEP = 100_000; // kr per year
+/** What a used, operating battery fetches when sold, kr. */
+export const batteryResale = (year: number): number => 0.45 * batteryCapex(year);
+/** Ending a customer contract early costs this share of the signing cost. */
+export const RELEASE_FEE_SHARE = 0.2;
 
 /** Fast reserve: unsaturated value in kr per MW per year. WIKI: ~4.5M theoretical at 2021-23 prices. */
 export const fastReserveBase = byYear({ 2017: 1_500_000, 2018: 1_800_000, 2019: 2_200_000, 2020: 2_800_000, 2021: 3_500_000, 2026: 3_500_000 });
@@ -58,9 +62,19 @@ export const DISTURBANCES_PER_YEAR = 35;      // events that call the fast reser
 export const FAST_PENALTY_HOURS = 24;         // a failed MW loses this many hours of availability pay
 
 /** Winter peak reserve: seasonal tender for slow loads, Dec-Feb. Assumption. */
-export const WINTER_RESERVE = { mwBought: 25, krPerMwSeason: 400_000, activationKrPerMwh: 2_000, penaltyKrPerMwh: 5_000, scarcityLoadRatio: 0.9 };
+/** The reserve is bought per zone: the south (FM4) is the deficit area and buys most. */
+export const WINTER_RESERVE = { mwBought: 20, mwBoughtByZone: { FM3: 5, FM4: 15 } as Record<'FM3' | 'FM4', number>, krPerMwSeason: 250_000, activationKrPerMwh: 2_000, penaltyKrPerMwh: 5_000, scarcityLoadRatio: 0.9 };
 /** Peak-tariff savings service, kr per MW per year gross. Assumption. */
-export const TARIFF_SAVING_KR_PER_MW_YEAR = 120_000;
+export const TARIFF_SAVING_KR_PER_MW_YEAR = 200_000;
+/** Peak shaving is worth more where the transformer is strained. Input: last year's highest loading (1 = at the limit). */
+export const gridValue = (peakLoading: number): number => Math.min(2, Math.max(0.1, (peakLoading - 0.7) / 0.2));
+/** Yearly cost per signed site for control equipment, metering and customer care, kr. */
+export const SERVICE_COST: Record<AssetType, number> = { industry: 40_000, freezer: 10_000, heatpump: 12_000, ev: 10_000, battery: 0 };
+/** Months from signature (or order) until the asset earns: installation, prequalification and testing; delivery and grid connection for batteries. */
+export const leadMonths = (asset: AssetType, year: number): number =>
+  asset === 'battery' ? (year < 2020 ? 12 : 9) : { industry: 6, freezer: 3, heatpump: 4, ev: 3 }[asset] - (year >= 2020 ? 1 : 0);
+/** Chance that the prequalification test fails once, which costs a retest. */
+export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
 
 /** Local flexibility market. WIKI: 236,000 SEK/MW/season availability; 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
 export const LOCAL_MARKET = { opens: 2019, krPerMwSeason: 236_000, activationKrPerMwh: 3_000, hotspotActivationKrPerMwh: 16_000, penaltyKrPerMwh: 6_000, maxCallHoursPerDay: 2, openAboveLoading: 0.95 };
