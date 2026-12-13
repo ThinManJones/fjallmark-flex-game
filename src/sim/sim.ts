@@ -30,7 +30,7 @@ export interface Company {
   recruitsThisMonth: number; monthsBelow: number; bankrupt: boolean; bankruptAt?: string;
   bot?: Bot;
 }
-export interface Pending { town: string; asset: AssetType; count: number; readyHour: number; retested?: boolean }
+export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean }
 export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: number; cash?: number }
 
 interface TownState {
@@ -126,7 +126,7 @@ export class Simulation {
       const cost = n * spec.recruitCost;
       if (c.cash - cost < -D.FINANCE.creditLimit) return false;
       c.cash -= cost; this.book(c, 'recruit', -cost); c.recruitsThisMonth += n;
-      c.pipeline.push({ town: a.town, asset: a.asset, count: n, readyHour: this.hour + D.leadMonths(a.asset, this.year) * 730 }); return true;
+      c.pipeline.push({ town: a.town, asset: a.asset, count: n, startHour: this.hour, readyHour: this.hour + D.leadMonths(a.asset, this.year) * 730 }); return true;
     }
     if (a.type === 'release') {
       const spec = D.ASSETS[a.asset]; const h = c.holdings[a.town];
@@ -156,7 +156,7 @@ export class Simulation {
     if (c.cash - cost < -D.FINANCE.creditLimit) return false;
     c.cash -= cost; this.book(c, 'capex', -cost);
     const months = D.leadMonths('battery', this.year);
-    c.pipeline.push({ town: a.town, asset: 'battery', count: a.count, readyHour: this.hour + months * 730 });
+    c.pipeline.push({ town: a.town, asset: 'battery', count: a.count, startHour: this.hour, readyHour: this.hour + months * 730 });
     this.say('company', `${c.name} orders ${a.count === 1 ? 'a grid battery' : a.count + ' grid batteries'} for ${this.town(a.town).spec.name}. Delivery and grid connection take ${months} months.`);
     return true;
   }
