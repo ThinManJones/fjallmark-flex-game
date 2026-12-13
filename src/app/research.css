@@ -1,36 +1,40 @@
-#research { position: fixed; inset: 0; display: none; place-items: center; background: #0b1110b0; z-index: 4; }
+/* Research window. Uses the colour variables from style.css. */
+#research { position: fixed; inset: 0; display: none; place-items: center; background: #0b1110c4; z-index: 4; }
 #research.open { display: grid; }
-#research .sheet { position: relative; width: min(1180px, 96vw); max-height: 90vh; overflow: auto; background: var(--ink-2); border: 1px solid var(--amber); border-radius: 6px; padding: 18px 22px; }
-#research .close { position: absolute; right: 16px; top: 14px; }
-#research .head { display: flex; align-items: center; gap: 12px; margin: 4px 0 4px; min-height: 22px; }
-#research .head b { font-weight: 600; }
-#research .head .rbar { flex: 1; max-width: 320px; }
-#research .rbar { height: 6px; background: #2a3b37; border-radius: 3px; overflow: hidden; }
-#research .rbar i { display: block; height: 100%; background: var(--amber); }
+#research .sheet { position: relative; max-width: 96vw; max-height: 92vh; overflow: auto; padding: 20px 26px 18px; border: 1px solid var(--amber); border-radius: 8px;
+  background: radial-gradient(1200px 500px at 20% -10%, #24403a 0%, transparent 60%), linear-gradient(#1b2826, #141d1c); box-shadow: 0 20px 60px #000a; }
+#research .close { position: absolute; right: 18px; top: 16px; }
+#research h2 { font-size: 18px; margin-bottom: 12px; }
 #research .muted { color: var(--muted); }
-#research .timeline { overflow-x: auto; margin-top: 12px; padding-bottom: 6px; }
-#research .grid { position: relative; display: grid; grid-template-columns: repeat(15, 76px); grid-auto-rows: auto; gap: 10px 0; min-width: 1140px; }
-#research .yr { grid-row: 1; text-align: left; color: var(--muted); font-size: 10px; letter-spacing: .06em; border-left: 1px solid #2a3b37; padding: 0 0 4px 5px; }
-#research .yr.now { color: var(--amber); border-left-color: var(--amber); }
-#research .yr.past { color: #56675f; }
-#research .nowline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--amber); opacity: .55; pointer-events: none; }
-#research .card { margin-right: 10px; background: #18231f; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 4px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-#research .card h4 { margin: 0; font-family: Georgia, "Iowan Old Style", serif; font-size: 14px; font-weight: 400; color: var(--paper); }
-#research .card p { margin: 0; font-size: 11.5px; color: var(--muted); }
-#research .card .effect { color: var(--paper); }
-#research .card .meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
-#research .chip { font-size: 10px; letter-spacing: .03em; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-#research .chip.need { border-color: var(--amber); color: var(--amber); }
-#research .chip.ok { border-color: var(--green); color: var(--green); }
-#research .card button { margin-top: 4px; padding: 4px 8px; font-size: 12px; }
-#research .card .pm { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
-#research .card.done { border-left-color: var(--green); }
-#research .card.done h4::after { content: " ✓"; color: var(--green); }
-#research .card.standard { border-left-color: var(--blue); opacity: .8; }
-#research .card.active { border-color: var(--amber); border-left-color: var(--amber); }
-#research .card.available { border-left-color: var(--amber); }
-#research .card.needs { border-left-color: #6b5a34; }
-#research .card.future { opacity: .55; border-style: dashed; }
-#research .state { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
-#research .card.done .state { color: var(--green); } #research .card.active .state, #research .card.available .state { color: var(--amber); } #research .card.standard .state { color: var(--blue); }
-#research .note { margin-top: 12px; }
+#research .head { display: flex; align-items: center; gap: 14px; padding: 8px 14px; margin-bottom: 14px; background: #101817aa; border: 1px solid var(--line); border-radius: 6px; }
+#research .head .now { display: flex; flex-direction: column; line-height: 1.2; } #research .head .now span { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; } #research .head .now b { font-family: Georgia, serif; font-size: 15px; font-weight: 400; }
+#research .head .rbar { width: 220px; height: 8px; margin: 0; }
+#research .head .spacer { flex: 1; }
+#research .tally { color: var(--muted); font-size: 12px; } #research .tally b { color: var(--paper); font-size: 15px; font-family: Georgia, serif; font-weight: 400; margin-right: 3px; }
+#research .ico { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid currentColor; color: var(--muted); background: #0f1716; }
+#research .ico svg { width: 22px; height: 22px; } #research .ico.big { color: var(--amber); }
+#research .rbar { height: 6px; background: #2a3b37; border-radius: 3px; overflow: hidden; margin: 2px 0 4px; } #research .rbar i { display: block; height: 100%; background: linear-gradient(90deg, #c98f35, var(--amber)); }
+#research .tree { position: relative; margin: 0 auto; }
+#research .tree > svg { position: absolute; inset: 0; overflow: visible; }
+#research .tree path { fill: none; stroke: #4a5f59; stroke-width: 2; stroke-dasharray: 5 5; } #research .tree path.on { stroke: var(--green); stroke-dasharray: none; }
+#research .tree circle { fill: #4a5f59; } #research .tree circle.on { fill: var(--green); }
+#research .card { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 14px 10px; border-radius: 8px; border: 1px solid var(--line); background: linear-gradient(#22312e, #1a2624); box-shadow: 0 4px 14px #0006; overflow: hidden; }
+#research .card .top { display: flex; align-items: center; gap: 10px; }
+#research .card h4 { margin: 0; font-family: Georgia, serif; font-weight: 400; font-size: 15px; line-height: 1.15; color: var(--paper); }
+#research .card .state { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+#research .card .year { margin-left: auto; align-self: flex-start; font-family: Georgia, serif; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; }
+#research .card p { margin: 8px 0 0; font-size: 12px; line-height: 1.35; }
+#research .card .effect { color: var(--paper); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#research .card .desc { color: var(--muted); font-size: 11px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#research .card .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--paper); white-space: nowrap; }
+#research .card .foot.ok { color: var(--green); font-weight: 600; } #research .card .foot.muted { color: var(--muted); }
+#research .card .foot button { padding: 4px 10px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#research .card .foot button:not(:disabled) { background: var(--amber); color: #1b1608; border-color: var(--amber); font-weight: 600; }
+#research .card .foot button:disabled + span { display: none; }
+#research .card.done { border-color: #5f8f58; background: linear-gradient(#24382c, #1a2a22); } #research .card.done .ico { color: var(--green); } #research .card.done .state { color: var(--green); }
+#research .card.standard { opacity: .8; } #research .card.standard .ico { color: #9fb0a6; }
+#research .card.active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 24px #e2a94b40; } #research .card.active .ico, #research .card.active .state { color: var(--amber); }
+#research .card.available { border-color: #c9b98a; } #research .card.available .ico { color: var(--paper); } #research .card.available .state { color: var(--paper); }
+#research .card.needs .effect, #research .card.future .effect { color: #b9c4bd; }
+#research .card.future { border-style: dashed; background: #17211f; box-shadow: none; } #research .card.future h4 { color: #b9c4bd; }
+#research .note { color: var(--muted); font-size: 11px; margin-top: 16px; max-width: 900px; }

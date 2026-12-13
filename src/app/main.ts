@@ -239,7 +239,7 @@ function companyBlock(s: Snapshot): string {
     <div class="kv"><span>Needed to run the portfolio</span><b>${p.staffRequired}</b></div><div class="kv"><span>Contracts you can still sign this month</span><b>${p.recruitsLeft}</b></div>
     ${runway(s)}<div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
-    <div class="note">${researchSummary(s)}</div><button class="wide" data-act="markets">Markets and bids</button><button class="wide" data-act="research">Research</button><button class="wide" data-act="portfolio">Assets and portfolio</button><button class="wide" data-act="finance">Open finances</button>
+    <div class="note">${researchSummary(s)}</div>
     <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
 }
 function riskAttr(s: Snapshot, why: string, cost: number, months: number): string {
