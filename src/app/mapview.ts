@@ -21,9 +21,10 @@ export class MapView {
   lens: Lens = 'loading'; selected?: string; onSelect: (id?: string) => void = () => {};
 
   async init(el: HTMLElement): Promise<void> {
+    const t0 = performance.now(); const painted = paintTerrain(); console.info(`terrain painted in ${(performance.now() - t0).toFixed(0)} ms`);
     await this.app.init({ resizeTo: el, antialias: true, background: 0x2c4759, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
     el.appendChild(this.app.canvas);
-    const { land, snow } = paintTerrain();
+    const { land, snow } = painted;
     const place = (sp: Sprite) => { sp.position.set(PAINT.x0, PAINT.y0); sp.width = PAINT.x1 - PAINT.x0; sp.height = PAINT.y1 - PAINT.y0; return sp; };
     const landSprite = place(new Sprite(Texture.from(land)));
     this.snowSprite = place(new Sprite(Texture.from(snow))); this.snowSprite.alpha = 0;
@@ -70,7 +71,7 @@ export class MapView {
     });
     el.addEventListener('wheel', (e) => {
       e.preventDefault(); const r = el.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
-      const old = this.world.scale.x; const next = Math.min(3.5, Math.max(0.35, old * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+      const old = this.world.scale.x; const next = Math.min(2.6, Math.max(0.35, old * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
       this.world.position.set(mx - ((mx - this.world.x) / old) * next, my - ((my - this.world.y) / old) * next); this.world.scale.set(next); this.clampView(el);
     }, { passive: false });
   }

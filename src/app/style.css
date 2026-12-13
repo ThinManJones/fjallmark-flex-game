@@ -38,3 +38,5 @@ td:first-child, th:first-child { text-align: left; padding-left: 0; } th { color
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .dead { color: var(--muted); text-decoration: line-through; }
 .kv { display: flex; justify-content: space-between; padding: 2px 0; } .kv span { color: var(--muted); }
+
+#loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: Georgia, serif; font-style: italic; font-size: 18px; color: var(--paper); }

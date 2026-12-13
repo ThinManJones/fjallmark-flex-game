@@ -94,4 +94,5 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
 };
 buildChrome();
 map.onSelect = () => { if (snap) renderPanel(snap); };
-map.init($('map')).then(start);
+// Let the loading text paint before the terrain is generated, which blocks for a moment.
+requestAnimationFrame(() => setTimeout(() => map.init($('map')).then(() => { $('loading')?.remove(); start(); }), 30));
