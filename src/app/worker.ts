@@ -1,0 +1,49 @@
+// Runs the simulation off the main thread and posts snapshots for drawing.
+import { newGame, PLAYER_BOTS } from '../sim/bots.ts';
+import * as D from '../sim/data.ts';
+import type { Simulation } from '../sim/sim.ts';
+import type { Snapshot, ToWorker } from './protocol.ts';
+
+let sim: Simulation | undefined; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
+const MONTH_START = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+
+function snapshot(s: Simulation): Snapshot {
+  const smalls = ['industry', 'freezer', 'heatpump', 'ev'] as const;
+  const events = s.events.slice(sent); sent = s.events.length;
+  return {
+    hour: s.hour, year: Math.min(s.year, D.END_YEAR), month: s.month, day: s.dayOfYear - MONTH_START[s.month] + 1, hourOfDay: s.hourOfDay, finished: s.finished,
+    temp: s.temp, wind: s.wind, price: { ...s.price }, loadRatio: { ...s.loadRatio },
+    fastKrPerMwYear: s.fastPriceHour * 8760, fastSupplyMw: s.fastSupplyMw, fastOpen: s.year >= D.FAST_RESERVE_OPENS,
+    towns: s.towns.map((t) => {
+      const freeSites = Object.fromEntries(smalls.map((a) => [a, s.year >= D.ASSETS[a].firstYear ? s.freeSites(t.spec.id, a) : 0]));
+      return {
+        id: t.spec.id, demandMw: t.demandMw, limitMw: t.limitMw, marketOpen: t.marketOpen, needMw: t.needMw, activeNow: t.activeNow, reinforceYear: t.reinforceYear,
+        freeSites, freeMw: smalls.reduce((n, a) => n + freeSites[a] * D.ASSETS[a].mw, 0),
+        mwByCompany: Object.fromEntries(s.companies.map((c) => [c.id, D.ASSET_TYPES.reduce((n, a) => n + c.holdings[t.spec.id][a] * D.ASSETS[a].mw, 0)])),
+        holdings: Object.fromEntries(s.companies.map((c) => [c.id, { ...c.holdings[t.spec.id] }])),
+      };
+    }),
+    companies: s.companies.map((c) => {
+      const l = c.ledger[s.year] ?? c.ledger[s.year - 1];
+      const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0;
+      return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: c.staff, bankrupt: c.bankrupt, active: s.active(c), income12 };
+    }),
+    events,
+  };
+}
+
+self.onmessage = (e: MessageEvent<ToWorker>) => {
+  const m = e.data;
+  if (m.type === 'start') { sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; sim.step(); postMessage(snapshot(sim)); }
+  else speed = m.hoursPerSecond;
+};
+
+setInterval(() => {
+  const now = performance.now(); const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  if (!sim || sim.finished || speed <= 0) return;
+  carry += speed * dt;
+  const n = Math.min(Math.floor(carry), 1500); carry -= Math.floor(carry);
+  if (n <= 0) return;
+  for (let i = 0; i < n && !sim.finished; i++) sim.step();
+  postMessage(snapshot(sim));
+}, 50);

@@ -72,17 +72,17 @@ export const rivalBatteryInvestor: Bot = (sim, me) => {
 };
 
 export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
-  careful: { label: 'Careful aggregator, no batteries', bot: careful },
-  timed: { label: 'Plus one battery a year, 2018 to 2021', bot: timedBatteries },
-  late: { label: 'Plus three batteries a year, 2022 to 2024', bot: lateRush },
-  early: { label: 'Batteries bought in 2014 and 2015', bot: earlyBatteries },
-  idle: { label: 'One contract, then nothing', bot: idle },
+  careful: { label: 'Script: sign customers, buy no batteries', bot: careful },
+  timed: { label: 'Script: customers + a battery a year 2018-21', bot: timedBatteries },
+  late: { label: 'Script: customers + late battery rush 2022-24', bot: lateRush },
+  early: { label: 'Script: bet on batteries early, 2014-15', bot: earlyBatteries },
+  idle: { label: 'Script: sign one contract, then do nothing', bot: idle },
 };
 
 export function newGame(seed: number, playerBot?: Bot): Simulation {
   // Imported lazily to keep this file free of a circular import at module load.
   return new SimulationCtor({ seed, companies: [
-    { id: 'player', name: 'Player', bot: playerBot },
+    { id: 'player', name: 'Your company', bot: playerBot },
     { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013 },
     { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 8_000_000 },
   ] });
