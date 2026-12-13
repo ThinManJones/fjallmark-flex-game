@@ -1,13 +1,14 @@
 // Runs the simulation off the main thread and posts snapshots for drawing.
 import { newGame, PLAYER_BOTS } from '../sim/bots.ts';
 import * as D from '../sim/data.ts';
-import type { Simulation } from '../sim/sim.ts';
+import type { Action, Simulation } from '../sim/sim.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
-let sim: Simulation | undefined; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
+let sim: Simulation | undefined; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
 const MONTH_START = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
-function snapshot(s: Simulation): Snapshot {
+function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snapshot {
+  const me = s.companies[0];
   const smalls = ['industry', 'freezer', 'heatpump', 'ev'] as const;
   const events = s.events.slice(sent); sent = s.events.length;
   return {
@@ -28,13 +29,15 @@ function snapshot(s: Simulation): Snapshot {
       const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0;
       return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: c.staff, bankrupt: c.bankrupt, active: s.active(c), income12 };
     }),
-    events,
+    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: D.FINANCE.creditLimit, batteryPrice: D.batteryCapex(s.year), ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
+    result, events,
   };
 }
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; sim.step(); postMessage(snapshot(sim)); }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; sim.step(); postMessage(snapshot(sim)); }
+  else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); postMessage(snapshot(sim, { ok, action: m.action })); } }
   else speed = m.hoursPerSecond;
 };
 
