@@ -37,7 +37,7 @@ const ICONS: Record<string, string> = {
 };
 const icon = (id: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] ?? '<circle cx="12" cy="12" r="8"/>'}</svg>`;
 
-const CARD_W = 292, CARD_H = 146, GAP_X = 64, GAP_Y = 16;
+const CARD_W = 324, CARD_H = 168, GAP_X = 56, GAP_Y = 14;
 const STATE_LABEL: Record<Item['state'], string> = { done: 'In use', standard: 'Standard for everyone', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' };
 
 function card(s: Snapshot, r: Item, x: number, y: number): string {
