@@ -11,12 +11,12 @@ const k = (n: number) => Math.round(n / 1000).toLocaleString('en-US').padStart(8
 const years = [2014, 2016, 2019, 2022, 2024, 2026];
 
 console.log(`Seed ${seed}. Cash at year end, thousand kr.`);
-console.log('Strategy'.padEnd(44) + years.map((y) => String(y).padStart(8)).join('') + '  Outcome');
+console.log('Strategy'.padEnd(54) + years.map((y) => String(y).padStart(8)).join('') + '  Outcome');
 for (const [key, { label, bot }] of Object.entries(PLAYER_BOTS)) {
   const t0 = Date.now();
   const sim = newGame(seed, bot).run();
   const p = sim.company('player');
-  console.log(label.padEnd(44) + years.map((y) => (p.cashAtYearEnd[y] === undefined ? '       -' : k(p.cashAtYearEnd[y]))).join('') + '  ' + (p.bankrupt ? `bankrupt ${p.bankruptAt}` : 'survives') + `  (${Date.now() - t0} ms)`);
+  console.log(label.padEnd(54) + years.map((y) => (p.cashAtYearEnd[y] === undefined ? '       -' : k(p.cashAtYearEnd[y]))).join('') + '  ' + (p.bankrupt ? `bankrupt ${p.bankruptAt}` : 'survives') + `  (${Date.now() - t0} ms)`);
   if (detail === key) {
     console.log('\n year ' + LEDGER_KEYS.map((x) => x.padStart(9)).join('') + '     cash');
     for (let y = D.START_YEAR; y <= D.END_YEAR; y++) { const l = p.ledger[y]; if (l) console.log(` ${y} ` + LEDGER_KEYS.map((x) => k(l[x]).padStart(9)).join('') + k(p.cashAtYearEnd[y] ?? p.cash).padStart(9)); }

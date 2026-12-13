@@ -1,5 +1,6 @@
 // Page wiring: top bar, lenses, news feed, side panel and the link to the simulation worker.
-import { ASSETS, FAST_RESERVE_NEED_MW, FAST_RESERVE_OPENS, FINANCE, HUBS, START_YEAR, TOWNS } from '../sim/data.ts';
+import { ASSETS, ASSET_TYPES, FAST_RESERVE_NEED_MW, FAST_RESERVE_OPENS, FINANCE, HUBS, START_YEAR, TOWNS, leadMonths } from '../sim/data.ts';
+import type { AssetType } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
@@ -14,13 +15,14 @@ const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToWorker) => worker.postMessage(m);
 const map = new MapView();
-let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let seed = 1; let lastPanel = 0;
+let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0;
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day / s', 24], ['Week / s', 168], ['Month / s', 720], ['Year / 2 s', 4380]];
 const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['loading', 'Grid loading', 'How hard each line and transformer is working. Dots move faster as load rises.', 'linear-gradient(90deg,#5fa8b5,#9cc7a0,#e9c35c,#d6583f)', ['idle', 'at limit']],
   ['price', 'Prices', 'Wholesale price in each zone, and towns where the grid company is buying local flexibility.', 'linear-gradient(90deg,#6fae8a,#e9c35c,#d6583f)', ['0', '1,300 kr/MWh']],
   ['potential', 'Flexibility potential', 'Flexible customers nobody has signed yet. Bigger halo, more megawatts.', 'linear-gradient(90deg,#8fbf7a33,#8fbf7a)', ['little', 'a lot']],
+  ['value', 'Grid value', 'Where helping the grid pays. Strained transformers pay more for flexibility.', 'linear-gradient(90deg,#6fae8a,#e9c35c,#d6583f)', ['little', 'a lot']],
   ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 33%,${css(COMPANY_COLORS.fjordflex)} 33% 66%,${css(COMPANY_COLORS.voltbjorn)} 66%)`, ['you · Fjordflex · Voltbjörn', '']],
 ];
 
@@ -30,8 +32,8 @@ function buildChrome(): void {
     <span class="stat"><small>Your cash</small><b id="s-cash"></b></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
     <span class="stat"><small>Temperature</small><b id="s-temp"></b></span><span class="stat"><small>Fast reserve / MW</small><b id="s-fast"></b></span>
     <span class="spacer"></span>
-    <button id="finance-btn">Finances</button>
-    <span class="stat"><small>Your company is played by</small><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
+    <button id="portfolio-btn" title="Every group of assets you hold, worst first">Assets</button><button id="finance-btn">Finances</button>
+    <span class="stat"><small>Played by</small><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
     <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
   $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
@@ -44,17 +46,30 @@ function buildChrome(): void {
   $('finance-btn').addEventListener('click', () => { financeOpen = !financeOpen; renderFinance(); });
   $('finance').addEventListener('pointerdown', (e) => { if (e.target === $('finance') || (e.target as HTMLElement).closest('[data-close]')) { financeOpen = false; renderFinance(); } });
   // pointerdown, not click: the panel is redrawn several times a second and a click can lose its button halfway.
-  $('panel').addEventListener('pointerdown', (e) => {
+  const onAct = (e: PointerEvent): void => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]'); if (!b || b.disabled || !snap) return;
     const [kind, a, b2] = b.dataset.act!.split(':');
     if (kind === 'finance') { financeOpen = true; renderFinance(); return; }
+    if (kind === 'portfolio') { portfolioOpen = true; renderPortfolio(); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
       : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1 }
+      : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1 }
+      : kind === 'release' ? { type: 'release', town: a, asset: b2 as 'industry', count: 1 }
       : { type: 'recruit', town: a, asset: b2 as 'industry', count: 1 };
     send({ type: 'act', action });
+  };
+  $('panel').addEventListener('pointerdown', onAct);
+  $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
+  $('portfolio').addEventListener('pointerdown', (e) => {
+    if (e.target === $('portfolio') || (e.target as HTMLElement).closest('[data-close]')) { portfolioOpen = false; renderPortfolio(); return; }
+    onAct(e);
   });
   paintButtons();
 }
+const short = (label: string) => label.replace(/ \(.*/, '');
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const readyLabel = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
+const perYear = (kr: number) => `<span class="${kr < 0 ? 'neg' : 'pos'}">≈ ${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}/yr</span>`;
 let toastTimer = 0;
 function toast(text: string, bad = false): void {
   const t = $('toast'); t.textContent = text; t.className = bad ? 'show bad' : 'show';
@@ -64,12 +79,14 @@ function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
   if (a.type === 'setStaff') return;
   const town = TOWNS.find((t) => t.id === a.town)!.name;
-  if (a.type === 'recruit') toast(r.ok ? `Signed: ${ASSETS[a.asset].label} in ${town}, ${ASSETS[a.asset].mw} MW` : 'The contract could not be signed.', !r.ok);
-  else toast(r.ok ? `Grid battery ordered for ${town}` : 'The battery could not be bought.', !r.ok);
+  if (a.type === 'release') { toast(r.ok ? `Contract ended: ${short(ASSETS[a.asset].label)} in ${town}.` : 'The contract could not be ended.', !r.ok); return; }
+  if (a.type === 'sellBattery') { toast(r.ok ? `Battery sold in ${town} for ${money(s.player.batteryResale)}.` : 'The battery could not be sold.', !r.ok); return; }
+  if (a.type === 'recruit') toast(r.ok ? `Signed: ${short(ASSETS[a.asset].label)} in ${town}. Qualification and testing take ~${leadMonths(a.asset, s.year)} months.` : 'The contract could not be signed.', !r.ok);
+  else toast(r.ok ? `Grid battery ordered for ${town}, delivery ~${leadMonths('battery', s.year)} months.` : 'The battery could not be bought.', !r.ok);
 }
 
 const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['arbitrage', 'Battery price trading'],
-  ['penalties', 'Penalties for failed delivery'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['capex', 'Batteries bought']];
+  ['penalties', 'Penalties for failed delivery'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['capex', 'Batteries bought']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 function renderFinance(): void {
   const el = $('finance'); el.className = financeOpen ? 'open' : ''; if (!financeOpen || !snap) return;
@@ -84,6 +101,44 @@ function renderFinance(): void {
     <tr class="group"><td colspan="${shown.length + 1}">Costs</td></tr>${LEDGER_ROWS.slice(5).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
     ${row('Result', net, 'total')}${row('Cash at year end', (y) => p.cashAtYearEnd[y] ?? (y === snap!.year ? snap!.companies[0].cash : 0), 'total')}</table>
     <div class="note">The bank lends up to ${money(p.creditLimit)} at ${(FINANCE.interest * 100).toFixed(0)}% interest. Three months beyond that limit means bankruptcy.</div></div>`;
+}
+const gvWord = (v: number) => (v < 0.4 ? 'low' : v < 0.9 ? 'medium' : v < 1.5 ? 'high' : 'very high');
+const gvClass = (v: number) => `gv${v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3}`;
+const result = (kr: number, blank = false) => (blank || Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : 'pos'}">${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}</td>`);
+const releaseFee = (s: Snapshot, a: AssetType) => ASSETS[a].recruitCost * s.player.releaseFeeShare;
+/** Asset and portfolio overview: every town and asset type the player holds, worst performers first. */
+function renderPortfolio(): void {
+  const el = $('portfolio'); el.className = portfolioOpen ? 'open' : ''; if (!portfolioOpen || !snap) return;
+  const s = snap; const p = s.player; const scroll = el.querySelector('.sheet')?.scrollTop ?? 0;
+  const groups = s.towns.flatMap((t) => ASSET_TYPES.map((a) => {
+    const n = t.holdings.player?.[a] ?? 0; const pend = t.pendingMine[a] ?? 0; const f = p.perf?.[t.id]?.[a] ?? { thisYear: 0, lastYear: 0 };
+    // Rank on last year's result per site; a group with no full year yet is ranked on the year so far.
+    const basis = Math.abs(f.lastYear) >= 500 ? f.lastYear : f.thisYear;
+    return { t, a, n, pend, f, hasLast: Math.abs(f.lastYear) >= 500, rank: n ? basis / n : 0, name: TOWNS.find((x) => x.id === t.id)!.name };
+  })).filter((g) => g.n + g.pend > 0).sort((x, y) => (x.n ? 0 : 1) - (y.n ? 0 : 1) || x.rank - y.rank);
+  const label = (a: AssetType) => (a === 'battery' ? 'Grid battery' : short(ASSETS[a].label));
+  let body: string;
+  if (!groups.length) body = '<div class="note">You hold no assets yet. Click a town on the map to sign flexible customers or order a battery.</div>';
+  else {
+    const totals = ASSET_TYPES.map((a) => { const g = groups.filter((x) => x.a === a); return { a, n: g.reduce((k, x) => k + x.n, 0), pend: g.reduce((k, x) => k + x.pend, 0), last: g.reduce((k, x) => k + x.f.lastYear, 0), now: g.reduce((k, x) => k + x.f.thisYear, 0) }; }).filter((x) => x.n + x.pend > 0);
+    const sum = (f: (x: (typeof totals)[number]) => number) => totals.reduce((k, x) => k + f(x), 0);
+    const running = groups.filter((g) => g.n > 0); const worst = running[0]; const best = running[running.length - 1];
+    const verdict = running.length < 2 ? '' : `<div class="note">Best per site: <b class="pos">${label(best.a)} in ${esc(best.name)}</b> (${money(best.rank)} each). Worst: <b class="${worst.rank < 0 ? 'neg' : ''}">${label(worst.a)} in ${esc(worst.name)}</b> (${money(worst.rank)} each).</div>`;
+    const rows = groups.map((g) => {
+      const A = ASSETS[g.a]; const bat = g.a === 'battery';
+      const btn = bat ? `<button data-act="sell:${g.t.id}" ${g.n ? '' : 'disabled'}>${g.n ? `Sell · ${money(p.batteryResale)}` : 'on order'}</button>`
+        : `<button data-act="release:${g.t.id}:${g.a}" ${g.n ? '' : 'disabled'}>${g.n ? `End contract · fee ${money(releaseFee(s, g.a))}` : 'in qualification'}</button>`;
+      return `<tr class="${g.n && g.rank < -500 ? 'loser' : g.n && g.rank > 500 ? 'winner' : ''}"><td>${esc(g.name)}</td><td class="l">${label(g.a)}</td><td>${g.n}${g.pend ? `<small> +${g.pend} ${bat ? 'on order' : 'in qualification'}</small>` : ''}</td><td>${(g.n * A.mw).toFixed(1)}</td>
+        <td class="${gvClass(g.t.gridValue)}">${gvWord(g.t.gridValue)}</td>${result(g.f.lastYear, !g.hasLast)}${result(g.f.thisYear)}${result(g.t.estimate[g.a])}<td>${btn}</td></tr>`;
+    }).join('');
+    body = `<table class="totals"><tr><th>Asset type</th><th>Sites</th><th>MW</th><th>Result ${s.year - 1}</th><th>${s.year} so far</th></tr>
+      ${totals.map((x) => `<tr><td>${label(x.a)}</td><td>${x.n}${x.pend ? `<small> +${x.pend}</small>` : ''}</td><td>${(x.n * ASSETS[x.a].mw).toFixed(1)}</td>${result(x.last)}${result(x.now)}</tr>`).join('')}
+      <tr class="total"><td>All assets</td><td>${sum((x) => x.n)}</td><td>${sum((x) => x.n * ASSETS[x.a].mw).toFixed(1)}</td>${result(sum((x) => x.last))}${result(sum((x) => x.now))}</tr></table>${verdict}
+      <table class="groups"><tr><th>Town</th><th class="l">Asset</th><th>Sites</th><th>MW</th><th>Grid value</th><th>Result ${s.year - 1}</th><th>${s.year} so far</th><th>Expected / site / yr</th><th></th></tr>${rows}</table>
+      <div class="note">Results are income from all products minus penalties and running costs for that group; salaries and office are not included. Ending a contract costs ${(p.releaseFeeShare * 100).toFixed(0)}% of its signing cost. A used battery sells for ${money(p.batteryResale)} today.</div>`;
+  }
+  el.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Assets and portfolio</h2><div class="note">Worst performers first.</div>${body}</div>`;
+  el.querySelector('.sheet')!.scrollTop = scroll;
 }
 function paintButtons(): void {
   for (const b of $('speed').querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.v) === speed);
@@ -115,7 +170,8 @@ function companyBlock(s: Snapshot): string {
     <div class="kv"><span>Needed to run the portfolio</span><b>${p.staffRequired}</b></div><div class="kv"><span>Contracts you can still sign this month</span><b>${p.recruitsLeft}</b></div>
     <div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
-    <button class="wide" data-act="finance">Open finances</button><h3></h3>`;
+    <button class="wide" data-act="portfolio">Assets and portfolio</button><button class="wide" data-act="finance">Open finances</button>
+    <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}${q.retested ? ' <i>(retest)</i>' : ''}</span><b>${readyLabel(q.readyHour)}</b></div>`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
 }
 function offers(s: Snapshot, townId: string): string {
   const t = s.towns.find((x) => x.id === townId)!; const p = s.player; const me = s.companies[0]; const mine = t.holdings.player;
@@ -123,10 +179,13 @@ function offers(s: Snapshot, townId: string): string {
   const rows = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => {
     const A = ASSETS[a]; const free = t.freeSites[a]; const total = TOWNS.find((x) => x.id === townId)!.sites[a];
     const why = me.bankrupt ? 'bankrupt' : s.year < A.firstYear ? `from ${A.firstYear}` : free <= 0 ? 'none left' : p.recruitsLeft <= 0 ? 'sales team busy' : !room(A.recruitCost) ? 'no credit' : '';
-    return `<div class="offer"><div><b>${A.label}</b><small>${A.mw} MW each · ${free} of ${total} free · you have ${mine[a]}</small></div><button data-act="recruit:${townId}:${a}" ${why ? 'disabled' : ''}>${why || `Sign · ${money(A.recruitCost)}`}</button></div>`;
+    const pend = t.pendingMine[a];
+    return `<div class="offer"><div><b>${A.label}</b><small>${A.mw} MW each · ${free} of ${total} free · you have ${mine[a]}${mine[a] ? ` <button class="link" data-act="release:${townId}:${a}" title="End one contract for a fee of ${money(releaseFee(s, a))}">End one</button>` : ''}${pend ? ` · ${pend} in qualification` : ''}</small>
+      <small>${perYear(t.estimate[a])} at today's prices · earning after ~${leadMonths(a, s.year)} months of installation and testing</small></div><button data-act="recruit:${townId}:${a}" ${why ? 'disabled' : ''}>${why || `Sign · ${money(A.recruitCost)}`}</button></div>`;
   }).join('');
   const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
-  return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${s.year < FAST_RESERVE_OPENS ? ` · earns little before ${FAST_RESERVE_OPENS}` : ''}</small></div><button data-act="battery:${townId}" ${why ? 'disabled' : ''}>${why || `Buy · ${money(p.batteryPrice)}`}</button></div>
+  return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${mine.battery ? ` <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">Sell one</button>` : ''}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}${s.year < FAST_RESERVE_OPENS ? ` · earns little before ${FAST_RESERVE_OPENS}` : ''}</small>
+      <small>${perYear(t.estimate.battery)} at today's prices · delivery and connection ~${leadMonths('battery', s.year)} months</small></div><button data-act="battery:${townId}" ${why ? 'disabled' : ''}>${why || `Buy · ${money(p.batteryPrice)}`}</button></div>
     ${p.recruitsLeft <= 0 ? '<div class="note">Each employee can sign two contracts a month. Hire staff from the company view to sign faster.</div>' : ''}`;
 }
 function renderPanel(s: Snapshot): void {
@@ -150,6 +209,8 @@ function renderPanel(s: Snapshot): void {
   $('panel').innerHTML = `<h2>${esc(spec.name)}</h2><div class="kv"><span>Price zone</span><b>${spec.zone}</b></div><div class="kv"><span>Fed from</span><b>${esc(hub.name)}</b></div>
     <h3>Transformer</h3><div class="kv"><span>Load now</span><b>${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW</b></div><div class="bar"><i style="width:${Math.min(100, load * 100).toFixed(0)}%;background:${col}"></i></div>
     <div class="note">${sel.activeNow ? 'Local flexibility is being called right now.' : load > 1 ? 'Overloaded.' : sel.marketOpen ? `Local market open this winter. The grid company wants ${sel.needMw.toFixed(1)} MW.` : 'No local market here at the moment.'}${sel.reinforceYear ? ` A new transformer is due in ${sel.reinforceYear}.` : ''}</div>
+    <h3>Grid value</h3><div class="kv"><span>Helping the grid here pays</span><b class="gv${sel.gridValue < 0.4 ? 0 : sel.gridValue < 0.9 ? 1 : sel.gridValue < 1.5 ? 2 : 3}">${sel.gridValue < 0.4 ? 'low' : sel.gridValue < 0.9 ? 'medium' : sel.gridValue < 1.5 ? 'high' : 'very high'}</b></div>
+    <div class="kv"><span>Peak loading last year</span><b>${(sel.stress * 100).toFixed(0)}%</b></div><div class="note">Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.</div>
     <h3>${s.player.manual ? 'Sign flexible customers' : 'Unsigned flexible customers'}</h3>${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
     <h3>Contracted here</h3>${held ? `<table><tr><th>Company</th><th>Batteries</th><th>MW</th></tr>${held}</table>` : '<div class="note">Nobody yet.</div>'}
     <p class="note">Click empty map to return to the league table.</p>`;
@@ -157,7 +218,7 @@ function renderPanel(s: Snapshot): void {
 
 worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
-  const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); }
+  const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
 };
 buildChrome();
 map.onSelect = () => { if (snap) renderPanel(snap); };

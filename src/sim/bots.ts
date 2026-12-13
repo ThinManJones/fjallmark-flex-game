@@ -8,14 +8,15 @@ type Small = 'industry' | 'freezer' | 'heatpump' | 'ev';
 const townsByStress = (sim: Simulation): string[] =>
   [...sim.towns].sort((a, b) => b.demandMw / b.limitMw + (b.marketOpen ? 1 : 0) - (a.demandMw / a.limitMw + (a.marketOpen ? 1 : 0))).map((t) => t.spec.id);
 
-function recruitUpTo(sim: Simulation, me: Company, asset: Small, target: number, perMonth: number, buffer = 500_000): Action[] {
+function recruitUpTo(sim: Simulation, me: Company, asset: Small, target: number, perMonth: number, buffer = 500_000, order: (sim: Simulation) => string[] = townsByStress, minEstimate = -Infinity): Action[] {
   const out: Action[] = [];
-  let need = Math.min(perMonth, target - sim.count(me, asset));
+  let need = Math.min(perMonth, target - sim.count(me, asset) - sim.pending(me, asset));
   if (need <= 0 || sim.year < D.ASSETS[asset].firstYear) return out;
   let cash = me.cash;
-  for (const town of townsByStress(sim)) {
+  for (const town of order(sim)) {
     if (need <= 0) break;
     const n = Math.min(need, sim.freeSites(town, asset));
+    if (sim.estimateYearly(town, asset) < minEstimate) continue;
     if (n <= 0 || cash - n * D.ASSETS[asset].recruitCost < buffer - D.FINANCE.creditLimit * 0.4) continue;
     out.push({ type: 'recruit', town, asset, count: n }); need -= n; cash -= n * D.ASSETS[asset].recruitCost;
   }
@@ -23,12 +24,16 @@ function recruitUpTo(sim: Simulation, me: Company, asset: Small, target: number,
 }
 const staffUp = (sim: Simulation, me: Company): Action => ({ type: 'setStaff', staff: sim.staffRequired(me) });
 
+/** Kr a site must be expected to earn per year before it is worth a share of an employee's time. */
+const WORTH_IT = 55_000;
+/** Grid-aware: signs only where the expected income covers its share of staff, most strained towns first. */
+const pick = (sim: Simulation, me: Company, asset: Small, target: number): Action[] => recruitUpTo(sim, me, asset, target, 1, 500_000, townsByStress, WORTH_IT);
 export const careful: Bot = (sim, me) => [
   staffUp(sim, me),
-  ...(sim.year <= 2016 ? recruitUpTo(sim, me, 'industry', 5, 1) : recruitUpTo(sim, me, 'industry', 5, 1)),
-  ...(sim.year >= 2013 ? recruitUpTo(sim, me, 'freezer', 20, 1) : []),
-  ...recruitUpTo(sim, me, 'heatpump', 30, 1),
-  ...recruitUpTo(sim, me, 'ev', 20, 1),
+  ...pick(sim, me, 'industry', 5),
+  ...pick(sim, me, 'freezer', 20),
+  ...pick(sim, me, 'heatpump', 30),
+  ...pick(sim, me, 'ev', 20),
 ];
 
 const buyBatteries = (sim: Simulation, me: Company, n: number): Action[] => {
@@ -51,6 +56,16 @@ export const earlyBatteries: Bot = (sim, me) => [
   ...(sim.year < 2014 ? careful(sim, me) : [staffUp(sim, me)]),
   ...(sim.month === 0 && (sim.year === 2014 || sim.year === 2015) ? buyBatteries(sim, me, 1) : []),
 ];
+/** Towns with the most spare transformer capacity first: the opposite of looking for where the grid needs help. */
+const townsByLeastStress = (sim: Simulation): string[] => [...sim.towns].sort((a, b) => a.stress - b.stress).map((t) => t.spec.id);
+/** Signs every customer it can reach, starting where the grid is least strained, and hires to keep up. */
+export const anywhere: Bot = (sim, me) => {
+  const perMonth = me.staff * D.FINANCE.recruitsPerStaffPerMonth;
+  return [
+    { type: 'setStaff', staff: Math.max(sim.staffRequired(me), D.FINANCE.founders + Math.floor((sim.sites(me) + sim.pending(me)) / D.FINANCE.sitesPerStaff)) },
+    ...(['industry', 'freezer', 'heatpump', 'ev'] as const).flatMap((a) => recruitUpTo(sim, me, a, 999, perMonth, 500_000, townsByLeastStress)),
+  ];
+};
 /** Signs one industrial contract and then does nothing. */
 export const idle: Bot = (sim, me) => (sim.hour === 0 ? [{ type: 'recruit', town: 'T01', asset: 'industry', count: 1 }] : []);
 
@@ -76,6 +91,7 @@ export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
   timed: { label: 'Script: customers + a battery a year 2018-21', bot: timedBatteries },
   late: { label: 'Script: customers + late battery rush 2022-24', bot: lateRush },
   early: { label: 'Script: bet on batteries early, 2014-15', bot: earlyBatteries },
+  anywhere: { label: 'Script: sign every customer anywhere, ignore the grid', bot: anywhere },
   idle: { label: 'Script: sign one contract, then do nothing', bot: idle },
 };
 
