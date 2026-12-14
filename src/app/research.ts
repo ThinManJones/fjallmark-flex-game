@@ -33,6 +33,7 @@ const ICONS: Record<string, string> = {
   fastPrequal: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
   onboarding: '<rect x="4" y="9" width="10" height="10" rx="1.5"/><path d="M7 9V6a2 2 0 014 0v3M14 14h3a3 3 0 003-3V5M18 7l2-2 2 2"/>',
   trading: '<rect x="3" y="8" width="15" height="9" rx="1.5"/><path d="M18 11h3v3h-3M6 14l3-3 2 2 4-3"/>',
+  autopilot: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v6M5.2 15.5l5-2.5M18.8 15.5l-5-2.5"/>',
   optimizer: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2.5"/><circle cx="12" cy="12" r="1.5"/><path d="M7 6.8l3.6 4M7 17.2l3.6-4M13.5 12h3"/>',
 };
 const icon = (id: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] ?? '<circle cx="12" cy="12" r="8"/>'}</svg>`;

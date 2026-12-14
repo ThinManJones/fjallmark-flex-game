@@ -124,6 +124,11 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
       <div class="tenders">${cards.join('')}</div>`;
   }
 
+  function autopilot(s: Snapshot): string {
+    const ap = s.player.autopilot; if (!s.player.manual) return '';
+    if (!ap?.has) return '<div class="note autop">Tired of moving groups by hand? The <b>Market autopilot</b> research (from 2017) does it for you every month.</div>';
+    return `<div class="note autop ${ap.on ? 'on' : ''}"><span><b>Market autopilot is ${ap.on ? 'on' : 'off'}.</b> ${ap.on ? 'Each month it moves every free group to the product that pays best, and into the tenders in October. A choice you make by hand lasts until its next pass. Bids are still yours to set.' : 'You assign every group yourself.'}</span><button data-auto="${ap.on ? 'off' : 'on'}">${ap.on ? 'Switch off' : 'Switch on'}</button></div>`;
+  }
   function render(): void {
     root.className = isOpen ? 'open' : '';
     if (!isOpen || !snap || dragging) return;
@@ -132,7 +137,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
     for (const [k, p] of sentAssign) { const [town, asset] = k.split(':'); if (s.player.assign?.[town]?.[asset as AssetType] === p) sentAssign.delete(k); }
     const sheet = root.querySelector('.sheet'); const top = sheet ? sheet.scrollTop : 0;
     root.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Markets</h2>
-      <h3>Where each asset group works</h3>${allocation(s, gs)}
+      <h3>Where each asset group works</h3>${autopilot(s)}${allocation(s, gs)}
       <h3>Seasonal tenders and your bids</h3>${tenders(s, gs)}</div>`;
     const now = root.querySelector('.sheet'); if (now) now.scrollTop = top;
   }
@@ -146,6 +151,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
     if (t === root || t.closest('[data-close]')) { api.close(); return; }
     if (t.closest('input[type=range]')) { dragging = true; return; }
     if (!snap) return;
+    const auto = t.closest<HTMLButtonElement>('button[data-auto]'); if (auto) { send({ type: 'act', action: { type: 'autoAssign', on: auto.dataset.auto === 'on' } }); return; }
     const chip = t.closest<HTMLButtonElement>('button[data-assign]');
     if (chip && !chip.disabled) { const [town, asset, product] = chip.dataset.assign!.split(':'); assign(town, asset as AssetType, product as Product); render(); return; }
     const best = t.closest<HTMLButtonElement>('button[data-best]');

@@ -32,3 +32,7 @@
 #markets .tender tr.me td { color: var(--amber); font-weight: 600; }
 #markets .reading { margin-top: 6px; font-size: 12px; }
 #markets .reading.bad { color: #e89a86; } #markets .reading.good { color: var(--green); }
+
+#markets .note.autop { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 10px; }
+#markets .note.autop.on { border-color: var(--green); }
+#markets .note.autop button { white-space: nowrap; }
