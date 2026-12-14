@@ -2,6 +2,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { BACKBONE, HUBS, TOWNS, WORLD } from '../sim/data.ts';
 import { PAINT, paintTerrain } from './terrain.ts';
+import { Ambient, type Roof } from './ambient.ts';
 import type { Snapshot } from './protocol.ts';
 
 export type Lens = 'loading' | 'price' | 'potential' | 'contracts' | 'value';
@@ -33,6 +34,7 @@ export class MapView {
   private overlay = new Container(); private plates = new Graphics(); private labels = new Container(); private el!: HTMLElement;
   private hubText: Record<string, Text> = {}; private srcText!: Text; private scaleText!: Text; private labelRects: Record<string, Rect[]> = {};
   private townText: Record<string, { name: Text; value: Text }> = {}; private zoneText: Record<string, Text> = {};
+  private ambient!: Ambient; private roofs: Roof[] = [];
   private snap?: Snapshot; private snowiness = 0; private t = 0; private dragged = false;
   lens: Lens = 'loading'; selected?: string; onSelect: (id?: string) => void = () => {};
 
@@ -44,10 +46,12 @@ export class MapView {
     const place = (sp: Sprite) => { sp.position.set(PAINT.x0, PAINT.y0); sp.width = PAINT.x1 - PAINT.x0; sp.height = PAINT.y1 - PAINT.y0; return sp; };
     const landSprite = place(new Sprite(Texture.from(land)));
     this.snowSprite = place(new Sprite(Texture.from(snow))); this.snowSprite.alpha = 0;
-    this.world.addChild(landSprite, this.snowSprite, this.zones, this.settlements, this.lines, this.nodes);
-    this.overlay.addChild(this.plates, this.labels);
-    this.app.stage.addChild(this.world, this.overlay);
     this.drawSettlements();
+    // The ambient layer sits in four places: on the ground, between the towns and the grid, over the nodes, and in screen space under the labels.
+    const amb = this.ambient = new Ambient(this.roofs);
+    this.world.addChild(landSprite, this.snowSprite, amb.ground, this.zones, this.settlements, amb.mid, this.lines, this.nodes, amb.top);
+    this.overlay.addChild(this.plates, this.labels);
+    this.app.stage.addChild(this.world, amb.screen, this.overlay);
     for (const z of ['FM3', 'FM4']) { const t = label('', 15, 0xece6d6, true); t.alpha = 0.95; this.zoneText[z] = t; this.labels.addChild(t); }
     this.srcText = label(BACKBONE.source.name.toUpperCase(), 12.5, 0xd5e2dc); this.labels.addChild(this.srcText);
     for (const h of HUBS) { const t = label(h.name, 12, 0xd5e2dc, true); this.hubText[h.id] = t; this.labels.addChild(t); }
@@ -59,7 +63,11 @@ export class MapView {
     }
     this.fit(el); this.clampView(el); this.bind(el);
     window.addEventListener('resize', () => this.clampView(el));
-    this.app.ticker.add((tk) => { this.t += tk.deltaMS / 1000; this.draw(); });
+    this.app.ticker.add((tk) => {
+      const dt = tk.deltaMS / 1000; this.t += dt; this.draw();
+      this.ambient.update(this.snap, dt, { scale: this.world.scale.x, x: this.world.x, y: this.world.y, w: el.clientWidth, h: el.clientHeight, lens: this.lens });
+      if (this.snap) { el.dataset.hour = String(this.snap.hourOfDay); el.dataset.ambientMs = this.ambient.frameMs.toFixed(2); el.dataset.dark = this.ambient.dark.toFixed(2); }
+    });
   }
   setSnapshot(s: Snapshot): void { this.snap = s; }
   private radius(peak: number): number { return 5 + Math.sqrt(peak) * 0.95; }
@@ -74,6 +82,7 @@ export class MapView {
       for (let i = 0; i < count; i++) {
         const a = rnd() * Math.PI * 2; const d = (0.25 + 0.75 * rnd()) * R; const w = 3 + rnd() * 3.5, h = 2.6 + rnd() * 2.6;
         const x = t.x + Math.cos(a) * d * 1.15 - w / 2, y = t.y + Math.sin(a) * d * 0.85 - h / 2;
+        this.roofs.push({ x: x + w / 2, y: y + h / 2, town: t.id });
         g.rect(x + 1, y + 1.2, w, h).fill({ color: 0x10181a, alpha: 0.35 });
         g.rect(x, y, w, h).fill({ color: ROOFS[Math.floor(rnd() * ROOFS.length)] }).stroke({ width: 0.6, color: 0x2a2320, alpha: 0.8 });
       }
