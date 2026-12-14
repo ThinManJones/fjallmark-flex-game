@@ -4,7 +4,7 @@ import * as D from '../sim/data.ts';
 import type { Action, Simulation } from '../sim/sim.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
-let sim: Simulation | undefined; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
+let sim: Simulation | undefined; let seenIncident = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
 const MONTH_START = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
 function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snapshot {
@@ -22,7 +22,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
         freeSites, freeMw: smalls.reduce((n, a) => n + freeSites[a] * D.ASSETS[a].mw, 0),
         mwByCompany: Object.fromEntries(s.companies.map((c) => [c.id, D.ASSET_TYPES.reduce((n, a) => n + c.holdings[t.spec.id][a] * D.ASSETS[a].mw, 0)])),
         holdings: Object.fromEntries(s.companies.map((c) => [c.id, { ...c.holdings[t.spec.id] }])),
-        stress: t.stress, gridValue: s.gridValue(t.spec.id),
+        stress: t.stress, gridValue: s.gridValue(t.spec.id), goodwill: me.ops.goodwill[t.spec.id] ?? 0,
         estimate: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateYearly(t.spec.id, a, me)])) as Record<D.AssetType, number>,
         estimateByProduct: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateByProduct(t.spec.id, a, me)])) as Record<D.AssetType, Record<D.Product, number | null>>,
         localCeiling: D.LOCAL_MARKET.krPerMwSeason, localAnnounced: !!t.announced,
@@ -34,7 +34,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
       const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0;
       return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: c.staff, bankrupt: c.bankrupt, active: s.active(c), income12 };
     }),
-    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: D.FINANCE.creditLimit, batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations,
+    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: D.FINANCE.creditLimit, batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations, incidents: manual ? me.incidents : [], readyUntil: me.ops.readyUntil, pushUntil: me.ops.pushUntil,
       assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { ...me.assign[t.id], ...me.assignNext[t.id] }])) as Record<string, Record<D.AssetType, D.Product>>,
       assignNow: me.assign, bids: me.bids,
       locked: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.locked(me, t.id, a)]))])) as Record<string, Record<D.AssetType, boolean>>,
@@ -46,7 +46,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; sim.step(); postMessage(snapshot(sim)); }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; seenIncident = 0; sim.step(); postMessage(snapshot(sim)); }
   else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); postMessage(snapshot(sim, { ok, action: m.action })); } }
   else speed = m.hoursPerSecond;
 };
@@ -57,6 +57,12 @@ setInterval(() => {
   carry += speed * dt;
   const n = Math.min(Math.floor(carry), 1500); carry -= Math.floor(carry);
   if (n <= 0) return;
-  for (let i = 0; i < n && !sim.finished; i++) sim.step();
-  postMessage(snapshot(sim));
+  // A new event that needs a decision stops the clock, so it cannot rush past at Month speed.
+  let stopped = false;
+  for (let i = 0; i < n && !sim.finished; i++) {
+    sim.step();
+    const inc = sim.companies[0].incidents; const newest = inc.length ? inc[inc.length - 1].id : 0;
+    if (manual && newest > seenIncident) { seenIncident = newest; stopped = true; speed = 0; carry = 0; break; }
+  }
+  const snap = snapshot(sim); if (stopped) snap.autoPaused = true; postMessage(snap);
 }, 50);

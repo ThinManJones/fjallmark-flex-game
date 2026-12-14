@@ -267,3 +267,57 @@ test('poaching takes a customer from a rival or loses part of the offer', () => 
   for (let i = 0; i < 800; i++) sim.step();
   assert.ok(me.holdings.T05.freezer >= won - 1, 'poached customers are operating after the switch');
 });
+
+// ---------- operations ----------
+function opsGame(seed = 5): { sim: Simulation; me: Simulation['companies'][number] } {
+  const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [] }] });
+  const me = sim.companies[0];
+  me.holdings.T05.freezer = 4; me.holdings.T05.industry = 1; me.holdings.T04.battery = 1;
+  sim.step();
+  return { sim, me };
+}
+test('operations: a fault takes sites out of service and a technician brings them back fast', () => {
+  const { sim, me } = opsGame();
+  const before = sim.sites(me); const inc = sim.raise(me, 'fault')!;
+  assert.ok(inc && inc.count! > 0);
+  assert.equal(sim.sites(me), before - inc.count!);
+  const cash = me.cash;
+  assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'fix' }));
+  assert.ok(me.cash < cash); assert.equal(me.incidents.length, 0);
+  me.ops.last.fault = 1e9; me.ops.last.cold = 1e9; me.ops.last.request = 1e9; // no new incidents while we wait
+  for (let i = 0; i < 24 * 4; i++) sim.step();
+  assert.equal(me.holdings[inc.town!][inc.asset!] + 0, inc.asset === 'battery' ? 1 : inc.asset === 'freezer' ? 4 : 1);
+});
+test('operations: an unanswered incident takes the cautious default at the deadline', () => {
+  const { sim, me } = opsGame();
+  const inc = sim.raise(me, 'fault')!; const cash = me.cash;
+  me.ops.last.cold = 1e9; me.ops.last.request = 1e9;
+  for (let i = 0; i < 24 * 5; i++) sim.step();
+  assert.equal(me.incidents.filter((i) => i.id === inc.id).length, 0);
+  assert.ok(me.pipeline.some((p) => p.repair), 'still waiting for the service round');
+  assert.ok(me.cash <= cash, 'no technician was paid for, only running costs');
+});
+test('operations: accepting a grid request pays and builds goodwill', () => {
+  const { sim, me } = opsGame();
+  const inc = sim.raise(me, 'request', 'T05')!; const cash = me.cash;
+  assert.ok(inc.pay! > 0);
+  assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'accept' }));
+  assert.equal(me.cash, cash + inc.pay!);
+  assert.ok(me.ops.goodwill.T05 > 0);
+  assert.equal(sim.act(me, { type: 'respond', id: inc.id, choice: 'accept' }), false, 'cannot answer twice');
+});
+test('operations: standby costs money and sets the window; scripted companies get no incidents', () => {
+  const { sim, me } = opsGame();
+  const inc = sim.raise(me, 'cold', 'T05')!; const cash = me.cash;
+  assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'ready' }));
+  assert.ok(me.cash < cash); assert.ok(me.ops.readyUntil > sim.hour);
+  const g = newGame(3, PLAYER_BOTS.careful.bot); for (let i = 0; i < 8760 * 3; i++) g.step();
+  assert.equal(g.companies.every((c) => c.incidents.length === 0), true);
+  assert.equal(g.events.some((e) => e.kind === 'ops'), false);
+});
+test('operations: a hand-run company meets a few incidents a year, not a flood', () => {
+  const { sim, me } = opsGame(9);
+  let n = 0; const seen = new Set<number>();
+  for (let i = 0; i < 8760 * 6; i++) { sim.step(); me.cash = 5e6; for (const x of me.incidents) if (!seen.has(x.id)) { seen.add(x.id); n++; } if (sim.sites(me) < 3) me.holdings.T05.freezer = 4; }
+  assert.ok(n >= 6 && n <= 30, `incidents in six years: ${n}`);
+});

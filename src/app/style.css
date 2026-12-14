@@ -79,9 +79,19 @@ b.neg, span.neg { color: #e89a86; } b.pos { color: var(--green); }
 #postmortem { z-index: 6; } #postmortem .sheet { width: min(720px, 94vw); border-color: var(--red); } #postmortem p { margin: 6px 0; } #postmortem h2 { color: #e89a86; }
 #topbar button { padding: 5px 9px; } .speed::before { content: "Speed"; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; align-self: center; margin-right: 4px; }
 #feed-list li.loss { border-color: var(--red); color: #f0b9ab; }
-#alerts { position: absolute; right: 12px; top: 12px; width: 330px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+#alerts { position: absolute; right: 12px; top: 56px; width: 330px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
 #alerts .alert { background: #141d1cf2; border: 1px solid var(--red); border-left-width: 4px; border-radius: 5px; padding: 9px 11px; box-shadow: 0 6px 18px #0008; }
 #alerts .alert b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 14px; color: var(--paper); } #alerts .alert small { display: block; color: var(--muted); font-size: 11.5px; margin: 3px 0 7px; }
 #alerts .alert .row { display: flex; gap: 6px; } #alerts .alert button { padding: 4px 8px; font-size: 12px; white-space: nowrap; } #alerts .alert.more { color: var(--muted); border-color: var(--line); }
 #alerts .pos { color: var(--green); } #alerts .neg { color: #e89a86; }
 .offer .from { color: var(--muted); font-weight: 400; }
+
+#feed-list li.ops { border-color: var(--amber); color: var(--paper); }
+#alerts .alert.ops { border-color: var(--amber); width: 380px; margin-left: -50px; }
+#alerts .alert.ops em { display: block; font-style: normal; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--amber); margin-bottom: 3px; }
+#alerts .alert.ops small { font-size: 12.5px; color: #c9d2cd; line-height: 1.4; }
+#alerts .alert.ops .opts { display: flex; flex-direction: column; gap: 6px; }
+#alerts .alert.ops .opts button { display: block; text-align: left; white-space: normal; padding: 7px 10px; }
+#alerts .alert.ops .opts button span { display: block; font-size: 13px; color: var(--paper); }
+#alerts .alert.ops .opts button small { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
+#alerts .alert.ops .opts button:disabled span::after { content: ' (no credit)'; color: #e89a86; }
