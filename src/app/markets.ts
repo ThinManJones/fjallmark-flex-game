@@ -99,6 +99,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
     return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
       <div class="kv"><span>Buyer needs</span><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></div>
       <div class="kv"><span>Ceiling price</span><b>${money(ceiling)} / MW / season</b></div>
+      ${market === 'winter' ? `<div class="kv"><span>Most one company may win</span><b>${(needMw * WINTER_RESERVE.maxShare).toFixed(1)} MW</b></div><div class="kv"><span>Fjällkraft's reserve plants bid</span><b>${(() => { const inc = last?.offers.find((o) => o.company === 'incumbent'); return inc ? `${pct(inc.bid)} last time` : 'unknown, about 85%'; })()}</b></div>` : ''}
       <div class="kv"><span>You have assigned</span><b>${myMw.toFixed(1)} MW</b></div>
       <input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${market}:${key}" data-ceiling="${ceiling}" data-mw="${myMw}" aria-label="Bid as a share of the ceiling price">
       <div class="bidline"><span>Your bid</span><b data-bidtext>${bidText(level, ceiling, myMw)}</b></div>
@@ -120,7 +121,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
       const name = TOWNS.find((x) => x.id === t.id)!.name;
       cards.push(tenderCard(s, 'local', t.id, `Local market, ${name}`, t.marketOpen ? 'open this winter' : 'no market at the moment', t.marketOpen ? t.needMw : 0, t.localCeiling ?? 0, mw));
     }
-    return `<div class="note">Tenders are held at the start of November; the next is in <b>${next}</b>. You offer the megawatts assigned to the product at your bid. The cheapest bids win first and are paid what they bid. A low bid wins but earns less; megawatts that lose earn nothing from that product for the season.</div>
+    return `<div class="note">Tenders are held at the start of November; the next is in <b>${next}</b>. You offer the megawatts assigned to the product at your bid. The cheapest bids win first and are paid what they bid. A low bid wins but earns less; megawatts that lose earn nothing from that product for the season. In the winter reserve, Fjällkraft's power plants always offer the full need, so you only win what you bid below them, and their price moves a little each year.</div>
       <div class="tenders">${cards.join('')}</div>`;
   }
 

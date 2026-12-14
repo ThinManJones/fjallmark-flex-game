@@ -1,7 +1,7 @@
 // Headless hourly simulation of the Fjällmark MVP region. No rendering, no browser APIs.
 import { Rng } from './rng.ts';
 import * as D from './data.ts';
-import type { AssetType, Incident, IncidentKind, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
+import type { AssetType, Effect, Incident, IncidentKind, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
 
 type Zone = 'FM3' | 'FM4';
 const ZONES: Zone[] = ['FM3', 'FM4'];
@@ -18,7 +18,8 @@ export type Action =
   | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
   | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> }
   | { type: 'respond'; id: number; choice: string }
-  | { type: 'autoAssign'; on: boolean };
+  | { type: 'autoAssign'; on: boolean }
+  | { type: 'takeover'; target: string };
 
 /** A customer that has an offer from a rival and moves there at deadlineHour unless the company keeps it. 'fatigue': it was called so often that it is hard to persuade. */
 export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number }
@@ -58,9 +59,13 @@ export interface Company {
   autoAssign?: boolean;
   research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   recruitsThisMonth: number; monthsBelow: number; bankrupt: boolean; bankruptAt?: string;
+  /** Name of the company that bought this one; it no longer trades. For a hand-run company the run ends with the sale. */
+  acquiredBy?: string; soldFor?: number;
+  /** Running totals for the end-of-run summary. */
+  stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number };
   bot?: Bot;
 }
-export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean; /** Sites or batteries that are out of service and come back at readyHour. */ repair?: boolean }
+export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean; /** Sites or batteries that are out of service and come back at readyHour. */ repair?: boolean; /** Comes back without a line in the dispatches. */ quiet?: boolean }
 export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: number; cash?: number }
 
 export interface TownState {
@@ -83,6 +88,8 @@ const LOCAL_SEASON_HOURS = (30 + 31 + 31 + 28 + 31) * 24;
 
 export class Simulation {
   readonly rng: Rng;
+  /** Its own stream, so the incumbent's bids do not shift the weather of a seed. */
+  private readonly tenderRng: Rng;
   hour = 0;
   year = D.START_YEAR; month = 0; dayOfYear = 0; hourOfDay = 0;
   temp = 0; wind = 0.35; private tempNoise = 0; private windNoise = 0;
@@ -92,6 +99,8 @@ export class Simulation {
   winterAlloc: Record<Zone, Record<string, number>> = { FM3: {}, FM4: {} };
   /** kr per MW per season each winter-reserve winner is paid (pay-as-bid). */
   winterPaid: Record<Zone, Record<string, number>> = { FM3: {}, FM4: {} };
+  /** What Fjällkraft's reserve plants bid in the latest winter tender, as a fraction of the ceiling. Next year's bid drifts from here. */
+  incumbentBid: Record<Zone, number> = { FM3: D.WINTER_RESERVE.incumbent.start, FM4: D.WINTER_RESERVE.incumbent.start };
   /** Latest result of each seasonal tender. */
   tenders: TenderResult[] = [];
   /** Average daily price spread a battery can trade on, kr per MWh, over the last full year per zone. */
@@ -106,19 +115,19 @@ export class Simulation {
   private cur!: YearStats; private fastSupplySum = 0;
 
   constructor(opts: { seed: number; companies: CompanyInit[] }) {
-    this.rng = new Rng(opts.seed);
+    this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101);
     this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, dayMax: 0, prevDayMax: 0, alloc: {}, paid: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
     for (const c of opts.companies) {
       this.companies.push({
         id: c.id, name: c.name, cash: c.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, startYear: c.startYear ?? D.START_YEAR,
         holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
         ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
-        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
+        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
         assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
         assignNext: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])), assigned: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])),
         bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
         research: { done: [] },
-        recruitsThisMonth: 0, monthsBelow: 0, bankrupt: false, bot: c.bot,
+        recruitsThisMonth: 0, monthsBelow: 0, bankrupt: false, bot: c.bot, stats: { customersLost: 0, customersWon: 0, incidents: 0, takeovers: [], peakMw: 0 },
       });
     }
     this.newYearStats();
@@ -127,7 +136,31 @@ export class Simulation {
 
   // ---------- public helpers (also used by bots and, later, the interface) ----------
   get finished(): boolean { return this.year > D.END_YEAR; }
-  active(c: Company): boolean { return !c.bankrupt && this.year >= c.startYear; }
+  active(c: Company): boolean { return !c.bankrupt && !c.acquiredBy && this.year >= c.startYear; }
+  /** What a company's contracts, batteries and orders are worth to a buyer, kr. */
+  assetValue(c: Company): number {
+    const T = D.TAKEOVER; let v = 0;
+    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) : D.ASSETS[a].recruitCost * T.siteValueShare);
+    for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) v += c.holdings[t.id][a] * one(a);
+    for (const p of c.pipeline) v += p.count * one(p.asset) * 0.5;
+    return v;
+  }
+  distressed(c: Company): boolean { return this.active(c) && c.cash < D.TAKEOVER.distressCash; }
+  /** What it costs another company to take this one over, cash and debts included. */
+  takeoverPrice(c: Company): number { const T = D.TAKEOVER; return Math.round(((this.assetValue(c) + T.baseValue) * (this.distressed(c) ? 1 : T.hostilePremium) + Math.max(0, c.cash)) / 10_000) * 10_000; }
+  /** Moves everything one company holds to another. */
+  private absorb(buyer: Company, target: Company): void {
+    for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
+      const n = target.holdings[t.id][a]; if (!n) continue;
+      if (!buyer.holdings[t.id][a]) { buyer.assign[t.id][a] = target.assign[t.id][a]; delete buyer.assignNext[t.id][a]; }
+      buyer.holdings[t.id][a] += n; target.holdings[t.id][a] = 0;
+    }
+    buyer.pipeline.push(...target.pipeline); target.pipeline = [];
+    // Capacity already sold in this season's tenders follows the assets.
+    for (const z of ZONES) if (this.winterAlloc[z][target.id]) { const mw = this.winterAlloc[z][target.id], kr = this.winterPaid[z][target.id] ?? 0; const have = this.winterAlloc[z][buyer.id] ?? 0; this.winterPaid[z][buyer.id] = have + mw ? ((this.winterPaid[z][buyer.id] ?? 0) * have + kr * mw) / (have + mw) : 0; this.winterAlloc[z][buyer.id] = have + mw; delete this.winterAlloc[z][target.id]; }
+    for (const t of this.towns) if (t.alloc[target.id]) { const mw = t.alloc[target.id], kr = t.paid[target.id] ?? 0; const have = t.alloc[buyer.id] ?? 0; t.paid[buyer.id] = ((t.paid[buyer.id] ?? 0) * have + kr * mw) / (have + mw); t.alloc[buyer.id] = have + mw; delete t.alloc[target.id]; }
+    target.negotiations = []; target.incidents = []; target.research.active = undefined;
+  }
   company(id: string): Company { return this.companies.find((c) => c.id === id)!; }
   count(c: Company, asset: AssetType): number { return D.TOWNS.reduce((n, t) => n + c.holdings[t.id][asset], 0); }
   sites(c: Company): number { return D.ASSET_TYPES.reduce((n, a) => n + this.count(c, a), 0); }
@@ -179,7 +212,9 @@ export class Simulation {
     if (this.canServe(c, asset, 'tariff')) out.tariff = tariff - cost;
     if (this.canServe(c, asset, 'winter')) {
       const W = D.WINTER_RESERVE; const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.winterMw(o, z) : 0), 0);
-      out.winter = A.mw * A.share * W.krPerMwSeason * 0.85 * Math.min(1, W.mwBoughtByZone[z] / (offered + A.mw)) - cost;
+      // To win, a company must undercut the reserve plants, and nobody may hold more than maxShare of the need.
+      const price = clamp(this.incumbentBid[z] - W.expectedDiscount, D.BID.min, D.BID.max); const own = c ? this.winterMw(c, z) : 0;
+      out.winter = A.mw * A.share * W.krPerMwSeason * price * Math.min(1, W.mwBoughtByZone[z] / (offered + A.mw), (W.maxShare * W.mwBoughtByZone[z]) / (own + A.mw)) - cost;
     }
     if (this.canServe(c, asset, 'fast')) {
       const rate = this.year >= D.FAST_RESERVE_OPENS ? (D.fastReserveBase(this.year) * Math.pow(Math.min(1, D.FAST_RESERVE_NEED_MW / Math.max(1, this.fastSupplyMw || D.backgroundFastSupply(this.year))), D.FAST_SATURATION_EXPONENT)) : 0;
@@ -261,7 +296,7 @@ export class Simulation {
         const lost = cost * D.POACH.failLossShare; c.cash -= lost; this.book(c, 'recruit', -lost);
         this.say('company', `${from.name} matched your offer and keeps its ${label} in ${name}.`); return true;
       }
-      c.cash -= cost; this.book(c, 'recruit', -cost); from.holdings[a.town][a.asset]--;
+      c.cash -= cost; this.book(c, 'recruit', -cost); from.holdings[a.town][a.asset]--; c.stats.customersWon++;
       c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + D.POACH.switchMonths * 730, retested: true });
       this.say('company', `${c.name} wins ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label} in ${name} from ${from.name}. The switch takes ${D.POACH.switchMonths} month.`); return true;
     }
@@ -301,6 +336,18 @@ export class Simulation {
       return true;
     }
     if (a.type === 'respond') return this.respond(c, a.id, a.choice);
+    if (a.type === 'takeover') {
+      const target = this.companies.find((x) => x.id === a.target);
+      if (!target || target === c || !this.active(target)) return false;
+      const hostile = !this.distressed(target); const price = this.takeoverPrice(target);
+      // The buyer pays the owners, and gets the cash in the till or takes on the debt.
+      if (c.cash - price + target.cash < -D.FINANCE.creditLimit) return false;
+      c.cash += target.cash - price; this.book(c, 'capex', target.cash - price); target.cash = 0;
+      const mw = this.totalMw(target);
+      this.absorb(c, target); target.acquiredBy = c.name; c.stats.takeovers.push(target.name);
+      this.say('company', `${c.name} ${hostile ? 'wins a hostile bid for' : 'buys the struggling'} ${target.name} for ${(price / 1e6).toFixed(1)} Mkr and takes over ${mw.toFixed(1)} MW.`);
+      return true;
+    }
     if (a.type === 'autoAssign') { if (!this.has(c, 'autopilot')) return false; c.autoAssign = a.on; if (a.on) this.autopilot(c); return true; }
     if (a.type === 'sellBattery') {
       const n = Math.min(Math.max(0, Math.floor(a.count)), c.holdings[a.town].battery);
@@ -368,7 +415,7 @@ export class Simulation {
   private short(a: AssetType, n = 1): string { const l = D.ASSETS[a].label.replace(/ \(.*/, '').toLowerCase(); return n === 1 ? l : l.endsWith('s') ? l : l + 's'; }
   private kkr(n: number): string { return `${Math.round(n / 1000)} kkr`; }
   /** Opens an incident of one kind if the situation allows it. Public so tests and scripts can stage one. */
-  raise(c: Company, kind: IncidentKind, townId?: string): Incident | undefined {
+  raise(c: Company, kind: IncidentKind, townId?: string, variant?: string): Incident | undefined {
     const O = D.OPS; const base = { id: ++this.incidentSeq, kind, startHour: this.hour, deadlineHour: this.hour + O.deadlineHours };
     let inc: Incident | undefined;
     if (kind === 'cold') {
@@ -387,8 +434,11 @@ export class Simulation {
       const w = groups.map((x) => c.holdings[x.t.id][x.a] * D.ASSETS[x.a].mw); let r = this.rng.next() * w.reduce((m, n) => m + n, 0); let gi = 0; while (gi < groups.length - 1 && r > w[gi]) r -= w[gi++];
       const g = groups[gi]; const have = c.holdings[g.t.id][g.a];
       const specs = D.FAULTS.filter((f) => f.assets.includes(g.a) && this.year >= (f.fromYear ?? 0));
-      const F = specs[Math.floor(this.rng.next() * specs.length) % specs.length];
-      const count = F.hit === 'one' ? 1 : F.hit === 'half' ? Math.ceil(have / 2) : have; const cost = Math.round((F.cost * Math.sqrt(count)) / 1000) * 1000;
+      const F = specs.find((f) => f.key === variant) ?? specs[Math.floor(this.rng.next() * specs.length) % specs.length];
+      const count = F.hit === 'one' ? 1 : F.hit === 'half' ? Math.ceil(have / 2) : have;
+      // The quick fix is priced against what is at stake: sometimes it is worth it, sometimes waiting is cheaper.
+      const loss = (Math.max(0, this.estimateYearly(g.t.id, g.a, c)) * count * F.waitDays) / 365; const [lo, hi] = O.fault.fixShareOfLoss;
+      const cost = Math.round(Math.max(F.cost * Math.sqrt(count), loss * (lo + (hi - lo) * this.rng.next())) / 1000) * 1000;
       // The sites go out of service at once; the decision is how fast they come back.
       c.holdings[g.t.id][g.a] -= count;
       c.pipeline.push({ town: g.t.id, asset: g.a, count, startHour: this.hour, readyHour: this.hour + F.waitDays * 24, repair: true });
@@ -396,9 +446,23 @@ export class Simulation {
       const fill = (x: string) => { const y = x.replace('{what}', what).replace(/\{town\}/g, g.t.name).replace('{mw}', String(Math.round(count * D.ASSETS[g.a].mw * 10) / 10)); return y[0].toUpperCase() + y.slice(1); };
       const third = F.third && (!F.third.needs || this.has(c, F.third.needs)) ? F.third : undefined;
       inc = { ...base, town: g.t.id, asset: g.a, count, fault: F.key, title: fill(F.title), text: fill(F.text), options: [
-        { key: 'wait', label: F.waitLabel, detail: `Free. Back in about ${F.waitDays} days.` },
+        { key: 'wait', label: F.waitLabel, detail: `Nothing to pay, but about ${this.kkr(loss)} of income is lost. Back in about ${F.waitDays} days.` },
         { key: 'fix', label: F.fixLabel, detail: `Back in ${F.fixDays} ${F.fixDays === 1 ? 'day' : 'days'}.`, cost },
         ...(third ? [{ key: 'try', label: third.label, detail: `${third.detail} Works ${Math.round(third.chance * 100)} times in 100${third.okDays ? `, and then they are back in ${third.okDays} days` : ''}; otherwise back in ${third.failDays} days.` }] : []) ] };
+    } else if (kind === 'dilemma') {
+      // Every dilemma strikes something the company actually holds: its largest group of a fitting type, or the company as a whole.
+      const largest = (types: AssetType[]) => D.TOWNS.flatMap((t) => types.filter((a) => c.holdings[t.id][a] > 0 && (!townId || t.id === townId)).map((a) => ({ t, a, mw: c.holdings[t.id][a] * D.ASSETS[a].mw }))).sort((x, y) => y.mw - x.mw)[0];
+      const fits = D.DILEMMAS.filter((d) => (!variant || d.key === variant) && (d.target === 'company' ? this.sites(c) > 0 : !!largest(d.target)));
+      if (!fits.length) return undefined;
+      const S = fits[Math.floor(this.rng.next() * fits.length) % fits.length]; const g = S.target === 'company' ? undefined : largest(S.target);
+      const scale = this.monthlyIncome(c); const have = g ? c.holdings[g.t.id][g.a] : this.sites(c);
+      const rival = this.companies.find((x) => x !== c && this.active(x))?.name ?? 'A rival';
+      const what = g ? (have === 1 ? `your ${this.short(g.a)}` : `your ${have} ${this.short(g.a, 2)}`) : 'your portfolio';
+      const fill = (x: string) => { const y = x.replace('{what}', what).replace(/\{town\}/g, g?.t.name ?? '').replace('{rival}', rival); return y[0].toUpperCase() + y.slice(1); };
+      inc = { ...base, town: g?.t.id, asset: g?.a, count: have, dilemma: S.key, scale, title: fill(S.title), text: fill(S.text), options: S.options.map((o) => {
+        const cost = this.effectCost(o.effect, scale);
+        return { key: o.key, label: o.label, detail: `${o.lead} ${this.describe(o.effect, scale, g?.a, have)}`.trim(), ...(cost ? { cost } : {}) };
+      }) };
     } else {
       const R = O.request;
       const cands = this.towns.filter((t) => (!townId || t.spec.id === townId) && (townId || t.prevDayMax > R.loadingAbove) && !(t.marketOpen && (t.alloc[c.id] ?? 0) > 0))
@@ -411,13 +475,51 @@ export class Simulation {
         { key: 'accept', label: `Accept ${this.kkr(pay)}`, detail: `Paid at once. Your customers there are called about ${R.fatigueHours} extra hours this month, and the grid company remembers: peak-shaving income in ${t.spec.name} rises while its goodwill lasts.` },
         { key: 'counter', label: `Ask for ${this.kkr(pay * R.counterFactor)}`, detail: `About ${Math.round(R.counterChance * 100)} in 100 that they agree. If not, they solve it another way and think less of you.` } ] };
     }
-    c.incidents.push(inc); c.ops.last[kind] = this.hour;
+    c.incidents.push(inc); c.ops.last[kind] = this.hour; c.stats.incidents++;
     this.say('ops', `${inc.title}. ${inc.text}`);
     return inc;
+  }
+  /** A rival offers to buy a company that is deep in credit: sell everything, sell the best town, or refuse. */
+  private raiseBid(c: Company): Incident | undefined {
+    const T = D.TAKEOVER; const rival = this.companies.filter((x) => x !== c && this.active(x) && x.cash > 0).sort((x, y) => y.cash - x.cash)[0];
+    if (!rival) return undefined;
+    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) : D.ASSETS[a].recruitCost * T.siteValueShare) * (T.bidValueShare / T.siteValueShare);
+    const townValue = (id: string) => D.ASSET_TYPES.reduce((n, a) => n + c.holdings[id][a] * one(a), 0);
+    const best = [...D.TOWNS].sort((x, y) => townValue(y.id) - townValue(x.id))[0]; const part = Math.round(townValue(best.id) / 10_000) * 10_000;
+    const whole = Math.round(Math.min(rival.cash * 0.8, D.TOWNS.reduce((n, t) => n + townValue(t.id), 0) + T.baseValue * 0.5) / 10_000) * 10_000;
+    const net = whole + c.cash;
+    if (whole <= 0) return undefined;
+    const inc: Incident = { id: ++this.incidentSeq, kind: 'bid', startHour: this.hour, deadlineHour: this.hour + D.OPS.deadlineHours, town: part > 0 ? best.id : undefined, pay: part, scale: whole,
+      title: `${rival.name} bids for your company`, text: `You have used ${Math.round((-c.cash / D.FINANCE.creditLimit) * 100)}% of your bank credit, and ${rival.name} smells blood. It offers ${this.kkr(whole)} for the whole company${part > 0 ? `, or ${this.kkr(part)} for your contracts and batteries in ${best.name} alone` : ''}. The bank will not wait for ever.`, options: [
+        { key: 'refuse', label: 'Refuse and fight on', detail: 'Nothing changes. If you stay over the credit limit the bank closes the company and you get nothing.' },
+        ...(part > 0 ? [{ key: 'part', label: `Sell ${best.name} for ${this.kkr(part)}`, detail: `Everything you hold in ${best.name} goes to ${rival.name}. The cash buys time, but you lose that income and hand a rival a foothold.` }] : []),
+        { key: 'sell', label: `Sell the company for ${this.kkr(whole)}`, detail: `The run ends here. After the bank is repaid you walk away with ${net >= 0 ? this.kkr(net) : 'nothing'}.` } ] };
+    c.incidents.push(inc); c.ops.last.bid = this.hour; c.stats.incidents++;
+    this.say('ops', `${inc.title}. ${inc.text}`);
+    return inc;
+  }
+  private respondBid(c: Company, inc: Incident, choice: string): boolean {
+    const rival = this.companies.filter((x) => x !== c && this.active(x)).sort((x, y) => y.cash - x.cash)[0];
+    c.incidents = c.incidents.filter((i) => i !== inc);
+    if (!rival || choice === 'refuse') { this.say('ops', 'You refuse the bid and fight on.'); return true; }
+    if (choice === 'part' && inc.town) {
+      const t = inc.town; const kr = inc.pay ?? 0;
+      for (const a of D.ASSET_TYPES) { const n = c.holdings[t][a]; if (!n) continue; if (!rival.holdings[t][a]) rival.assign[t][a] = c.assign[t][a]; rival.holdings[t][a] += n; c.holdings[t][a] = 0; }
+      c.negotiations = c.negotiations.filter((n) => n.town !== t);
+      c.cash += kr; this.book(c, 'capex', kr); rival.cash -= kr; this.book(rival, 'capex', -kr);
+      this.say('loss', `You sell everything in ${this.town(t).spec.name} to ${rival.name} for ${this.kkr(kr)}.`);
+      return true;
+    }
+    const kr = inc.scale ?? 0;
+    c.cash += kr; this.book(c, 'capex', kr); rival.cash -= kr; this.book(rival, 'capex', -kr);
+    this.absorb(rival, c); c.acquiredBy = rival.name; c.soldFor = kr; rival.stats.takeovers.push(c.name);
+    this.say('company', `${rival.name} buys ${c.name} for ${this.kkr(kr)}.`);
+    return true;
   }
   private respond(c: Company, id: number, choice: string): boolean {
     const inc = c.incidents.find((i) => i.id === id); const opt = inc?.options.find((o) => o.key === choice);
     if (!inc || !opt) return false;
+    if (inc.kind === 'bid') return this.respondBid(c, inc, choice);
     const O = D.OPS; const cost = opt.cost ?? 0;
     if (cost && c.cash - cost < -D.FINANCE.creditLimit) return false;
     c.incidents = c.incidents.filter((i) => i !== inc);
@@ -435,6 +537,10 @@ export class Simulation {
         if (this.rng.chance(F.third.chance)) { p.readyHour = this.hour + Math.max(1, F.third.okDays * 24); this.say('ops', `${F.third.label} in ${name}: it worked. ${F.third.okDays ? `Back in ${days(F.third.okDays)}.` : 'Back in service within the hour.'}`); }
         else { p.readyHour = this.hour + F.third.failDays * 24; this.say('ops', `${F.third.label} in ${name}: it did not work. Back in ${days(F.third.failDays)}.`); }
       } else this.say('ops', `${F.waitLabel} in ${name}: back in about ${days(F.waitDays)}.`);
+    } else if (inc.kind === 'dilemma') {
+      const S = D.DILEMMAS.find((d) => d.key === inc.dilemma); const o = S?.options.find((x) => x.key === choice);
+      const done = o ? this.applyEffect(c, o.effect, inc, true) : [];
+      this.say('ops', `${opt.label}${cost ? ` (${this.kkr(cost)})` : ''}. ${done.join(' ')}`.trim());
     } else {
       const R = O.request; const t = inc.town!; const pay = inc.pay ?? 0;
       const deliver = (kr: number): void => {
@@ -451,17 +557,59 @@ export class Simulation {
     }
     return true;
   }
+  /** Average gross income per month: last full year if there is one, otherwise this year so far. */
+  monthlyIncome(c: Company): number {
+    const gross = (l?: Ledger) => (l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0);
+    const last = c.ledger[this.year - 1]; if (last && gross(last) > 0) return Math.max(gross(last) / 12, gross(c.ledger[this.year]) / (this.month + 1));
+    return gross(c.ledger[this.year]) / (this.month + 1);
+  }
+  /** The price of an effect that is paid up front (a gamble's price is only paid if it goes wrong). */
+  private effectCost(e: Effect, scale: number): number { return e.costMonths ? Math.round(Math.max(e.floor ?? 0, e.costMonths * scale) / 1000) * 1000 : 0; }
+  /** Says in words what an effect does, for the option text. */
+  private describe(e: Effect, scale: number, asset: AssetType | undefined, have: number, inGamble = false): string {
+    const out: string[] = []; const sites = (n: number) => `${n} ${asset ? this.short(asset, n) : n === 1 ? 'customer' : 'customers'}`;
+    if (inGamble && e.costMonths) out.push(`You pay ${this.kkr(this.effectCost(e, scale))}.`);
+    if (e.loseSites) out.push(`You lose ${sites(Math.min(e.loseSites, Math.max(1, have)))} for good.`);
+    if (e.outDays) { const n = e.outCount ?? Math.max(1, Math.round(have * (e.outShare ?? 1))); out.push(`${sites(Math.min(n, have))} earn${Math.min(n, have) === 1 ? 's' : ''} nothing for ${e.outDays} days.`); }
+    if (e.allOutDays) out.push(`Every site and battery is out of service for ${e.allOutDays} days.`);
+    if (e.staffLost) out.push(`You lose ${e.staffLost === 1 ? 'an employee' : e.staffLost + ' employees'}.`);
+    if (e.fatigue) out.push('Customers are unsettled, so rivals will come calling.');
+    if (e.chance) { const p = Math.round(e.chance.p * 100); out.push(`${p} in 100: ${this.describe(e.chance.lucky, scale, asset, have, true) || 'nothing more happens.'} Otherwise: ${this.describe(e.chance.unlucky, scale, asset, have, true)}`); }
+    return out.join(' ');
+  }
+  /** Carries out an effect on the group an incident struck (or the whole company) and returns what happened, in words. */
+  private applyEffect(c: Company, e: Effect, inc: Incident, paid = false): string[] {
+    const out: string[] = []; const scale = inc.scale ?? 0;
+    if (e.costMonths && !paid) { const kr = this.effectCost(e, scale); this.pay(c, 'penalties', -kr); out.push(`It costs ${this.kkr(kr)}.`); }
+    // The struck group first; a company-wide blow falls on the largest groups.
+    const groups = (): { town: string; asset: AssetType }[] => inc.town && inc.asset && c.holdings[inc.town][inc.asset] > 0 ? [{ town: inc.town, asset: inc.asset }]
+      : D.TOWNS.flatMap((t) => D.ASSET_TYPES.filter((a) => a !== 'battery' && c.holdings[t.id][a] > 0).map((a) => ({ town: t.id, asset: a }))).sort((x, y) => c.holdings[y.town][y.asset] * D.ASSETS[y.asset].mw - c.holdings[x.town][x.asset] * D.ASSETS[x.asset].mw);
+    const park = (town: string, asset: AssetType, n: number, days: number, quiet = false): void => { if (n <= 0) return; c.holdings[town][asset] -= n; c.pipeline.push({ town, asset, count: n, startHour: this.hour, readyHour: this.hour + days * 24, repair: true, ...(quiet ? { quiet } : {}) }); };
+    if (e.loseSites) {
+      let left = e.loseSites; let gone = 0; let mw = 0;
+      for (const g of groups()) { const n = Math.min(left, c.holdings[g.town][g.asset]); c.holdings[g.town][g.asset] -= n; left -= n; gone += n; mw += n * D.ASSETS[g.asset].mw; if (left <= 0) break; }
+      if (gone) out.push(`${gone === 1 ? 'A customer leaves' : gone + ' customers leave'}: ${Math.round(mw * 10) / 10} MW lost.`);
+    }
+    if (e.outDays) { const g = groups()[0]; if (g) { const have = c.holdings[g.town][g.asset]; const n = Math.min(have, e.outCount ?? Math.max(1, Math.round(have * (e.outShare ?? 1)))); park(g.town, g.asset, n, e.outDays); out.push(`${n} ${this.short(g.asset, n)} in ${this.town(g.town).spec.name} out of service for ${e.outDays} days.`); } }
+    if (e.allOutDays) { for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) park(t.id, a, c.holdings[t.id][a], e.allOutDays, true); out.push(`The whole portfolio is out of service for ${e.allOutDays} days.`); }
+    if (e.staffLost) { c.staff = Math.max(1, c.staff - e.staffLost); out.push('An employee leaves.'); }
+    if (e.fatigue) for (const a of D.ASSET_TYPES) if (a !== 'battery') c.fatigue[a] += e.fatigue;
+    if (e.chance) { const lucky = this.rng.chance(e.chance.p); const more = this.applyEffect(c, lucky ? e.chance.lucky : e.chance.unlucky, inc); out.push(lucky ? (more.length ? more.join(' ') : 'It went well: nothing more came of it.') : `It went badly. ${more.join(' ')}`); }
+    return out;
+  }
   /** Once a day: overdue incidents take their cautious default, and new ones may arise for companies run by a person. */
   private operations(): void {
     const O = D.OPS; const day = 24;
     for (const c of this.companies) {
       if (c.bot || !this.active(c)) continue;
-      for (const inc of c.incidents.filter((i) => i.deadlineHour <= this.hour)) this.respond(c, inc.id, inc.options[0].key);
+      // The default is the first option; if the company cannot pay for it, the first one that costs nothing up front.
+      for (const inc of c.incidents.filter((i) => i.deadlineHour <= this.hour)) if (!this.respond(c, inc.id, inc.options[0].key)) this.respond(c, inc.id, (inc.options.find((o) => !o.cost) ?? inc.options[0]).key);
       if (c.incidents.length || this.sites(c) < 1) continue;
       const since = (k: IncidentKind) => (this.hour - c.ops.last[k]) / day;
       if ((this.month >= 10 || this.month <= 2) && this.tempNoise < O.cold.noiseBelow && since('cold') > O.cold.cooldownDays) { this.raise(c, 'cold'); continue; }
       if (since('request') > O.request.cooldownDays && this.raise(c, 'request')) continue;
-      if (this.sites(c) >= 2 && since('fault') > O.fault.cooldownDays && this.rng.chance(O.fault.chancePerDay)) this.raise(c, 'fault');
+      if (this.sites(c) >= 2 && since('fault') > O.fault.cooldownDays && this.rng.chance(O.fault.chancePerDay)) { this.raise(c, 'fault'); continue; }
+      if (this.sites(c) >= O.dilemma.minSites && since('dilemma') > O.dilemma.cooldownDays && this.rng.chance(O.dilemma.chancePerDay)) this.raise(c, 'dilemma');
     }
   }
 
@@ -499,7 +647,7 @@ export class Simulation {
   private negotiationSeq = 0;
   private leave(c: Company, n: Negotiation, why: string): void {
     if (c.holdings[n.town][n.asset] <= 0) return;
-    c.holdings[n.town][n.asset]--;
+    c.holdings[n.town][n.asset]--; c.stats.customersLost++;
     const rival = this.companies.find((x) => x.id === n.rival); const A = D.ASSETS[n.asset];
     // The customer moves to the rival that made the offer, if it is still in business.
     if (rival && this.active(rival)) { rival.holdings[n.town][n.asset]++; rival.cash -= A.recruitCost; this.book(rival, 'recruit', -A.recruitCost); }
@@ -525,7 +673,7 @@ export class Simulation {
       for (const p of c.pipeline) {
         if (p.readyHour > this.hour) { still.push(p); continue; }
         const name = this.town(p.town).spec.name; const label = D.ASSETS[p.asset].label.replace(/ \(.*/, '').toLowerCase();
-        if (p.repair) { c.holdings[p.town][p.asset] += p.count; if (!c.bot) this.say('ops', `${p.count === 1 ? 'The' : 'The ' + p.count} ${label}${p.count === 1 ? '' : 's'} in ${name} ${p.count === 1 ? 'is' : 'are'} back in service.`); continue; }
+        if (p.repair) { c.holdings[p.town][p.asset] += p.count; if (!c.bot && !p.quiet) this.say('ops', `${p.count === 1 ? 'The' : 'The ' + p.count} ${label}${p.count === 1 ? '' : 's'} in ${name} ${p.count === 1 ? 'is' : 'are'} back in service.`); continue; }
         if (p.asset !== 'battery' && !p.retested && this.rng.chance(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1))) {
           p.retested = true; p.readyHour = this.hour + D.QUALIFY.retestMonths * 730; still.push(p);
           if (!c.bot) this.say('company', `The ${label} in ${name} failed its prequalification test. A retest takes ${D.QUALIFY.retestMonths} months.`);
@@ -629,26 +777,33 @@ export class Simulation {
   }
 
   /** Pay-as-bid clearing: cheapest bids win first until the need is filled; equal bids share what is left pro rata. */
-  private clear(market: 'winter' | 'local', key: string, name: string, needMw: number, ceiling: number, offers: { c: Company; mw: number; bid: number }[]): { alloc: Record<string, number>; paid: Record<string, number> } {
-    const alloc: Record<string, number> = {}; const paid: Record<string, number> = {};
-    const live = offers.filter((o) => o.mw > 0).sort((a, b) => a.bid - b.bid);
+  /** Pay-as-bid clearing, cheapest first. An offer without a company (the incumbent) takes MW but is paid nothing here. maxMw caps what any one company can win. */
+  private clear(market: 'winter' | 'local', key: string, name: string, needMw: number, ceiling: number, offers: { c?: Company; id?: string; name?: string; mw: number; bid: number }[], maxMw = Infinity): { alloc: Record<string, number>; paid: Record<string, number> } {
+    const alloc: Record<string, number> = {}; const paid: Record<string, number> = {}; const won: Record<string, number> = {};
+    const live = offers.filter((o) => o.mw > 0).map((o) => ({ ...o, id: o.c?.id ?? o.id ?? 'other', name: o.c?.name ?? o.name ?? 'Other', offered: o.mw, mw: o.c ? Math.min(o.mw, maxMw) : o.mw })).sort((a, b) => a.bid - b.bid || (a.c ? 0 : 1) - (b.c ? 0 : 1));
     let left = needMw;
     for (let i = 0; i < live.length;) {
       let j = i; let mw = 0;
       while (j < live.length && Math.abs(live[j].bid - live[i].bid) < 1e-9) mw += live[j++].mw;
       const f = mw > 0 ? Math.min(1, Math.max(0, left) / mw) : 0;
-      for (let k = i; k < j; k++) { alloc[live[k].c.id] = live[k].mw * f; paid[live[k].c.id] = live[k].bid * ceiling; }
+      for (let k = i; k < j; k++) { won[live[k].id] = live[k].mw * f; if (live[k].c) { alloc[live[k].id] = live[k].mw * f; paid[live[k].id] = live[k].bid * ceiling; } }
       left -= mw * f; i = j;
     }
     this.tenders = this.tenders.filter((t) => !(t.market === market && t.key === key));
-    this.tenders.push({ year: this.year, market, key, name, needMw, ceilingKrPerMw: ceiling, offers: live.map((o) => ({ company: o.c.id, name: o.c.name, offeredMw: o.mw, bid: o.bid, wonMw: alloc[o.c.id] ?? 0 })) });
-    if (live.length) this.say('market', `${name}: ${live.reduce((n, o) => n + o.mw, 0).toFixed(1)} MW offered for ${needMw.toFixed(1)} MW. ` + live.map((o) => `${o.c.name} bids ${(o.bid * 100).toFixed(0)}% and wins ${(alloc[o.c.id] ?? 0).toFixed(1)} MW`).join(', ') + '.');
+    this.tenders.push({ year: this.year, market, key, name, needMw, ceilingKrPerMw: ceiling, offers: live.map((o) => ({ company: o.id, name: o.name, offeredMw: o.offered, bid: o.bid, wonMw: won[o.id] ?? 0, ...(o.offered > o.mw + 1e-9 ? { cappedMw: o.offered - o.mw } : {}) })) });
+    const capped = live.filter((o) => o.offered > o.mw + 1e-9);
+    if (live.some((o) => o.c)) this.say('market', `${name}: ${live.reduce((n, o) => n + o.offered, 0).toFixed(1)} MW offered for ${needMw.toFixed(1)} MW. ` + live.map((o) => `${o.name} bids ${(o.bid * 100).toFixed(0)}% and wins ${(won[o.id] ?? 0).toFixed(1)} MW`).join(', ') + '.'
+      + (capped.length ? ` No supplier may hold more than ${maxMw.toFixed(1)} MW, so ${capped.map((o) => `${(o.offered - o.mw).toFixed(1)} MW from ${o.name}`).join(' and ')} could not compete.` : ''));
     return { alloc, paid };
   }
   private runWinterTender(): void {
+    const W = D.WINTER_RESERVE; const I = W.incumbent;
     for (const z of ZONES) {
-      const offers = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.winterMw(c, z), bid: c.bids.winter[z] }));
-      const r = this.clear('winter', z, `Winter peak reserve tender, zone ${z}`, D.WINTER_RESERVE.mwBoughtByZone[z], D.WINTER_RESERVE.krPerMwSeason, offers);
+      // The reserve plants' price drifts with fuel and maintenance costs; nobody knows it until the tender is opened.
+      this.incumbentBid[z] = Math.round(clamp(this.incumbentBid[z] + (this.tenderRng.next() * 2 - 1) * I.drift, I.min, I.max) * 100) / 100;
+      const offers: { c?: Company; id?: string; name?: string; mw: number; bid: number }[] = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.winterMw(c, z), bid: c.bids.winter[z] }));
+      offers.push({ id: I.id, name: I.name, mw: W.mwBoughtByZone[z], bid: this.incumbentBid[z] });
+      const r = this.clear('winter', z, `Winter peak reserve tender, zone ${z}`, W.mwBoughtByZone[z], W.krPerMwSeason, offers, W.maxShare * W.mwBoughtByZone[z]);
       this.winterAlloc[z] = r.alloc; this.winterPaid[z] = r.paid;
     }
   }
@@ -800,6 +955,9 @@ export class Simulation {
         c.holdings[t.id][a] = n;
       }
       for (const a of D.ASSET_TYPES) c.fatigue[a] = 0;
+      c.stats.peakMw = Math.max(c.stats.peakMw, this.totalMw(c));
+      // A hand-run company deep in bank credit attracts a bid from the richest rival.
+      if (!c.bot && !c.incidents.length && c.cash < -F.creditLimit * D.TAKEOVER.bidWhenCreditUsed && (this.hour - (c.ops.last.bid ?? -1e9)) / 24 > D.TAKEOVER.bidCooldownDays) this.raiseBid(c);
       c.monthsBelow = c.cash < -F.creditLimit ? c.monthsBelow + 1 : 0;
       if (c.monthsBelow >= F.monthsBelowLimitToBankrupt) {
         c.bankrupt = true; c.bankruptAt = this.dateLabel(); this.say('company', `${c.name} is declared bankrupt.`);

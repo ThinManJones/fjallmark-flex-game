@@ -114,7 +114,7 @@ test('contracts can be ended and batteries sold', () => {
 // ---------- value stacking, bidding and research ----------
 /** A world with companies that only do what the test tells them. */
 /** Companies run by hand, with operations incidents held off so that market tests are not disturbed by a random fault. */
-const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9 }; return sim; };
+const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9 , bid: 1e9}; return sim; };
 const MONTH_START_DAY = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 /** Runs up to, but not into, the first hour of a month: the next step() does that month's start-of-month work. */
 const until = (sim: Simulation, year: number, month = 0) => { const h = (year - D.START_YEAR) * 8760 + MONTH_START_DAY[month] * 24; while (sim.hour < h) sim.step(); };
@@ -146,13 +146,13 @@ test('tenders are pay-as-bid: the cheapest win, losers earn nothing, winners are
   b.holdings.T05.industry = 1; b.assign.T05.industry = 'winter'; b.holdings.T08.industry = 1; b.assign.T08.industry = 'winter';
   c.holdings.T06.industry = 2; c.assign.T06.industry = 'winter';
   assert.equal(sim.act(a, { type: 'bid', market: 'winter', key: 'FM4', level: 0.5 }), true);
-  assert.equal(sim.act(b, { type: 'bid', market: 'winter', key: 'FM4', level: 0.8 }), true);
+  assert.equal(sim.act(b, { type: 'bid', market: 'winter', key: 'FM4', level: 0.6 }), true); // under the reserve plants, which never go below 0.62
   assert.equal(sim.act(c, { type: 'bid', market: 'winter', key: 'FM4', level: 1 }), true);
   until(sim, 2012, 10); sim.step();
   const t = sim.tenders.find((x) => x.market === 'winter' && x.key === 'FM4')!;
   const need = D.WINTER_RESERVE.mwBoughtByZone.FM4; assert.equal(t.needMw, need); assert.equal(t.ceilingKrPerMw, D.WINTER_RESERVE.krPerMwSeason);
   const won = Object.fromEntries(t.offers.map((o) => [o.company, o.wonMw]));
-  assert.equal(won.a, 10); assert.equal(won.b, need - 10); assert.equal(won.c, 0);
+  assert.equal(won.a, 10); assert.equal(won.b, need - 10); assert.equal(won.c, 0); assert.equal(won.incumbent, 0, 'the reserve plants were undercut for the whole need');
   assert.equal(sim.locked(a, 'T04', 'industry'), true); assert.equal(sim.locked(c, 'T06', 'industry'), false);
   assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'industry', product: 'tariff' }), false, 'locked');
   assert.equal(sim.act(c, { type: 'assign', town: 'T06', asset: 'industry', product: 'tariff' }), true, 'the loser may move on');
@@ -163,7 +163,7 @@ test('tenders are pay-as-bid: the cheapest win, losers earn nothing, winners are
   // Availability pay is bid x ceiling x share per won MW; activations in scarce hours come on top.
   const base = (mw: number, bid: number) => mw * bid * D.WINTER_RESERVE.krPerMwSeason * D.ASSETS.industry.share;
   assert.ok(season(a) - before.a >= base(10, 0.5) - 1 && season(a) - before.a < base(10, 0.5) * 1.5, `a earned ${season(a) - before.a}`);
-  assert.ok(season(b) - before.b >= base(need - 10, 0.8) - 1 && season(b) - before.b < base(need - 10, 0.8) * 1.5);
+  assert.ok(season(b) - before.b >= base(need - 10, 0.6) - 1 && season(b) - before.b < base(need - 10, 0.6) * 1.5);
   assert.equal(sim.locked(a, 'T04', 'industry'), false, 'free again after the season');
   assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'industry', product: 'tariff' }), true);
 });
@@ -172,7 +172,9 @@ test('equal bids share the need pro rata', () => {
   a.holdings.T04.industry = 4; a.assign.T04.industry = 'winter'; b.holdings.T05.industry = 2; b.assign.T05.industry = 'winter';
   until(sim, 2012, 10); sim.step();
   const need = D.WINTER_RESERVE.mwBoughtByZone.FM4;
-  assert.ok(Math.abs(sim.winterAlloc.FM4.a - (need * 20) / 30) < 1e-9); assert.ok(Math.abs(sim.winterAlloc.FM4.b - (need * 10) / 30) < 1e-9);
+  // Nobody may hold more than maxShare of the need, so a's 20 MW competes as its capped amount.
+  const capA = D.WINTER_RESERVE.maxShare * need; assert.ok(capA < 20 && capA + 10 > need);
+  assert.ok(Math.abs(sim.winterAlloc.FM4.a - (need * capA) / (capA + 10)) < 1e-9); assert.ok(Math.abs(sim.winterAlloc.FM4.b - (need * 10) / (capA + 10)) < 1e-9);
 });
 test('bids are kept within bounds', () => {
   const sim = bare('a'); const a = sim.company('a'); sim.step();
@@ -352,4 +354,106 @@ test('operations: every fault type fits its texts and comes with a faster paid w
     assert.ok(!/[{}]/.test(inc.title + inc.text), inc.text);
   }
   assert.ok(seen.size >= 7, `fault types seen: ${[...seen].join(', ')}`);
+});
+
+// ---------- winter tender: incumbent and single-supplier cap ----------
+test('winter tender: the reserve plants take what companies bid above them', () => {
+  const sim = bare('a', 'b'); const a = sim.company('a'); const b = sim.company('b'); sim.step();
+  a.holdings.T04.industry = 1; a.assign.T04.industry = 'winter'; b.holdings.T05.industry = 1; b.assign.T05.industry = 'winter';
+  sim.act(a, { type: 'bid', market: 'winter', key: 'FM4', level: 1 }); sim.act(b, { type: 'bid', market: 'winter', key: 'FM4', level: 0.5 });
+  until(sim, 2012, 10); sim.step();
+  const t = sim.tenders.find((x) => x.market === 'winter' && x.key === 'FM4')!; const need = D.WINTER_RESERVE.mwBoughtByZone.FM4;
+  const inc = t.offers.find((o) => o.company === 'incumbent')!; const I = D.WINTER_RESERVE.incumbent;
+  assert.ok(inc && inc.bid >= I.min && inc.bid <= I.max && inc.bid === sim.incumbentBid.FM4);
+  assert.equal(inc.offeredMw, need); assert.equal(inc.wonMw, need - 5, 'everything the cheap company could not cover');
+  assert.equal(sim.winterAlloc.FM4.b, 5); assert.equal(sim.winterAlloc.FM4.a ?? 0, 0, 'a bid above the reserve plants wins nothing');
+  assert.equal(sim.winterAlloc.FM4.incumbent, undefined, 'the incumbent is not a company and is paid nothing here');
+  until(sim, 2013, 3); assert.equal((a.ledger[2012]?.winter ?? 0) + (a.ledger[2013]?.winter ?? 0), 0);
+});
+test('winter tender: no company wins more than its capped share, however much it holds', () => {
+  const sim = bare('a'); const a = sim.company('a'); sim.step();
+  a.holdings.T04.industry = 6; a.assign.T04.industry = 'winter';
+  sim.act(a, { type: 'bid', market: 'winter', key: 'FM4', level: 0.4 });
+  until(sim, 2012, 10); sim.step();
+  const W = D.WINTER_RESERVE; const cap = W.maxShare * W.mwBoughtByZone.FM4;
+  assert.ok(Math.abs(sim.winterAlloc.FM4.a - cap) < 1e-9, `won ${sim.winterAlloc.FM4.a}`);
+  const t = sim.tenders.find((x) => x.market === 'winter' && x.key === 'FM4')!;
+  assert.ok(Math.abs(t.offers.find((o) => o.company === 'a')!.cappedMw! - (30 - cap)) < 1e-9);
+  assert.ok(Math.abs(t.offers.find((o) => o.company === 'incumbent')!.wonMw - (W.mwBoughtByZone.FM4 - cap)) < 1e-9);
+  // And the estimate tells a company that more industry beyond the cap earns no winter income.
+  const more = sim.estimateByProduct('T05', 'industry', a).winter!; const fresh = sim.estimateByProduct('T05', 'industry').winter!;
+  assert.ok(more < fresh);
+});
+
+// ---------- harder operations ----------
+test('operations: the quick fix is priced against what waiting would lose', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0]; sim.step();
+    me.holdings.T05.industry = 3;
+    const inc = sim.raise(me, 'fault', 'T05', 'link')!; assert.equal(inc.fault, 'link');
+    const F = D.FAULTS.find((f) => f.key === 'link')!; const loss = (sim.estimateYearly('T05', 'industry', me) * inc.count! * F.waitDays) / 365;
+    const cost = inc.options.find((o) => o.key === 'fix')!.cost!; const [lo, hi] = D.OPS.fault.fixShareOfLoss;
+    assert.ok(cost >= Math.floor((loss * lo) / 1000) * 1000 && cost <= Math.ceil((loss * hi) / 1000) * 1000 + F.cost * 2, `fix ${cost} for a loss of ${loss}`);
+    assert.ok(/income is lost/.test(inc.options[0].detail));
+  }
+  // More megawatts at stake cost more to rescue: the same fault on a freezer group is far cheaper than on industry.
+  const avg = (asset: 'industry' | 'freezer') => { let t = 0; for (let seed = 1; seed <= 10; seed++) { const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0]; sim.step(); me.holdings.T05[asset] = 2; t += sim.raise(me, 'fault', 'T05', 'staff')!.options.find((o) => o.key === 'fix')!.cost!; } return t / 10; };
+  assert.ok(avg('industry') > 2 * avg('freezer'));
+});
+test('operations: every dilemma option hurts, none is free, and the default can always be taken', () => {
+  assert.ok(D.DILEMMAS.length >= 6);
+  for (const S of D.DILEMMAS) {
+    assert.ok(S.options.length >= 2 && S.options.length <= 3, S.key);
+    assert.equal(S.options[0].effect.costMonths, undefined, `${S.key}: the default must not need money up front`);
+    for (const o of S.options) for (const luck of [0, 1]) {
+      const sim = new Simulation({ seed: 21, companies: [{ id: 'player', name: 'You', cash: 3_000_000 }, { id: 'r', name: 'Rival', bot: () => [] }] }); const me = sim.companies[0];
+      me.holdings.T05.industry = 2; me.holdings.T05.freezer = 4; me.holdings.T06.heatpump = 3; me.holdings.T04.battery = 1; me.staff = 3; sim.step();
+      const inc = sim.raise(me, 'dilemma', undefined, S.key)!; assert.equal(inc.dilemma, S.key);
+      assert.ok(!/[{}]/.test(inc.title + inc.text + inc.options.map((x) => x.detail).join('')), inc.text);
+      // Force the gamble both ways.
+      (sim.rng as unknown as { chance: (p: number) => boolean }).chance = () => luck === 1;
+      const before = { cash: me.cash, sites: sim.sites(me), staff: me.staff, out: me.pipeline.length };
+      assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: o.key }), `${S.key}/${o.key}`);
+      const worse = me.cash < before.cash || sim.sites(me) < before.sites || me.staff < before.staff || me.pipeline.length > before.out;
+      const gamble = !!o.effect.chance && Object.keys(o.effect.chance.lucky).length === 0;
+      if (luck === 0 || !gamble) assert.ok(worse, `${S.key}/${o.key} must cost something`);
+      const opt = inc.options.find((x) => x.key === o.key)!; if (o.effect.costMonths) assert.ok(opt.cost! >= o.effect.floor!, `${S.key}/${o.key} has a real price`);
+    }
+  }
+});
+test('operations: dilemmas reach a hand-run company about once a year and never a scripted one', () => {
+  const { sim, me } = opsGame(13); let n = 0; const seen = new Set<number>();
+  for (let i = 0; i < 8760 * 6; i++) { sim.step(); me.cash = 5e6; if (sim.sites(me) < 6) { me.holdings.T05.freezer = 4; me.holdings.T05.industry = 2; } for (const x of me.incidents) if (x.kind === 'dilemma' && !seen.has(x.id)) { seen.add(x.id); n++; } }
+  assert.ok(n >= 3 && n <= 8, `dilemmas in six years: ${n}`);
+  const g = game(3, 'careful'); assert.equal(g.events.some((e) => e.kind === 'ops'), false); assert.equal(g.companies.every((c) => c.incidents.length === 0), true);
+});
+
+// ---------- takeovers ----------
+test('takeover: a distressed rival sells at asset value and its assets move to the buyer', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
+  b.holdings.T04.freezer = 5; b.holdings.T08.battery = 1; b.cash = 300_000;
+  assert.equal(sim.distressed(b), true);
+  const price = sim.takeoverPrice(b); const cash = a.cash; const mw = sim.totalMw(b);
+  assert.ok(sim.act(a, { type: 'takeover', target: 'b' }));
+  assert.equal(a.cash, cash - price + 300_000);
+  assert.equal(a.holdings.T04.freezer, 5); assert.equal(a.holdings.T08.battery, 1); assert.equal(sim.totalMw(b), 0); assert.ok(mw > 0);
+  assert.equal(sim.active(b), false); assert.equal(b.acquiredBy, a.name); assert.deepEqual(a.stats.takeovers, [b.name]);
+  assert.equal(sim.act(a, { type: 'takeover', target: 'b' }), false, 'already bought');
+});
+test('takeover: a healthy rival costs a hostile premium, and an unaffordable bid is refused', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
+  b.holdings.T04.industry = 4;
+  b.cash = 300_000; const cheap = sim.takeoverPrice(b);
+  b.cash = 6_000_000; const dear = sim.takeoverPrice(b);
+  assert.ok(dear - 6_000_000 > 2 * (cheap - 300_000), `${dear} vs ${cheap}`);
+  a.cash = 0; assert.equal(sim.act(a, { type: 'takeover', target: 'b' }), false);
+});
+test('takeover: a hand-run company deep in credit gets a bid; selling ends its run, selling a town buys time', () => {
+  const mk = () => { const sim = new Simulation({ seed: 6, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [], cash: 30_000_000 }] }); const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: -1e9 }; me.holdings.T05.freezer = 4; me.holdings.T04.industry = 2; me.cash = -D.FINANCE.creditLimit * 0.8; for (let i = 0; i < 24 * 40 && !me.incidents.length; i++) sim.step(); return { sim, me }; };
+  { const { sim, me } = mk(); const inc = me.incidents.find((i) => i.kind === 'bid')!; assert.ok(inc, 'a bid arrives');
+    assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'sell' }));
+    assert.equal(me.acquiredBy, 'Rival'); assert.equal(sim.sites(me), 0); assert.equal(sim.active(me), false); assert.ok(sim.sites(sim.companies[1]) >= 6); }
+  { const { sim, me } = mk(); const inc = me.incidents.find((i) => i.kind === 'bid')!; const cash = me.cash; const sites = sim.sites(me);
+    assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'part' }));
+    assert.ok(me.cash > cash); assert.ok(sim.sites(me) < sites && sim.sites(me) > 0); assert.equal(me.acquiredBy, undefined); }
 });

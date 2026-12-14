@@ -7,6 +7,7 @@ import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { createMarkets } from './markets.ts';
 import { createResearch, researchSummary } from './research.ts';
+import { createSummary } from './summary.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -17,7 +18,9 @@ const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToWorker) => worker.postMessage(m);
 const map = new MapView();
-const markets = createMarkets(send); const research = createResearch(send);
+const markets = createMarkets(send); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
+/** Rival the player has pressed Buy on once; a second press confirms. */
+let takeArmed = '';
 let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0; /** Speed to return to once the player has answered the event that paused the game. */ let resumeSpeed = 0;
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
@@ -29,15 +32,33 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 33%,${css(COMPANY_COLORS.fjordflex)} 33% 66%,${css(COMPANY_COLORS.voltbjorn)} 66%)`, ['you · Fjordflex · Voltbjörn', '']],
 ];
 
+// Line icons for the top bar (24 x 24, stroke only), in the same style as the research tree.
+const NAV_ICONS: Record<string, string> = {
+  brand: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 9.5v5.5M9 12.3h4.5"/>',
+  assets: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
+  markets: '<path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 2 5-6"/><path d="M16 7h3v3"/>',
+  research: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  who: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  restart: '<path d="M4 12a8 8 0 108-8H7"/><path d="M10 1L7 4l3 3"/>',
+};
+const navIcon = (k: string) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[k]}</svg>`;
+const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space)', 24: 'One day per second', 168: 'One week per second', 720: 'One month per second', 4380: 'Half a year per second' };
+/** Pause bars, then one to four play chevrons as time runs faster. */
+function speedIcon(v: number): string {
+  const n = v === 0 ? 0 : v <= 24 ? 1 : v <= 168 ? 2 : v <= 720 ? 3 : 4; const w = n ? 7 + n * 5 : 12;
+  const body = n ? Array.from({ length: n }, (_, i) => `<path d="M${3 + i * 5} 3l5 5-5 5"/>`).join('') : '<path d="M4 3v10M9 3v10"/>';
+  return `<svg class="sp" viewBox="0 0 ${w} 16" width="${w}" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
 function buildChrome(): void {
-  $('topbar').innerHTML = `<span class="brand">Fjällmark</span><span class="date" id="date"></span>
-    <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}">${l}</button>`).join('')}</span>
-    <span class="stat"><small>Your cash</small><b id="s-cash"></b></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
-    
+  $('topbar').innerHTML = `<span class="brand">${navIcon('brand')}Fjällmark</span><span class="date" id="date"></span>
+    <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}" title="${SPEED_TIPS[v]}">${speedIcon(v)}<span>${l}</span></button>`).join('')}</span>
+    <span class="stat cash">${navIcon('coin')}<span><small>Your cash</small><b id="s-cash"></b></span></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
     <span class="spacer"></span>
-    <button id="portfolio-btn" title="Every group of assets you hold, worst first">Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">Markets</button><button id="research-btn" title="Tools and technology">Research</button><button id="finance-btn">Finances</button>
-    <span class="stat"><small>Played by</small><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
-    <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
+    <span class="nav"><button id="portfolio-btn" title="Every group of assets you hold, worst first">${navIcon('assets')}Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">${navIcon('markets')}Markets</button><button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button><button id="finance-btn" title="Income, costs and cash year by year">${navIcon('finance')}Finances</button></span>
+    <span class="who" title="Who runs your company: you, or a script">${navIcon('who')}<select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
+    <button id="restart" class="icon-only" title="Restart from 2012 with new weather and luck" aria-label="Restart">${navIcon('restart')}<span>Restart</span></button>`;
   $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
@@ -82,7 +103,12 @@ function buildChrome(): void {
     if (t.closest('[data-restart]')) { $('postmortem').className = ''; seed = 1 + Math.floor(Math.random() * 9999); start(); }
     else if (t === $('postmortem') || t.closest('[data-close]')) $('postmortem').className = '';
   });
-  $('panel').addEventListener('pointerdown', onAct);
+  $('panel').addEventListener('pointerdown', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-take]');
+    if (b && !b.disabled) { e.stopPropagation(); const id = b.dataset.take!; if (takeArmed === id) { takeArmed = ''; send({ type: 'act', action: { type: 'takeover', target: id } }); } else { takeArmed = id; if (snap) renderPanel(snap); } return; }
+    if (takeArmed) takeArmed = '';
+    onAct(e);
+  });
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
   $('portfolio').addEventListener('pointerdown', (e) => {
     if (e.target === $('portfolio') || (e.target as HTMLElement).closest('[data-close]')) { portfolioOpen = false; renderPortfolio(); return; }
@@ -145,6 +171,7 @@ function resumeIfClear(s: Snapshot): void { if (resumeSpeed && !s.player.inciden
 function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
   if (a.type === 'setStaff' || a.type === 'bid') return;
+  if (a.type === 'takeover') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that takeover.', !r.ok, 6000); return; }
   if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Market autopilot research first.', !r.ok); return; }
   if (a.type === 'respond') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that.', !r.ok, 5000); if (r.ok) resumeIfClear(s); return; }
   if (a.type === 'negotiate') { resumeIfClear(s); const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
@@ -226,6 +253,17 @@ function renderTop(s: Snapshot): void {
   $('date').textContent = s.finished ? 'End of 2026' : `${s.day} ${MONTHS[s.month]} ${s.year}`;
   $('s-cash').textContent = me.bankrupt ? 'Bankrupt' : money(me.cash); $('s-cash').style.color = me.cash < 0 ? 'var(--red)' : '';
   $('s-mw').textContent = `${me.mw.toFixed(1)} MW · ${me.sites} sites`;
+  // Research in the top bar: the running project with its progress, or how many are ready to start.
+  const act = s.player.research?.active; const btn = $('research-btn');
+  if (act && s.player.manual) {
+    const f = Math.min(1, Math.max(0, (s.hour - act.startHour) / Math.max(1, act.readyHour - act.startHour)));
+    const name = s.research.find((r) => r.id === act.id)?.name ?? 'Research'; const shown = name.length > 14 ? name.slice(0, 13).trimEnd() + '…' : name;
+    $('r-name').textContent = `${shown} ${(f * 100).toFixed(0)}%`; ($('r-prog').firstElementChild as HTMLElement).style.width = `${(f * 100).toFixed(0)}%`;
+    btn.classList.add('busy'); btn.title = `${name}: ${(f * 100).toFixed(0)}% done`; $('r-badge').textContent = '';
+  } else {
+    const n = s.player.manual ? s.research.filter((r) => r.state === 'available').length : 0;
+    $('r-name').textContent = 'Research'; btn.classList.remove('busy'); btn.title = n ? `Tools and technology: ${n} ready to start` : 'Tools and technology'; $('r-badge').textContent = n ? String(n) : '';
+  }
 }
 function addEvents(s: Snapshot): void {
   const list = $('feed-list');
@@ -317,8 +355,13 @@ function offers(s: Snapshot, townId: string): string {
 function renderPanel(s: Snapshot): void {
   const sel = map.selected && s.towns.find((t) => t.id === map.selected);
   if (!sel) {
-    const rows = [...s.companies].filter((c) => c.active || c.bankrupt).sort((a, b) => b.cash - a.cash)
-      .map((c) => `<tr class="${c.bankrupt ? 'dead' : ''}"><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${money(c.cash)}</td><td>${c.mw.toFixed(0)}</td><td>${c.batteries}</td></tr>`).join('');
+    const me = s.companies[0]; const canBuy = s.player.manual && !me.bankrupt && !s.ending;
+    const rows = [...s.companies].filter((c) => c.active || c.bankrupt || c.acquiredBy).sort((a, b) => Number(b.active) - Number(a.active) || b.cash - a.cash)
+      .map((c) => {
+        const gone = c.bankrupt || !!c.acquiredBy; const poor = me.cash - c.takeoverPrice < -s.player.creditLimit; const armed = takeArmed === c.id;
+        const buy = canBuy && c.id !== 'player' && c.active ? `<tr class="take"><td colspan="4"><small>${c.distressed ? 'Short of cash: for sale at asset value.' : 'Healthy: its owners want a hostile premium.'}</small><button data-take="${c.id}" class="${armed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. Its cash or debt is counted in the price.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : armed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></td></tr>` : '';
+        return `<tr class="${gone ? 'dead' : ''}"><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${c.acquiredBy ? 'bought' : money(c.cash)}</td><td>${c.mw.toFixed(0)}</td><td>${c.batteries}</td></tr>${buy}`;
+      }).join('');
     const sat = s.fastOpen ? Math.min(1, FAST_RESERVE_NEED_MW / Math.max(1, s.fastSupplyMw)) : 0;
     $('panel').innerHTML = `${companyBlock(s)}<h2>League table</h2><table><tr><th>Company</th><th>Cash</th><th>MW</th><th>Batteries</th></tr>${rows}</table>
       <h3>Fast frequency reserve</h3>${s.fastOpen ? `<div class="kv"><span>Supply offered</span><b>${s.fastSupplyMw.toFixed(0)} MW</b></div><div class="kv"><span>Riksnätet needs</span><b>${FAST_RESERVE_NEED_MW} MW</b></div>
@@ -347,7 +390,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; renderPanel(snap); } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
-  markets.update(snap); research.update(snap); renderAlerts(snap);
+  markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap);
 };
 buildChrome();
 map.onSelect = () => { if (snap) renderPanel(snap); };
