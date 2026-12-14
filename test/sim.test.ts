@@ -321,3 +321,18 @@ test('operations: a hand-run company meets a few incidents a year, not a flood',
   for (let i = 0; i < 8760 * 6; i++) { sim.step(); me.cash = 5e6; for (const x of me.incidents) if (!seen.has(x.id)) { seen.add(x.id); n++; } if (sim.sites(me) < 3) me.holdings.T05.freezer = 4; }
   assert.ok(n >= 6 && n <= 30, `incidents in six years: ${n}`);
 });
+
+test('market autopilot: needs the research, then moves a misplaced group at the month start', () => {
+  const sim = new Simulation({ seed: 4, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0];
+  sim.step();
+  assert.equal(sim.act(me, { type: 'autoAssign', on: true }), false, 'not researched yet');
+  me.research.done.push('autopilot'); me.holdings.T05.industry = 2; me.assign.T05.industry = 'tariff';
+  const best = sim.bestProduct(me, 'T05', 'industry');
+  const worse = D.PRODUCTS.find((p) => p !== best && sim.canServe(me, 'industry', p));
+  if (worse) me.assign.T05.industry = worse;
+  assert.ok(sim.act(me, { type: 'autoAssign', on: true }));
+  me.ops.last.fault = 1e9; me.ops.last.cold = 1e9; me.ops.last.request = 1e9;
+  for (let i = 0; i < 24 * 62; i++) sim.step();
+  assert.equal(me.assign.T05.industry, sim.bestProduct(me, 'T05', 'industry'));
+  assert.ok(sim.act(me, { type: 'autoAssign', on: false })); assert.equal(me.autoAssign, false);
+});

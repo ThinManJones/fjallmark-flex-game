@@ -17,7 +17,8 @@ export type Action =
   | { type: 'research'; id: ResearchId }
   | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
   | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> }
-  | { type: 'respond'; id: number; choice: string };
+  | { type: 'respond'; id: number; choice: string }
+  | { type: 'autoAssign'; on: boolean };
 
 /** A customer that has an offer from a rival and moves there at deadlineHour unless the company keeps it. 'fatigue': it was called so often that it is hard to persuade. */
 export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number }
@@ -53,6 +54,8 @@ export interface Company {
   assigned: Record<string, Partial<Record<AssetType, boolean>>>;
   /** Bids as a fraction of the ceiling price. */
   bids: { winter: Record<Zone, number>; local: Record<string, number> };
+  /** The market autopilot is switched on (it only works once the research is done or standard). */
+  autoAssign?: boolean;
   research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   recruitsThisMonth: number; monthsBelow: number; bankrupt: boolean; bankruptAt?: string;
   bot?: Bot;
@@ -298,6 +301,7 @@ export class Simulation {
       return true;
     }
     if (a.type === 'respond') return this.respond(c, a.id, a.choice);
+    if (a.type === 'autoAssign') { if (!this.has(c, 'autopilot')) return false; c.autoAssign = a.on; if (a.on) this.autopilot(c); return true; }
     if (a.type === 'sellBattery') {
       const n = Math.min(Math.max(0, Math.floor(a.count)), c.holdings[a.town].battery);
       if (n <= 0) return false;
@@ -474,6 +478,17 @@ export class Simulation {
     if (this.month === 0) for (const id of D.RESEARCH_IDS) if (D.standardFrom(id) === this.year) this.say('world', `${D.RESEARCH[id].name} is now standard equipment: every company has it.`);
     if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. Capacity is up 30%.`); }
     for (const c of this.companies) if (this.active(c) && c.bot) for (const a of c.bot(this, c)) this.act(c, a);
+    for (const c of this.companies) if (this.active(c) && !c.bot && c.autoAssign && this.has(c, 'autopilot')) this.autopilot(c);
+  }
+  /** Market autopilot: plans a move for every free group to the product that looks best now. Like any change, it applies at the next month start. */
+  private autopilot(c: Company): void {
+    const moved: string[] = [];
+    for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
+      if (!c.holdings[t.id][a] || this.locked(c, t.id, a)) continue;
+      const best = this.bestProduct(c, t.id, a); const planned = c.assignNext[t.id][a] ?? c.assign[t.id][a];
+      if (best !== planned && this.act(c, { type: 'assign', town: t.id, asset: a, product: best })) moved.push(`${this.short(a, 2)} in ${t.name} to ${D.PRODUCT_LABEL[best].toLowerCase()}`);
+    }
+    if (moved.length) this.say('company', `Autopilot moves ${moved.length === 1 ? moved[0] : moved.length + ' groups: ' + moved.slice(0, 3).join('; ') + (moved.length > 3 ? '; and more' : '')}.`);
   }
 
   private negotiationSeq = 0;
@@ -499,7 +514,7 @@ export class Simulation {
   private commission(): void {
     for (const c of this.companies) {
       const r = c.research.active;
-      if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research.active = undefined; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`); }
+      if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research.active = undefined; if (r.id === 'autopilot') c.autoAssign = true; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`); }
       if (!c.pipeline.length) continue;
       const still: Pending[] = [];
       for (const p of c.pipeline) {
