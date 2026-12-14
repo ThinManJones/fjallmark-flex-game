@@ -1,4 +1,4 @@
-import type { AssetType, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
+import type { AssetType, Incident, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation } from '../sim/sim.ts';
 export interface PlayerSnap { manual: boolean; staff: number; staffRequired: number; recruitsLeft: number; creditLimit: number; batteryPrice: number; /** Net kr earned per town and asset type, this year so far and last year. */
@@ -13,10 +13,12 @@ export interface PlayerSnap { manual: boolean; staff: number; staffRequired: num
   /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
   locked: Record<string, Record<AssetType, boolean>>;
   research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
-  pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
+  pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
 export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
   /** Last year's highest transformer loading (1 = at limit) and the income multiplier it gives peak shaving (0.1 to 2). */
   stress: number; gridValue: number;
+  /** The grid company's goodwill towards the player here, 0 to 1; it lifts peak-shaving income. */
+  goodwill: number;
   /** Rough net kr per year of one more site of each type here, at today's prices. */
   estimate: Record<AssetType, number>;
   /** Net kr per site per year for each product at today's prices; null when not eligible now. */
@@ -29,6 +31,8 @@ export interface TownSnap { id: string; demandMw: number; limitMw: number; marke
   pendingMine: Record<AssetType, number> }
 export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number }
 export interface Snapshot {
+  /** The game stopped by itself because an event needs the player's decision. */
+  autoPaused?: boolean;
   hour: number; year: number; month: number; day: number; hourOfDay: number; finished: boolean;
   temp: number; wind: number; price: { FM3: number; FM4: number }; loadRatio: { FM3: number; FM4: number };
   fastKrPerMwYear: number; fastSupplyMw: number; fastOpen: boolean;

@@ -159,3 +159,16 @@ export const standardFrom = (id: ResearchId): number => RESEARCH[id].availableFr
 /** A technology gets cheaper every year after it appears, and is free once standard. */
 export const researchCost = (id: ResearchId, year: number): number =>
   year >= standardFrom(id) ? 0 : Math.round(RESEARCH[id].cost * Math.max(0.4, 1 - 0.15 * Math.max(0, year - RESEARCH[id].availableFrom)));
+
+/** Operations: things that happen to a company run by a person, each with a choice to make. Scripted companies are not affected. */
+export const OPS = {
+  /** Hours to answer before the cautious default is taken. */
+  deadlineHours: 72,
+  cold: { noiseBelow: -6, cooldownDays: 150, days: 10, readyCostPerStaff: 6000, readyCostPerSite: 800, readyShortfall: 0.2, pushBonus: 0.4, pushFatigue: 2.5 },
+  fault: { chancePerDay: 1 / 240, cooldownDays: 60, fixCost: { site: 7_000, battery: 60_000 }, fixDays: 2, waitDays: 24, remoteChance: 0.7, remoteFailDays: 7 },
+  request: { loadingAbove: 0.88, cooldownDays: 120, hours: 18, krPerMwh: 1400, counterFactor: 2, counterChance: 0.45, fatigueHours: 6, goodwill: 0.25, goodwillLossOnCounter: 0.1, tariffBonusAtFullGoodwill: 0.25, goodwillDecayPerYear: 0.3 },
+};
+export type IncidentKind = 'cold' | 'fault' | 'request';
+export interface IncidentOption { key: string; label: string; detail: string; cost?: number }
+/** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
+export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }

@@ -18,7 +18,7 @@ const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'modu
 const send = (m: ToWorker) => worker.postMessage(m);
 const map = new MapView();
 const markets = createMarkets(send); const research = createResearch(send);
-let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0;
+let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0; /** Speed to return to once the player has answered the event that paused the game. */ let resumeSpeed = 0;
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
 const LENSES: [Lens, string, string, string, [string, string]][] = [
@@ -42,11 +42,12 @@ function buildChrome(): void {
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
   alerts.addEventListener('pointerdown', (e) => {
+    const bi = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-inc]'); if (bi && !bi.disabled) { e.stopPropagation(); const [id, choice] = bi.dataset.inc!.split(':'); send({ type: 'act', action: { type: 'respond', id: Number(id), choice } }); return; }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-neg]'); if (!b || b.disabled) return; e.stopPropagation();
     const [id, choice] = b.dataset.neg!.split(':');
     send({ type: 'act', action: { type: 'negotiate', id: Number(id), choice: choice as 'bonus' | 'talk' | 'release' } });
   });
-  $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
+  $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
   $('lenses').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.id === 'tilt-btn') { map.tilted = !map.tilted; try { localStorage.setItem('tilt', map.tilted ? '1' : ''); } catch { /* no storage */ } } else map.lens = b.dataset.l as Lens; paintButtons(); });
   ($('strategy') as HTMLSelectElement).value = strategy;
   $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; start(); });
@@ -91,6 +92,8 @@ function buildChrome(): void {
 }
 const short = (label: string) => label.replace(/ \(.*/, '');
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayLabel = (h: number) => { const d = Math.floor((h % 8760) / 24); const m = MONTH_FIRST.findLastIndex((x) => d >= x); return `${d - MONTH_FIRST[m] + 1} ${SHORT_MONTHS[m]}`; };
+const MONTH_FIRST = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 const readyLabel = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
 const perYear = (kr: number) => `<span class="${kr < 0 ? 'neg' : 'pos'}">≈ ${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}/yr</span>`;
 let armed = ''; let armTimer = 0; let wasBankrupt = false;
@@ -140,6 +143,7 @@ function toast(text: string, bad = false, ms = 2600): void {
 function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
   if (a.type === 'setStaff' || a.type === 'bid') return;
+  if (a.type === 'respond') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that.', !r.ok, 5000); if (r.ok && !s.player.incidents.length && resumeSpeed) { speed = resumeSpeed; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } return; }
   if (a.type === 'negotiate') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
   if (a.type === 'research') { const r0 = s.research.find((x) => x.id === a.id); toast(r.ok ? `Research started: ${r0?.name ?? a.id}, ready in about ${r0?.months ?? '?'} months.` : 'That research could not be started.', !r.ok); return; }
   const town = TOWNS.find((t) => t.id === a.town)!.name;
@@ -228,6 +232,7 @@ function addEvents(s: Snapshot): void {
 /** Progress bar, current stage and expected operational date for something signed or ordered. */
 function pipeBar(q: Snapshot['player']['pipeline'][number], s: Snapshot): string {
   const f = Math.min(1, Math.max(0, (s.hour - q.startHour) / Math.max(1, q.readyHour - q.startHour)));
+  if (q.repair) return `<div class="pbar retest"><i style="width:${(f * 100).toFixed(0)}%"></i></div><div class="pmeta"><span>Out of service</span><span>back ${dayLabel(q.readyHour)}</span></div>`;
   const stage = q.retested ? 'Retest after a failed test' : q.asset === 'battery' ? (f < 0.6 ? 'Delivery' : f < 0.9 ? 'Grid connection' : 'Commissioning') : f < 0.4 ? 'Installation' : f < 0.75 ? 'Prequalification' : 'Testing';
   return `<div class="pbar${q.retested ? ' retest' : ''}"><i style="width:${(f * 100).toFixed(0)}%"></i></div><div class="pmeta"><span>${stage} · ${(f * 100).toFixed(0)}%</span><span>operational ${readyLabel(q.readyHour)}</span></div>`;
 }
@@ -243,7 +248,10 @@ function runway(s: Snapshot): string {
 let alertsKey = '';
 function renderAlerts(s: Snapshot): void {
   const p = s.player; const list = p.manual ? p.negotiations : [];
-  const html = list.slice(0, 4).map((n) => {
+  const incs = p.manual ? p.incidents : [];
+  const incHtml = incs.map((i) => `<div class="alert ops"><em>Operations · game paused</em><b>${esc(i.title)}</b><small>${esc(i.text)}</small>
+      <div class="opts">${i.options.map((o) => { const poor = !!o.cost && s.companies[0].cash - o.cost < -p.creditLimit; return `<button data-inc="${i.id}:${o.key}" ${poor ? 'disabled' : ''}><span>${esc(o.label)}${o.cost ? ' · ' + money(o.cost) : ''}</span><small>${esc(o.detail)}</small></button>`; }).join('')}</div></div>`).join('');
+  const html = incHtml + list.slice(0, 4).map((n) => {
     const A = ASSETS[n.asset]; const t = s.towns.find((x) => x.id === n.town)!; const name = TOWNS.find((x) => x.id === n.town)!.name;
     const bonus = RETENTION.bonusShare * A.recruitCost; const days = Math.max(0, Math.ceil((n.deadlineHour - s.hour) / 24));
     const chance = Math.round(RETENTION.talkChance[n.reason] * 100); const worth = t.estimate[n.asset];
@@ -252,7 +260,7 @@ function renderAlerts(s: Snapshot): void {
       <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : 'They were offered a better share.'} ${A.mw} MW, worth about ${perYear(worth)} here. ${days} days left.</small>
       <div class="row"><button data-neg="${n.id}:bonus" ${poor ? 'disabled' : ''} title="They stay for certain.">Match offer · ${money(bonus)}</button><button data-neg="${n.id}:talk" title="Free, but it may fail and then they leave.">Talk · ${chance}% chance</button><button data-neg="${n.id}:release" title="They move to the rival now, at no cost to you.">Let go</button></div></div>`;
   }).join('') + (list.length > 4 ? `<div class="alert more">and ${list.length - 4} more waiting</div>` : '');
-  const key = list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);
+  const key = incs.map((i) => 'i' + i.id).join(',') + list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);
   if (key !== alertsKey) { alertsKey = key; $('alerts').innerHTML = html; }
 }
 function companyBlock(s: Snapshot): string {
@@ -263,6 +271,7 @@ function companyBlock(s: Snapshot): string {
     <div class="kv"><span>Staff</span><b><button class="mini" data-act="staff:-1" ${p.staff <= FINANCE.founders ? 'disabled' : ''}>−</button> ${p.staff} <button class="mini" data-act="staff:1">+</button></b></div>
     <div class="kv"><span>Needed to run the portfolio</span><b>${p.staffRequired}</b></div><div class="kv"><span>Contracts you can still sign this month</span><b>${p.recruitsLeft}</b></div>
     ${runway(s)}<div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
+    ${s.hour < p.readyUntil ? `<div class="note">Team on standby until ${dayLabel(p.readyUntil)}: fewer missed deliveries.</div>` : ''}${s.hour < p.pushUntil ? `<div class="note">Customers give extra until ${dayLabel(p.pushUntil)}: activations pay more, but they tire faster.</div>` : ''}
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
     <div class="note">${researchSummary(s)}</div>
     <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
@@ -323,7 +332,7 @@ function renderPanel(s: Snapshot): void {
   $('panel').innerHTML = `<h2>${esc(spec.name)}</h2><div class="kv"><span>Price zone</span><b>${spec.zone}</b></div><div class="kv"><span>Fed from</span><b>${esc(hub.name)}</b></div>
     <h3>Transformer</h3><div class="kv"><span>Load now</span><b>${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW</b></div><div class="bar"><i style="width:${Math.min(100, load * 100).toFixed(0)}%;background:${col}"></i></div>
     <div class="note">${sel.activeNow ? 'Local flexibility is being called right now.' : load > 1 ? 'Overloaded.' : sel.marketOpen ? `Local market open this winter. The grid company wants ${sel.needMw.toFixed(1)} MW.` : 'No local market here at the moment.'}${sel.reinforceYear ? ` A new transformer is due in ${sel.reinforceYear}.` : ''}</div>
-    <h3>Grid value</h3><div class="kv"><span>Helping the grid here pays</span><b class="gv${sel.gridValue < 0.4 ? 0 : sel.gridValue < 0.9 ? 1 : sel.gridValue < 1.5 ? 2 : 3}">${sel.gridValue < 0.4 ? 'low' : sel.gridValue < 0.9 ? 'medium' : sel.gridValue < 1.5 ? 'high' : 'very high'}</b></div>
+    ${sel.goodwill > 0 ? `<div class="kv"><span>Grid company's goodwill</span><b class="pos">${Math.round(sel.goodwill * 100)}% · +${Math.round(sel.goodwill * 25)}% peak-shaving income</b></div>` : ''}<h3>Grid value</h3><div class="kv"><span>Helping the grid here pays</span><b class="gv${sel.gridValue < 0.4 ? 0 : sel.gridValue < 0.9 ? 1 : sel.gridValue < 1.5 ? 2 : 3}">${sel.gridValue < 0.4 ? 'low' : sel.gridValue < 0.9 ? 'medium' : sel.gridValue < 1.5 ? 'high' : 'very high'}</b></div>
     <div class="kv"><span>Peak loading last year</span><b>${(sel.stress * 100).toFixed(0)}%</b></div><div class="note">Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.</div>
     <h3>${s.player.manual ? 'Sign flexible customers' : 'Unsigned flexible customers'}</h3>${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
     ${poachBlock(s, sel.id)}<h3>Contracted here</h3>${held ? `<table><tr><th>Company</th><th>Batteries</th><th>MW</th></tr>${held}</table>` : '<div class="note">Nobody yet.</div>'}
@@ -332,6 +341,7 @@ function renderPanel(s: Snapshot): void {
 
 worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
+  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1]; if (i?.town) { map.selected = i.town; renderPanel(snap); } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
   markets.update(snap); research.update(snap); renderAlerts(snap);
