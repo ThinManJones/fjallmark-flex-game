@@ -38,7 +38,7 @@ function buildChrome(): void {
     <button id="portfolio-btn" title="Every group of assets you hold, worst first">Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">Markets</button><button id="research-btn" title="Tools and technology">Research</button><button id="finance-btn">Finances</button>
     <span class="stat"><small>Played by</small><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
     <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
-  $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('') + '<span class="spacer"></span><button id="tilt-btn" title="Look at the map from the south at an angle">Tilted view</button>';
+  $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
   alerts.addEventListener('pointerdown', (e) => {
@@ -47,7 +47,6 @@ function buildChrome(): void {
     send({ type: 'act', action: { type: 'negotiate', id: Number(id), choice: choice as 'bonus' | 'talk' | 'release' } });
   });
   $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
-  try { map.tilted = localStorage.getItem('tilt') === '1'; } catch { /* no storage */ }
   $('lenses').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.id === 'tilt-btn') { map.tilted = !map.tilted; try { localStorage.setItem('tilt', map.tilted ? '1' : ''); } catch { /* no storage */ } } else map.lens = b.dataset.l as Lens; paintButtons(); });
   ($('strategy') as HTMLSelectElement).value = strategy;
   $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; start(); });
