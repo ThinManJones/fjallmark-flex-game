@@ -144,6 +144,14 @@ export class Ambient {
     const towers = new Graphics(); const boatLayer = new Container(); const carLayer = new Container(); const rotorLayer = new Container(); const smokeLayer = new Container();
     const rotor = tex(128, 128, (c) => { c.translate(64, 64); for (let i = 0; i < 3; i++) { c.rotate((Math.PI * 2) / 3); c.beginPath(); c.moveTo(-3, 0); c.quadraticCurveTo(-9, -26, -1.5, -60); c.lineTo(1.5, -60); c.quadraticCurveTo(6, -24, 3, 0); c.closePath(); c.fillStyle = '#f4f3ea'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(22,30,32,0.85)'; c.stroke(); } c.beginPath(); c.arc(0, 0, 7, 0, 7); c.fillStyle = '#f4f3ea'; c.fill(); c.stroke(); });
     const sites: [number, number, boolean][] = [[1262, 512, false], [1296, 494, false], [1330, 512, false], [1300, 548, false], [1352, 478, false], [560, 925, true], [600, 948, true], [640, 928, true], [585, 985, true], [630, 975, true]];
+    // The wind farm on land feeds the grid: collector cables to a small yard, then a wood-pole line down to Solnäs.
+    const yard = { x: 1290, y: 572 }, feedTo = { x: 1190, y: 715 };
+    const wire = (x0: number, y0: number, x1: number, y1: number, w: number) => { towers.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w + 1.6, color: 0x10181a, alpha: 0.7 }); towers.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w, color: 0xd9d2bd, alpha: 0.95 }); };
+    for (const [x, y, sea] of sites) if (!sea && this.land(x, y) >= 14) wire(x, y, yard.x, yard.y, 0.9);
+    { const via = { x: 1262, y: 640 }; const pts = [yard, via, feedTo];
+      for (let i = 0; i < 2; i++) { const p = pts[i], q = pts[i + 1]; wire(p.x, p.y, q.x, q.y, 1.4); const len = Math.hypot(q.x - p.x, q.y - p.y), ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
+        for (let d = 14; d < len - 10; d += 24) { const x = p.x + ux * d, y = p.y + uy * d; towers.moveTo(x + uy * 3.2, y - ux * 3.2).lineTo(x - uy * 3.2, y + ux * 3.2).stroke({ width: 1.4, color: 0x10181a, alpha: 0.9 }); } }
+      towers.roundRect(yard.x - 6, yard.y - 5, 12, 10, 2).fill({ color: 0x1a2526 }).stroke({ width: 1.2, color: 0xe9e2cf }); towers.rect(yard.x - 3.5, yard.y - 2.5, 7, 5).fill({ color: 0xcfc8b2 }); }
     for (const [x, y, sea] of sites) {
       const v = this.land(x, y); if (sea ? v > -14 : v < 14) continue;
       const H = 15; towers.ellipse(x + 5, y + 1.5, 7, 1.6).fill({ color: 0x10181a, alpha: 0.28 });
