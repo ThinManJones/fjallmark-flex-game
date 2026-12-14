@@ -14,6 +14,7 @@ const lerp = (a: number, b: number, t: number) => { const A = hex(a), B = hex(b)
 export function loadingColor(r: number): number { return r < 0.55 ? lerp(0x2f7fd0, 0xf2f2f2, Math.max(0, r - 0.2) / 0.35) : r < 0.85 ? lerp(0xf2f2f2, 0xff9a2e, (r - 0.55) / 0.3) : r < 1 ? lerp(0xff9a2e, 0xe0261c, (r - 0.85) / 0.15) : 0xff2a1a; }
 /** Grid value 0.1 to 2: muted green when peak shaving is worth little, amber around 1, red from 1.5. */
 /** Grid value: grey (little) to hot pink to crimson (a lot). */
+export function loadWord(peak: number): string { return peak < 0.6 ? 'Calm' : peak < 0.85 ? 'Busy' : peak < 1 ? 'Strained' : 'Overloaded'; }
 export function valueColor(v: number): number { return v < 0.9 ? lerp(0xcfd4d2, 0xff4fa3, Math.max(0, v - 0.1) / 0.8) : lerp(0xff4fa3, 0xb3002d, Math.min(1, (v - 0.9) / 0.8)); }
 const valueWord = (v: number) => (v < 0.4 ? 'low' : v < 0.9 ? 'medium' : v < 1.5 ? 'high' : 'very high');
 /** Price: pale lilac (cheap) to deep violet (expensive). */
@@ -32,6 +33,14 @@ export class MapView {
   private app = new Application(); private world = new Container();
   /** Vertical squash of the ground plane: 1 is straight down, lower is a view from the south. */
   private tiltNow = 1; tilted = false;
+  /** Game speed in hours per second, set by the page. While time runs, loading is shown as a calm average with a slowly falling peak. */
+  speed = 0; private dt = 0; private sm: Record<string, { m: number; p: number }> = {};
+  private smooth(key: string, raw: number): { m: number; p: number } {
+    const o = this.sm[key] ?? (this.sm[key] = { m: raw, p: raw }); const run = this.speed > 0;
+    o.m += (raw - o.m) * Math.min(1, this.dt / (run ? 2.5 : 0.25));
+    o.p = Math.max(o.m, run ? Math.max(raw, o.p - (o.p - o.m) * Math.min(1, this.dt / 8)) : o.p - (o.p - raw) * Math.min(1, this.dt / 0.25));
+    return o;
+  }
   private snowSprite!: Sprite; private zones = new Graphics(); private settlements = new Graphics(); private lines = new Graphics(); private nodes = new Graphics();
   private overlay = new Container(); private plates = new Graphics(); private labels = new Container(); private el!: HTMLElement;
   private hubText: Record<string, Text> = {}; private srcText!: Text; private scaleText!: Text; private labelRects: Record<string, Rect[]> = {};
@@ -66,7 +75,7 @@ export class MapView {
     this.fit(el); this.clampView(el); this.bind(el);
     window.addEventListener('resize', () => this.clampView(el));
     this.app.ticker.add((tk) => {
-      const dt = tk.deltaMS / 1000; this.t += dt; this.stepTilt(el, dt); this.draw();
+      const dt = tk.deltaMS / 1000; this.t += dt; this.dt = dt; this.stepTilt(el, dt); this.draw();
       this.ambient.update(this.snap, dt, { scale: this.world.scale.x, x: this.world.x, y: this.world.y, w: el.clientWidth, h: el.clientHeight, lens: this.lens });
       if (this.snap) { el.dataset.hour = String(this.snap.hourOfDay); el.dataset.ambientMs = this.ambient.frameMs.toFixed(2); el.dataset.dark = this.ambient.dark.toFixed(2); }
     });
@@ -178,13 +187,13 @@ export class MapView {
     const fm4 = s.towns.filter((t) => TOWNS.find((x) => x.id === t.id)!.zone === 'FM4').reduce((a, t) => a + t.demandMw, 0);
     const h3 = s.towns.filter((t) => TOWNS.find((x) => x.id === t.id)!.hub === 'H3').reduce((a, t) => a + t.demandMw, 0);
     [total, fm4, h3].forEach((mw, i) => {
-      const a = POS[BACKBONE.path[i]], b = POS[BACKBONE.path[i + 1]]; const r = mw / BACKBONE.limitsMw[i]; const c = lens === 'loading' ? loadingColor(r) : neutral;
+      const a = POS[BACKBONE.path[i]], b = POS[BACKBONE.path[i + 1]]; const r = this.smooth('b' + i, mw / BACKBONE.limitsMw[i]).m; const c = lens === 'loading' ? loadingColor(r) : neutral;
       this.powerLine(a, b, c, lens === 'loading' ? 1 : 0.75, 3, true);
       if (lens === 'loading') this.flow(a, b, r, 0xfff6dd, 3);
     });
     // Regional lines.
     for (const t of TOWNS) {
-      const a = POS[t.hub], b = POS[t.id]; const r = byId[t.id].demandMw / byId[t.id].limitMw; const c = lens === 'loading' ? loadingColor(r) : neutral;
+      const a = POS[t.hub], b = POS[t.id]; const r = this.smooth(t.id, byId[t.id].demandMw / byId[t.id].limitMw).m; const c = lens === 'loading' ? loadingColor(r) : neutral;
       this.powerLine(a, b, c, lens === 'loading' ? 1 : 0.75, 2.6, false);
       if (lens === 'loading') this.flow(a, b, r, 0xfff6dd, 2);
     }
@@ -200,14 +209,14 @@ export class MapView {
     for (const h of HUBS) {
       const mw = s.towns.filter((t) => TOWNS.find((x) => x.id === t.id)!.hub === h.id).reduce((a, t) => a + t.demandMw, 0);
       n.roundRect(h.x - 12, h.y - 12, 24, 24, 3).fill({ color: 0x1a2526 }).stroke({ width: 2, color: 0xe9e2cf });
-      n.rect(h.x - 8, h.y - 8, 16, 16).fill({ color: lens === 'loading' ? loadingColor(mw / h.limitMw) : 0xcfc8b2 });
+      n.rect(h.x - 8, h.y - 8, 16, 16).fill({ color: lens === 'loading' ? loadingColor(this.smooth(h.id, mw / h.limitMw).m) : 0xcfc8b2 });
       for (const o of [-4, 0, 4]) n.moveTo(h.x + o, h.y - 6).lineTo(h.x + o, h.y + 6).stroke({ width: 1.6, color: 0x10181a });
       n.moveTo(h.x - 6, h.y).lineTo(h.x + 6, h.y).stroke({ width: 1.6, color: 0x10181a });
     }
     // Towns.
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 5);
     for (const t of TOWNS) {
-      const d = byId[t.id]; const r = this.radius(t.peakMw); const loading = d.demandMw / d.limitMw; let value = '';
+      const d = byId[t.id]; const r = this.radius(t.peakMw); const sm = this.sm[t.id] ?? { m: d.demandMw / d.limitMw, p: d.demandMw / d.limitMw }; const loading = sm.m; const active = this.smooth('a' + t.id, d.activeNow ? 1 : 0).m > 0.12; let value = '';
       if (lens === 'potential' && d.freeMw > 0) n.circle(t.x, t.y, r + 4 + Math.sqrt(d.freeMw) * 9).fill({ color: 0x25d6e8, alpha: 0.32 }).stroke({ width: 2, color: 0x25d6e8, alpha: 0.95 });
       if (lens === 'contracts') {
         const sum = Object.values(d.mwByCompany).reduce((a, b) => a + b, 0); const R = r + 5 + Math.sqrt(sum) * 5; let a0 = -Math.PI / 2;
@@ -215,7 +224,7 @@ export class MapView {
         value = sum > 0 ? `${sum.toFixed(1)} MW contracted` : '';
       }
       if (lens === 'value') { const c = valueColor(d.gridValue); n.circle(t.x, t.y, r + 4 + d.gridValue * 14).fill({ color: c, alpha: 0.38 }).stroke({ width: 2, color: c, alpha: 0.95 }); value = `peak ${(d.stress * 100).toFixed(0)}% · value ${valueWord(d.gridValue)}`; }
-      if (d.activeNow || loading > 1) n.circle(t.x, t.y, r + 6 + pulse * 7).stroke({ width: 2.5, color: d.activeNow ? 0xe2a94b : 0xff6a4a, alpha: 0.9 - pulse * 0.6 });
+      if (active || sm.p > 1) n.circle(t.x, t.y, r + 6 + pulse * 7).stroke({ width: 2.5, color: active ? 0xe2a94b : 0xff6a4a, alpha: 0.9 - pulse * 0.6 });
       const ring = lens === 'loading' ? loadingColor(loading) : lens === 'price' ? priceColor(s.price[t.zone]) : lens === 'value' ? valueColor(d.gridValue) : 0x2b3a37;
       n.circle(t.x, t.y, r).fill({ color: 0xf1ead8 }).stroke({ width: lens === 'loading' || lens === 'value' ? 4 : 2.5, color: ring });
       n.circle(t.x, t.y, r * 0.38).fill({ color: 0x2b3a37 });
@@ -223,7 +232,7 @@ export class MapView {
       if (d.marketOpen) n.poly([t.x + r + 3, t.y - r - 9, t.x + r + 9, t.y - r - 3, t.x + r + 3, t.y - r + 3, t.x + r - 3, t.y - r - 3]).fill({ color: 0xe2a94b }).stroke({ width: 1.5, color: 0x10181a });
       // Hollow ring to the lower left: the player has sites or batteries here still in qualification or on order.
       if (Object.values(d.pendingMine).some((k) => k > 0)) n.circle(t.x - r - 5, t.y + r - 1, 4).fill({ color: 0x10181a, alpha: 0.7 }).stroke({ width: 2, color: COMPANY_COLORS.player });
-      if (lens === 'loading') value = `${(loading * 100).toFixed(0)}% of ${d.limitMw.toFixed(0)} MW`;
+      if (lens === 'loading') value = loadWord(sm.p) + (this.speed > 0 ? '' : ` · ${(d.demandMw / d.limitMw * 100).toFixed(0)}% now`);
       if (lens === 'potential') value = d.freeMw > 0 ? `${d.freeMw.toFixed(1)} MW unsigned` : 'fully signed';
       if (lens === 'price') value = d.marketOpen ? `local market · ${d.needMw.toFixed(1)} MW wanted` : '';
       this.townText[t.id].value.text = value;
@@ -241,8 +250,17 @@ export class MapView {
       second.push(() => {
         tx.value.visible = false; if (!has) return;
         const vb = put(tx.value, X, above ? nb.y + nb.h + 3 : nb.y + nb.h + 3, 0.5, 0);
+        const gauge = lens === 'loading'; if (gauge) { const w = Math.max(vb.w, 104); vb.x -= (w - vb.w) / 2; vb.w = w; vb.h += 9; }
         if (placed.some((b) => b !== nb && overlap(b, vb)) || nodeRects.some((b) => b.id !== t.id && overlap(b, vb))) return;
-        tx.value.visible = true; plate(vb); placed.push(vb); this.labelRects[t.id].push(vb);
+        tx.value.visible = true; plate(vb);
+        if (gauge) {
+          // Gauge from 0 to 120% of the transformer limit: bar = typical load, tick = recent peak, notch = the limit.
+          const o = this.sm[t.id]; const gx = vb.x + 8, gw = vb.w - 16, gy = vb.y + vb.h - 9; const f = (v: number) => gx + gw * Math.min(1, Math.max(0, v / 1.2));
+          pl.roundRect(gx, gy, gw, 5, 2.5).fill({ color: 0x2c3b38 });
+          pl.roundRect(gx, gy, Math.max(3, f(o.m) - gx), 5, 2.5).fill({ color: loadingColor(o.m) });
+          pl.rect(f(o.p) - 1.5, gy - 2, 3, 9).fill({ color: loadingColor(o.p) }).stroke({ width: 1, color: 0x10181a });
+          pl.rect(f(1) - 0.5, gy - 2, 1, 9).fill({ color: 0xf6f1e3, alpha: 0.75 });
+        } placed.push(vb); this.labelRects[t.id].push(vb);
       });
     }
     for (const f of second) f();

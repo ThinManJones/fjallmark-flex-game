@@ -22,7 +22,7 @@ let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let fi
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
 const LENSES: [Lens, string, string, string, [string, string]][] = [
-  ['loading', 'Grid loading', 'How hard each line and transformer is working. Dots move faster as load rises.', 'linear-gradient(90deg,#2f7fd0,#f2f2f2,#ff9a2e,#e0261c)', ['idle', 'at limit']],
+  ['loading', 'Grid loading', 'How hard each line and transformer is working. Bar: typical load. Tick: recent peak. Notch: the limit. Pause for exact figures.', 'linear-gradient(90deg,#2f7fd0,#f2f2f2,#ff9a2e,#e0261c)', ['idle', 'at limit']],
   ['price', 'Prices', 'Wholesale price in each zone, and towns where the grid company is buying local flexibility.', 'linear-gradient(90deg,#f1e4ff,#a66bff,#4a1fb8)', ['0', '1,300 kr/MWh']],
   ['potential', 'Flexibility potential', 'Flexible customers nobody has signed yet. Bigger halo, more megawatts.', 'linear-gradient(90deg,#25d6e833,#25d6e8)', ['little', 'a lot']],
   ['value', 'Grid value', 'Where helping the grid pays. Strained transformers pay more for flexibility.', 'linear-gradient(90deg,#cfd4d2,#ff4fa3,#b3002d)', ['little', 'a lot']],
@@ -209,7 +209,7 @@ function renderPortfolio(): void {
 }
 function paintButtons(): void {
   for (const b of $('speed').querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.v) === speed);
-  for (const b of $('lenses').querySelectorAll('button')) b.classList.toggle('on', b.id === 'tilt-btn' ? map.tilted : b.dataset.l === map.lens);
+  map.speed = speed; for (const b of $('lenses').querySelectorAll('button')) b.classList.toggle('on', b.id === 'tilt-btn' ? map.tilted : b.dataset.l === map.lens);
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
