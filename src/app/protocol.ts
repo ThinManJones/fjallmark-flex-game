@@ -13,7 +13,7 @@ export interface PlayerSnap { manual: boolean; staff: number; staffRequired: num
   /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
   locked: Record<string, Record<AssetType, boolean>>;
   research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
-  pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; /** Market autopilot: whether the company has the tool, and whether it is switched on. */ autopilot: { has: boolean; on: boolean }; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
+  pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; /** Running totals for the end-of-run summary. */ stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number }; /** Market autopilot: whether the company has the tool, and whether it is switched on. */ autopilot: { has: boolean; on: boolean }; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
 export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
   /** Last year's highest transformer loading (1 = at limit) and the income multiplier it gives peak shaving (0.1 to 2). */
   stress: number; gridValue: number;
@@ -29,10 +29,13 @@ export interface TownSnap { id: string; demandMw: number; limitMw: number; marke
   localAnnounced: boolean;
   /** The player's sites and batteries here that are signed or ordered but not yet earning. */
   pendingMine: Record<AssetType, number> }
-export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number }
+export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number;
+  /** Short of cash: the player can buy this rival for takeoverPrice (kr). */ distressed: boolean; takeoverPrice: number; /** Name of the company that bought it; it no longer trades. */ acquiredBy?: string }
 export interface Snapshot {
   /** The game stopped by itself because an event needs the player's decision. */
   autoPaused?: boolean;
+  /** Set once the run is over for the player: the timeline ended, or the company was sold to a rival. (Bankruptcy has its own post-mortem.) */
+  ending?: { kind: 'finished' | 'sold'; buyer?: string; price?: number };
   hour: number; year: number; month: number; day: number; hourOfDay: number; finished: boolean;
   temp: number; wind: number; price: { FM3: number; FM4: number }; loadRatio: { FM3: number; FM4: number };
   fastKrPerMwYear: number; fastSupplyMw: number; fastOpen: boolean;
