@@ -38,7 +38,7 @@ function buildChrome(): void {
     <button id="portfolio-btn" title="Every group of assets you hold, worst first">Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">Markets</button><button id="research-btn" title="Tools and technology">Research</button><button id="finance-btn">Finances</button>
     <span class="stat"><small>Played by</small><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
     <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
-  $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
+  $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('') + '<span class="spacer"></span><button id="tilt-btn" title="Look at the map from the south at an angle">Tilted view</button>';
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
   alerts.addEventListener('pointerdown', (e) => {
@@ -47,7 +47,8 @@ function buildChrome(): void {
     send({ type: 'act', action: { type: 'negotiate', id: Number(id), choice: choice as 'bonus' | 'talk' | 'release' } });
   });
   $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
-  $('lenses').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; map.lens = b.dataset.l as Lens; paintButtons(); });
+  try { map.tilted = localStorage.getItem('tilt') === '1'; } catch { /* no storage */ }
+  $('lenses').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.id === 'tilt-btn') { map.tilted = !map.tilted; try { localStorage.setItem('tilt', map.tilted ? '1' : ''); } catch { /* no storage */ } } else map.lens = b.dataset.l as Lens; paintButtons(); });
   ($('strategy') as HTMLSelectElement).value = strategy;
   $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; start(); });
   $('restart').addEventListener('click', () => { seed = 1 + Math.floor(Math.random() * 9999); start(); });
@@ -208,7 +209,7 @@ function renderPortfolio(): void {
 }
 function paintButtons(): void {
   for (const b of $('speed').querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.v) === speed);
-  for (const b of $('lenses').querySelectorAll('button')) b.classList.toggle('on', b.dataset.l === map.lens);
+  for (const b of $('lenses').querySelectorAll('button')) b.classList.toggle('on', b.id === 'tilt-btn' ? map.tilted : b.dataset.l === map.lens);
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
