@@ -93,6 +93,10 @@ export const DSO = { connectionCapOverLimit: 1.08, reinforceAfterUnservedHours: 
 
 export const FINANCE = { startCash: 5_000_000, creditLimit: 5_000_000, interest: 0.06, staffCostPerYear: 700_000, overheadPerYear: 150_000, monthsBelowLimitToBankrupt: 3, sitesPerStaff: 15, mwPerStaff: 20, founders: 2, recruitsPerStaffPerMonth: 2 };
 export const CHURN = { basePerMonth: 0.004, perActivationHour: 0.0005 };
+/** Customers only leave for another company's offer. The holder can match it (always works), talk them round (a gamble) or let them go. */
+export const RETENTION = { noticeMonths: 1, bonusShare: 0.5, talkChance: { offer: 0.5, fatigue: 0.3 } };
+/** Poaching a rival's customer: the offer costs this share of the normal signing cost, a failed offer loses failLossShare of it, and the switch takes switchMonths. */
+export const POACH = { costShare: 1.5, successChance: 0.6, failLossShare: 0.35, switchMonths: 1 };
 
 /** Wholesale price level per year, kr per MWh. Loosely follows real Nordic history. */
 export const priceLevel = byYear({ 2012: 320, 2015: 220, 2018: 450, 2020: 180, 2021: 650, 2022: 1200, 2023: 600, 2024: 420, 2026: 520 });

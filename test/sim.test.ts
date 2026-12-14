@@ -238,3 +238,32 @@ test('loads need prequalification research for the fast reserve, batteries do no
   until(sim, D.standardFrom('fastPrequal'));
   assert.equal(sim.act(a, { type: 'assign', town: 'T04', asset: 'freezer', product: 'fast' }), true, 'standard for everyone by then');
 });
+
+test('a customer that gives notice can be kept with a bonus, let go, or leaves when ignored', () => {
+  const sim = newGame(5); const me = sim.company('player');
+  me.holdings.T05.freezer = 3;
+  const notice = (id: number) => me.negotiations.push({ id, town: 'T05', asset: 'freezer', rival: 'fjordflex', reason: 'offer', calledHours: 0, deadlineHour: sim.hour + 730 });
+  notice(1); notice(2); notice(3);
+  const cash = me.cash;
+  assert.equal(sim.act(me, { type: 'negotiate', id: 1, choice: 'bonus' }), true);
+  assert.equal(me.holdings.T05.freezer, 3); assert.ok(me.cash < cash, 'the bonus costs money');
+  assert.equal(sim.act(me, { type: 'negotiate', id: 2, choice: 'release' }), true);
+  assert.equal(me.holdings.T05.freezer, 2);
+  assert.equal(sim.act(me, { type: 'negotiate', id: 99, choice: 'bonus' }), false);
+  for (let i = 0; i < 800; i++) sim.step();
+  assert.ok(me.holdings.T05.freezer <= 1, 'the ignored notice ran out and the customer left');
+  assert.equal(me.negotiations.filter((n) => n.id === 3).length, 0);
+});
+
+test('poaching takes a customer from a rival or loses part of the offer', () => {
+  const sim = newGame(6); const me = sim.company('player'); const rival = sim.company('fjordflex');
+  for (let i = 0; i < 8760 + 48; i++) sim.step(); // Fjordflex starts in 2013
+  rival.holdings.T05.freezer = 6; me.staff = 10;
+  assert.equal(sim.act(me, { type: 'poach', from: 'voltbjorn', town: 'T05', asset: 'freezer' }), false, 'that rival is not in business yet');
+  let won = 0, lostOffers = 0;
+  for (let k = 0; k < 6; k++) { const before = rival.holdings.T05.freezer; const cash = me.cash; assert.equal(sim.act(me, { type: 'poach', from: 'fjordflex', town: 'T05', asset: 'freezer' }), true); if (rival.holdings.T05.freezer < before) won++; else { lostOffers++; assert.ok(me.cash < cash && cash - me.cash < 60_000 * 1.5); } }
+  assert.equal(won + lostOffers, 6); assert.ok(won >= 1 && won <= 6);
+  assert.equal(sim.pending(me, 'freezer', 'T05'), won);
+  for (let i = 0; i < 800; i++) sim.step();
+  assert.ok(me.holdings.T05.freezer >= won - 1, 'poached customers are operating after the switch');
+});

@@ -14,7 +14,12 @@ export type Action =
   | { type: 'setStaff'; staff: number }
   | { type: 'assign'; town: string; asset: AssetType; product: Product }
   | { type: 'bid'; market: 'winter' | 'local'; key: string; level: number }
-  | { type: 'research'; id: ResearchId };
+  | { type: 'research'; id: ResearchId }
+  | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
+  | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> };
+
+/** A customer that has an offer from a rival and moves there at deadlineHour unless the company keeps it. 'fatigue': it was called so often that it is hard to persuade. */
+export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number }
 
 export type Bot = (sim: Simulation, me: Company) => Action[];
 
@@ -31,6 +36,8 @@ export interface Company {
   fatigue: Record<AssetType, number>;
   /** Signed or ordered, not yet earning. */
   pipeline: Pending[];
+  /** Customers holding a rival's offer (only companies run by a person negotiate; scripted ones have plain turnover). */
+  negotiations: Negotiation[];
   /** Net kr earned by each group of sites (all products minus penalties, service cost and battery upkeep), by town and type. */
   perf: Record<string, Record<AssetType, { thisYear: number; lastYear: number }>>;
   /** The one product each group (town, asset type) serves right now. */
@@ -86,8 +93,8 @@ export class Simulation {
   towns: TownState[];
   stats: YearStats[] = [];
   /** Things worth telling the player, newest last. */
-  events: { hour: number; date: string; kind: 'market' | 'grid' | 'company' | 'world'; text: string }[] = [];
-  private say(kind: 'market' | 'grid' | 'company' | 'world', text: string): void { this.events.push({ hour: this.hour, date: this.dateLabel(), kind, text }); }
+  events: { hour: number; date: string; kind: 'market' | 'grid' | 'company' | 'world' | 'loss'; text: string }[] = [];
+  private say(kind: 'market' | 'grid' | 'company' | 'world' | 'loss', text: string): void { this.events.push({ hour: this.hour, date: this.dateLabel(), kind, text }); }
   private cur!: YearStats; private fastSupplySum = 0;
 
   constructor(opts: { seed: number; companies: CompanyInit[] }) {
@@ -98,7 +105,7 @@ export class Simulation {
         id: c.id, name: c.name, cash: c.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, startYear: c.startYear ?? D.START_YEAR,
         holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
         ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
-        pipeline: [], perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
+        pipeline: [], negotiations: [], perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
         assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
         assignNext: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])), assigned: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])),
         bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
@@ -221,6 +228,35 @@ export class Simulation {
       if (!(a.key in c.bids.local)) return false;
       c.bids.local[a.key] = level; return true;
     }
+    if (a.type === 'negotiate') {
+      const i = c.negotiations.findIndex((n) => n.id === a.id); if (i < 0) return false;
+      const n = c.negotiations[i]; const name = this.town(n.town).spec.name; const label = D.ASSETS[n.asset].label.replace(/ \(.*/, '').toLowerCase();
+      if (a.choice === 'bonus') {
+        const cost = D.RETENTION.bonusShare * D.ASSETS[n.asset].recruitCost;
+        if (c.cash - cost < -D.FINANCE.creditLimit) return false;
+        c.cash -= cost; this.book(c, 'recruit', -cost); c.negotiations.splice(i, 1);
+        this.say('company', `The ${label} in ${name} stays with you after you matched the offer.`); return true;
+      }
+      c.negotiations.splice(i, 1);
+      if (a.choice === 'talk' && this.rng.chance(D.RETENTION.talkChance[n.reason])) { this.say('company', `You talked the ${label} in ${name} into staying.`); return true; }
+      this.leave(c, n, a.choice === 'talk' ? 'The talks failed.' : 'You let them go.'); return true;
+    }
+    if (a.type === 'poach') {
+      const from = this.companies.find((x) => x.id === a.from); const A = D.ASSETS[a.asset];
+      if (!from || from === c || !this.active(from) || from.holdings[a.town][a.asset] <= 0) return false;
+      if (c.recruitsThisMonth >= c.staff * D.FINANCE.recruitsPerStaffPerMonth) return false;
+      const cost = D.POACH.costShare * A.recruitCost;
+      if (c.cash - cost < -D.FINANCE.creditLimit) return false;
+      c.recruitsThisMonth++;
+      const name = this.town(a.town).spec.name; const label = A.label.replace(/ \(.*/, '').toLowerCase();
+      if (!this.rng.chance(D.POACH.successChance)) {
+        const lost = cost * D.POACH.failLossShare; c.cash -= lost; this.book(c, 'recruit', -lost);
+        this.say('company', `${from.name} matched your offer and keeps its ${label} in ${name}.`); return true;
+      }
+      c.cash -= cost; this.book(c, 'recruit', -cost); from.holdings[a.town][a.asset]--;
+      c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + D.POACH.switchMonths * 730, retested: true });
+      this.say('company', `${c.name} wins ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label} in ${name} from ${from.name}. The switch takes ${D.POACH.switchMonths} month.`); return true;
+    }
     if (a.type === 'research') {
       const r = D.RESEARCH[a.id];
       if (!r || c.research.active || this.has(c, a.id) || this.year < r.availableFrom || (r.requires ?? []).some((q) => !this.has(c, q))) return false;
@@ -332,6 +368,25 @@ export class Simulation {
     for (const c of this.companies) if (this.active(c) && c.bot) for (const a of c.bot(this, c)) this.act(c, a);
   }
 
+  private negotiationSeq = 0;
+  private leave(c: Company, n: Negotiation, why: string): void {
+    if (c.holdings[n.town][n.asset] <= 0) return;
+    c.holdings[n.town][n.asset]--;
+    const rival = this.companies.find((x) => x.id === n.rival); const A = D.ASSETS[n.asset];
+    // The customer moves to the rival that made the offer, if it is still in business.
+    if (rival && this.active(rival)) { rival.holdings[n.town][n.asset]++; rival.cash -= A.recruitCost; this.book(rival, 'recruit', -A.recruitCost); }
+    this.say('loss', `Your ${A.label.replace(/ \(.*/, '').toLowerCase()} in ${this.town(n.town).spec.name} moved to ${rival?.name ?? 'a rival'}: ${A.mw} MW lost. ${why}`);
+  }
+  /** Customers whose notice has run out leave. */
+  private notices(): void {
+    for (const c of this.companies) {
+      if (!c.negotiations.length) continue;
+      const due = c.negotiations.filter((n) => n.deadlineHour <= this.hour);
+      if (!due.length) continue;
+      c.negotiations = c.negotiations.filter((n) => n.deadlineHour > this.hour);
+      for (const n of due) this.leave(c, n, 'You did not answer the offer in time.');
+    }
+  }
   /** Moves signed sites and ordered batteries into operation once qualified, tested or connected. */
   private commission(): void {
     for (const c of this.companies) {
@@ -358,7 +413,7 @@ export class Simulation {
   }
 
   private dayStart(): void {
-    this.commission();
+    this.commission(); this.notices();
     this.dayMin = { FM3: Infinity, FM4: Infinity }; this.dayMax = { FM3: 0, FM4: 0 }; this.scarcityCallsToday = { FM3: 0, FM4: 0 };
     for (const t of this.towns) {
       t.callsToday = 0;
@@ -597,6 +652,18 @@ export class Simulation {
         const p = D.CHURN.basePerMonth + D.CHURN.perActivationHour * c.fatigue[a];
         let n = c.holdings[t.id][a];
         for (let i = c.holdings[t.id][a]; i > 0; i--) if (this.rng.chance(p)) n--;
+        const lost = c.holdings[t.id][a] - n;
+        if (!c.bot) {
+          // A person runs this company: customers never just leave. A rival makes an offer and the customer gives a month's notice.
+          n = c.holdings[t.id][a];
+          const rival = this.companies.filter((x) => x !== c && this.active(x)).sort((x, y) => y.cash - x.cash)[0];
+          const tired = D.CHURN.perActivationHour * c.fatigue[a] > D.CHURN.basePerMonth;
+          const already = c.negotiations.filter((x) => x.town === t.id && x.asset === a).length;
+          if (rival) for (let k = 0; k < Math.min(lost, n - already); k++) {
+            c.negotiations.push({ id: ++this.negotiationSeq, town: t.id, asset: a, rival: rival.id, reason: tired ? 'fatigue' : 'offer', calledHours: Math.round(c.fatigue[a]), deadlineHour: this.hour + D.RETENTION.noticeMonths * 730 });
+            this.say('loss', `${rival.name} has offered your ${D.ASSETS[a].label.replace(/ \(.*/, '').toLowerCase()} in ${t.name} a better deal. ${tired ? `It was called ${Math.round(c.fatigue[a])} hours this month and is tempted.` : ''} You have a month to respond.`);
+          }
+        }
         c.holdings[t.id][a] = n;
       }
       for (const a of D.ASSET_TYPES) c.fatigue[a] = 0;

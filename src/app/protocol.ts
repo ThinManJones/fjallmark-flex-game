@@ -1,6 +1,6 @@
 import type { AssetType, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
-import type { Action, Ledger, Pending } from '../sim/sim.ts';
+import type { Action, Ledger, Pending, Negotiation } from '../sim/sim.ts';
 export interface PlayerSnap { manual: boolean; staff: number; staffRequired: number; recruitsLeft: number; creditLimit: number; batteryPrice: number; /** Net kr earned per town and asset type, this year so far and last year. */
   perf: Record<string, Record<AssetType, { thisYear: number; lastYear: number }>>; batteryResale: number; releaseFeeShare: number;
   /** Signed or ordered, not yet earning. readyHour is on the same clock as Snapshot.hour. */
@@ -13,7 +13,7 @@ export interface PlayerSnap { manual: boolean; staff: number; staffRequired: num
   /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
   locked: Record<string, Record<AssetType, boolean>>;
   research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
-  pipeline: Pending[]; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
+  pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
 export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
   /** Last year's highest transformer loading (1 = at limit) and the income multiplier it gives peak shaving (0.1 to 2). */
   stress: number; gridValue: number;

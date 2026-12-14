@@ -78,3 +78,10 @@ button.risky { border-color: var(--red); color: #f0b9ab; }
 b.neg, span.neg { color: #e89a86; } b.pos { color: var(--green); }
 #postmortem { z-index: 6; } #postmortem .sheet { width: min(720px, 94vw); border-color: var(--red); } #postmortem p { margin: 6px 0; } #postmortem h2 { color: #e89a86; }
 #topbar button { padding: 5px 9px; } .speed::before { content: "Speed"; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; align-self: center; margin-right: 4px; }
+#feed-list li.loss { border-color: var(--red); color: #f0b9ab; }
+#alerts { position: absolute; right: 12px; top: 12px; width: 330px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+#alerts .alert { background: #141d1cf2; border: 1px solid var(--red); border-left-width: 4px; border-radius: 5px; padding: 9px 11px; box-shadow: 0 6px 18px #0008; }
+#alerts .alert b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 14px; color: var(--paper); } #alerts .alert small { display: block; color: var(--muted); font-size: 11.5px; margin: 3px 0 7px; }
+#alerts .alert .row { display: flex; gap: 6px; } #alerts .alert button { padding: 4px 8px; font-size: 12px; white-space: nowrap; } #alerts .alert.more { color: var(--muted); border-color: var(--line); }
+#alerts .pos { color: var(--green); } #alerts .neg { color: #e89a86; }
+.offer .from { color: var(--muted); font-weight: 400; }
