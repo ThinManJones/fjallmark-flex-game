@@ -29,15 +29,33 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 33%,${css(COMPANY_COLORS.fjordflex)} 33% 66%,${css(COMPANY_COLORS.voltbjorn)} 66%)`, ['you · Fjordflex · Voltbjörn', '']],
 ];
 
+// Line icons for the top bar (24 x 24, stroke only), in the same style as the research tree.
+const NAV_ICONS: Record<string, string> = {
+  brand: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 9.5v5.5M9 12.3h4.5"/>',
+  assets: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
+  markets: '<path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 2 5-6"/><path d="M16 7h3v3"/>',
+  research: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  who: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  restart: '<path d="M4 12a8 8 0 108-8H7"/><path d="M10 1L7 4l3 3"/>',
+};
+const navIcon = (k: string) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[k]}</svg>`;
+const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space)', 24: 'One day per second', 168: 'One week per second', 720: 'One month per second', 4380: 'Half a year per second' };
+/** Pause bars, then one to four play chevrons as time runs faster. */
+function speedIcon(v: number): string {
+  const n = v === 0 ? 0 : v <= 24 ? 1 : v <= 168 ? 2 : v <= 720 ? 3 : 4; const w = n ? 7 + n * 5 : 12;
+  const body = n ? Array.from({ length: n }, (_, i) => `<path d="M${3 + i * 5} 3l5 5-5 5"/>`).join('') : '<path d="M4 3v10M9 3v10"/>';
+  return `<svg class="sp" viewBox="0 0 ${w} 16" width="${w}" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
 function buildChrome(): void {
-  $('topbar').innerHTML = `<span class="brand">Fjällmark</span><span class="date" id="date"></span>
-    <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}">${l}</button>`).join('')}</span>
-    <span class="stat"><small>Your cash</small><b id="s-cash"></b></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
-    
+  $('topbar').innerHTML = `<span class="brand">${navIcon('brand')}Fjällmark</span><span class="date" id="date"></span>
+    <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}" title="${SPEED_TIPS[v]}">${speedIcon(v)}<span>${l}</span></button>`).join('')}</span>
+    <span class="stat cash">${navIcon('coin')}<span><small>Your cash</small><b id="s-cash"></b></span></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
     <span class="spacer"></span>
-    <button id="portfolio-btn" title="Every group of assets you hold, worst first">Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">Markets</button><button id="research-btn" title="Tools and technology">Research</button><button id="finance-btn">Finances</button>
-    <span class="stat"><small>Played by</small><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
-    <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
+    <span class="nav"><button id="portfolio-btn" title="Every group of assets you hold, worst first">${navIcon('assets')}Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">${navIcon('markets')}Markets</button><button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button><button id="finance-btn" title="Income, costs and cash year by year">${navIcon('finance')}Finances</button></span>
+    <span class="who" title="Who runs your company: you, or a script">${navIcon('who')}<select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
+    <button id="restart" class="icon-only" title="Restart from 2012 with new weather and luck" aria-label="Restart">${navIcon('restart')}<span>Restart</span></button>`;
   $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
@@ -226,6 +244,17 @@ function renderTop(s: Snapshot): void {
   $('date').textContent = s.finished ? 'End of 2026' : `${s.day} ${MONTHS[s.month]} ${s.year}`;
   $('s-cash').textContent = me.bankrupt ? 'Bankrupt' : money(me.cash); $('s-cash').style.color = me.cash < 0 ? 'var(--red)' : '';
   $('s-mw').textContent = `${me.mw.toFixed(1)} MW · ${me.sites} sites`;
+  // Research in the top bar: the running project with its progress, or how many are ready to start.
+  const act = s.player.research?.active; const btn = $('research-btn');
+  if (act && s.player.manual) {
+    const f = Math.min(1, Math.max(0, (s.hour - act.startHour) / Math.max(1, act.readyHour - act.startHour)));
+    const name = s.research.find((r) => r.id === act.id)?.name ?? 'Research'; const shown = name.length > 14 ? name.slice(0, 13).trimEnd() + '…' : name;
+    $('r-name').textContent = `${shown} ${(f * 100).toFixed(0)}%`; ($('r-prog').firstElementChild as HTMLElement).style.width = `${(f * 100).toFixed(0)}%`;
+    btn.classList.add('busy'); btn.title = `${name}: ${(f * 100).toFixed(0)}% done`; $('r-badge').textContent = '';
+  } else {
+    const n = s.player.manual ? s.research.filter((r) => r.state === 'available').length : 0;
+    $('r-name').textContent = 'Research'; btn.classList.remove('busy'); btn.title = n ? `Tools and technology: ${n} ready to start` : 'Tools and technology'; $('r-badge').textContent = n ? String(n) : '';
+  }
 }
 function addEvents(s: Snapshot): void {
   const list = $('feed-list');

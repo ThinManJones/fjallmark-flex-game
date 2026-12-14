@@ -34,7 +34,7 @@ export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings'
 export type ResearchId = string;
 export interface ResearchSpec { name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; requires?: ResearchId[] }
 /** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
-export interface TenderResult { year: number; market: 'winter' | 'local'; key: string; name: string; needMw: number; ceilingKrPerMw: number; offers: { company: string; name: string; offeredMw: number; bid: number; wonMw: number }[] }
+export interface TenderResult { year: number; market: 'winter' | 'local'; key: string; name: string; needMw: number; ceilingKrPerMw: number; offers: { company: string; name: string; offeredMw: number; bid: number; wonMw: number; /** MW offered beyond the single-supplier cap, which could not win. */ cappedMw?: number }[] }
 export type ResearchState = 'done' | 'active' | 'available' | 'needs' | 'future' | 'standard';
 export interface ResearchView { id: ResearchId; name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; standardFrom: number; requires: ResearchId[]; state: ResearchState }
 
@@ -74,7 +74,13 @@ export const FAST_PENALTY_HOURS = 24;         // a failed MW loses this many hou
 
 /** Winter peak reserve: seasonal tender for slow loads, Dec-Feb. Assumption. */
 /** The reserve is bought per zone: the south (FM4) is the deficit area and buys most. */
-export const WINTER_RESERVE = { mwBought: 20, mwBoughtByZone: { FM3: 5, FM4: 15 } as Record<'FM3' | 'FM4', number>, krPerMwSeason: 400_000, activationKrPerMwh: 2_000, penaltyKrPerMwh: 5_000, scarcityLoadRatio: 0.9 };
+export const WINTER_RESERVE = { mwBought: 24, mwBoughtByZone: { FM3: 6, FM4: 18 } as Record<'FM3' | 'FM4', number>, krPerMwSeason: 400_000, activationKrPerMwh: 2_000, penaltyKrPerMwh: 5_000, scarcityLoadRatio: 0.9,
+  /** No company may win more than this share of a zone's need: the system operator will not depend on one supplier. */
+  maxShare: 0.6,
+  /** Fjällkraft's reserve power plants offer the whole need in every tender. Their price drifts from year to year between these bounds (fractions of the ceiling) and is only known once the tender is held. */
+  incumbent: { id: 'incumbent', name: 'Fjällkraft reserve plants', start: 0.85, min: 0.62, max: 0.97, drift: 0.08 },
+  /** How far under last year's incumbent price a company should expect to bid to win. */
+  expectedDiscount: 0.06 };
 /** Peak-tariff savings service, kr per MW per year gross. Assumption. */
 export const TARIFF_SAVING_KR_PER_MW_YEAR = 260_000;
 /** Peak shaving is worth more where the transformer is strained. Input: last year's highest loading (1 = at the limit). */
@@ -129,7 +135,7 @@ export const BACKBONE = { source: { id: 'TS', name: 'Fjällkraft hydro', x: 1120
 
 // ---------- value stacking and bidding ----------
 /** krPerMwSeason in WINTER_RESERVE and LOCAL_MARKET are ceiling prices: tenders are pay-as-bid at a fraction of them. */
-export const BID = { min: 0.3, max: 1, default: 0.9 };
+export const BID = { min: 0.3, max: 1, default: 0.7 };
 /** Whether an asset type can serve a product at all in a given year (research may still be needed for loads in the fast reserve). */
 export function eligible(asset: AssetType, product: Product, year: number): boolean {
   const A = ASSETS[asset];
@@ -165,8 +171,9 @@ export const researchCost = (id: ResearchId, year: number): number =>
 export const OPS = {
   /** Hours to answer before the cautious default is taken. */
   deadlineHours: 72,
-  cold: { noiseBelow: -6, cooldownDays: 150, days: 10, readyCostPerStaff: 6000, readyCostPerSite: 800, readyShortfall: 0.2, pushBonus: 0.4, pushFatigue: 2.5 },
-  fault: { chancePerDay: 1 / 240, cooldownDays: 60 },
+  cold: { noiseBelow: -6, cooldownDays: 150, days: 10, readyCostPerStaff: 18_000, readyCostPerSite: 2_500, readyShortfall: 0.2, pushBonus: 0.4, pushFatigue: 2.5 },
+  fault: { chancePerDay: 1 / 240, cooldownDays: 60, /** The paid fix costs this share of the income that waiting would lose, drawn per incident, never less than the table's base price. */ fixShareOfLoss: [0.7, 1.5] },
+  dilemma: { chancePerDay: 1 / 90, cooldownDays: 270, minSites: 4 },
   request: { loadingAbove: 0.88, cooldownDays: 120, hours: 18, krPerMwh: 1400, counterFactor: 2, counterChance: 0.45, fatigueHours: 6, goodwill: 0.25, goodwillLossOnCounter: 0.1, tariffBonusAtFullGoodwill: 0.25, goodwillDecayPerYear: 0.3 },
 };
 /** One way things break. Texts may use {what} (the affected sites), {town} and {mw}. cost is kr, scaled by the square root of the number of sites. */
@@ -200,7 +207,46 @@ export const FAULTS: FaultSpec[] = [
     waitLabel: "Wait for the grid company's technician", waitDays: 9, fixLabel: 'Pay the call-out fee', fixDays: 1, cost: 12_000,
     third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.8, okDays: 0, failDays: 9 } },
 ];
-export type IncidentKind = 'cold' | 'fault' | 'request';
+export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma';
 export interface IncidentOption { key: string; label: string; detail: string; cost?: number }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
-export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+
+/** What one answer to a dilemma does. Costs are months of the company's average income, never below floor (kr). */
+export interface Effect { costMonths?: number; floor?: number; /** Customers of the affected group that leave for good. */ loseSites?: number;
+  /** Days out of service for share (default all) of the affected group, or for exactly outCount sites. */ outDays?: number; outShare?: number; outCount?: number;
+  /** Days the whole portfolio is out of service. */ allOutDays?: number; /** Employees that leave. */ staffLost?: number; /** Extra activation hours' worth of wear on every customer type. */ fatigue?: number;
+  /** A gamble: with probability p the lucky effect applies, otherwise the unlucky one. */ chance?: { p: number; lucky: Effect; unlucky: Effect } }
+/** A choice between bad options. The first option carries no price up front, so it can always be taken, and is the default at the deadline. Texts may use {what}, {town} and {rival}. */
+export interface DilemmaSpec { key: string; /** The group it strikes: the largest of these asset types, or the whole company. */ target: AssetType[] | 'company'; title: string; text: string;
+  options: { key: string; label: string; lead: string; effect: Effect }[] }
+export const DILEMMAS: DilemmaSpec[] = [
+  { key: 'share', target: ['industry'], title: 'A plant in {town} wants a bigger share', text: 'The owner of an industrial customer in {town} has seen what flexibility pays and wants a larger cut, or the plant stops taking your calls.', options: [
+    { key: 'refuse', label: 'Refuse and hope they stay', lead: 'They may be bluffing.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { loseSites: 1 } } } },
+    { key: 'pay', label: 'Pay a one-off bonus', lead: 'They stay.', effect: { costMonths: 1.2, floor: 120_000 } },
+    { key: 'pause', label: 'Offer two months without calls', lead: 'They stay, but earn you nothing meanwhile.', effect: { outDays: 60, outCount: 1 } } ] },
+  { key: 'audit', target: ['industry', 'freezer', 'heatpump', 'ev'], title: 'Delivery audit in {town}', text: 'The grid company has audited {what} in {town} and claims you were paid for megawatts that never showed up.', options: [
+    { key: 'contest', label: 'Contest the claim', lead: 'Your meter data might hold up.', effect: { chance: { p: 0.4, lucky: {}, unlucky: { costMonths: 2.4, floor: 200_000 } } } },
+    { key: 'pay', label: 'Pay the claim', lead: 'The matter is closed.', effect: { costMonths: 1.2, floor: 100_000 } },
+    { key: 'suspend', label: 'Accept a suspension instead', lead: 'No money changes hands.', effect: { outDays: 45 } } ] },
+  { key: 'cyber', target: 'company', title: 'Intruder in the dispatch system', text: 'Someone has been inside your dispatch system. Nothing has been switched yet, but nobody can say what they left behind.', options: [
+    { key: 'carry', label: 'Carry on and watch the logs', lead: 'It may have been nothing.', effect: { chance: { p: 0.45, lucky: {}, unlucky: { costMonths: 2, floor: 200_000, loseSites: 2 } } } },
+    { key: 'shutdown', label: 'Shut everything down and rebuild', lead: 'Safe, and slow.', effect: { allOutDays: 14 } },
+    { key: 'consultants', label: 'Fly in security consultants', lead: 'Cleaned up over a weekend.', effect: { costMonths: 1.5, floor: 150_000 } } ] },
+  { key: 'engineer', target: 'company', title: 'Your lead engineer has an offer', text: '{rival} has offered your lead engineer a job. Several customers deal with nobody else.', options: [
+    { key: 'letgo', label: 'Wish them well', lead: 'The customers they looked after follow them out.', effect: { staffLost: 1, loseSites: 2 } },
+    { key: 'counter', label: 'Make a counter-offer', lead: 'They stay.', effect: { costMonths: 1, floor: 100_000 } },
+    { key: 'promise', label: 'Promise a stake in the company later', lead: 'Words are cheap, and sometimes they work.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { staffLost: 1, loseSites: 2, fatigue: 10 } } } } ] },
+  { key: 'supplier', target: ['freezer', 'heatpump', 'ev', 'industry'], title: 'Control box maker bankrupt', text: 'The maker of the control boxes at {what} in {town} has gone bankrupt, and half the boxes fail the new certification.', options: [
+    { key: 'limp', label: 'Run with what still passes', lead: 'The rest wait for a new supplier.', effect: { outDays: 60, outShare: 0.5 } },
+    { key: 'replace', label: 'Replace every box now', lead: 'New hardware within the week.', effect: { costMonths: 1.5, floor: 120_000 } },
+    { key: 'used', label: 'Buy second-hand boxes', lead: 'Cheaper, if they pass.', effect: { costMonths: 0.5, floor: 40_000, chance: { p: 0.6, lucky: {}, unlucky: { outDays: 60, outShare: 0.5 } } } } ] },
+  { key: 'union', target: ['industry', 'freezer'], title: 'Union objects in {town}', text: 'The union at one of your customers in {town} objects to night-time activations and threatens to stop the contract.', options: [
+    { key: 'refuse', label: 'Hold to the contract', lead: 'The customer sides with its staff.', effect: { loseSites: 1 } },
+    { key: 'compensate', label: 'Pay shift compensation', lead: 'Everyone keeps working.', effect: { costMonths: 0.8, floor: 80_000 } },
+    { key: 'renegotiate', label: 'Stop calls while you renegotiate', lead: 'It takes a month and a half.', effect: { outDays: 45, outCount: 1 } } ] },
+  { key: 'rules', target: 'company', title: 'New data protection rules', text: 'New rules on metering data come into force: every customer contract must be signed again before you may control the site.', options: [
+    { key: 'slow', label: 'Re-sign them yourselves', lead: 'Nothing runs until the paperwork is done.', effect: { allOutDays: 10 } },
+    { key: 'lawyers', label: 'Hire a law firm to do it in days', lead: 'No interruption.', effect: { costMonths: 1.2, floor: 120_000 } },
+    { key: 'ignore', label: 'Carry on and sign as contracts come up', lead: 'The regulator may not look.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { costMonths: 2.5, floor: 250_000 } } } } ] },
+];

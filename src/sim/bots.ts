@@ -56,7 +56,9 @@ export function autoBid(sim: Simulation, me: Company, undercut: number): Action[
   const level = (offered: number, need: number) => (offered <= need + 1e-6 ? 1 : Math.max(D.BID.min, 0.92 - 0.3 * Math.min(1, offered / need - 1) - undercut));
   for (const z of ['FM3', 'FM4'] as const) {
     const offered = sim.companies.reduce((n, c) => n + (sim.active(c) ? D.TOWNS.reduce((m, t) => m + (t.zone === z && planned(c, t.id, 'industry') === 'winter' ? c.holdings[t.id].industry * D.ASSETS.industry.mw : 0), 0) : 0), 0);
-    out.push({ type: 'bid', market: 'winter', key: z, level: level(offered, D.WINTER_RESERVE.mwBoughtByZone[z]) });
+    // The reserve plants always offer the whole need, so a company only wins below their price: aim a little under last year's.
+    const underIncumbent = Math.max(D.BID.min, sim.incumbentBid[z] - D.WINTER_RESERVE.expectedDiscount - undercut);
+    out.push({ type: 'bid', market: 'winter', key: z, level: Math.min(level(offered, D.WINTER_RESERVE.mwBoughtByZone[z]), underIncumbent) });
   }
   for (const t of sim.towns) {
     if (!t.announced) continue;
@@ -90,10 +92,10 @@ const buyBatteries = (sim: Simulation, me: Company, n: number): Action[] => {
   return n > 0 ? [{ type: 'buyBattery', town, count: n }] : [];
 };
 
-/** Careful, plus one battery each January 2018-2021 when half the price is in the bank. */
+/** Careful, plus one battery each January 2018-2021, on credit when the bank allows it with some room to spare. */
 export const timedBatteries: Bot = (sim, me) => [
   ...careful(sim, me),
-  ...(sim.month === 0 && sim.year >= 2018 && sim.year <= 2021 && me.cash > D.batteryCapex(sim.year) * 0.5 ? buyBatteries(sim, me, 1) : []),
+  ...(sim.month === 0 && sim.year >= 2018 && sim.year <= 2021 && me.cash - D.batteryCapex(sim.year) > -0.85 * D.FINANCE.creditLimit ? buyBatteries(sim, me, 1) : []),
 ];
 /** Careful, plus three batteries each January 2022-2024: arriving after the crowd. */
 export const lateRush: Bot = (sim, me) => [
@@ -154,7 +156,7 @@ export function newGame(seed: number, playerBot?: Bot): Simulation {
   // Imported lazily to keep this file free of a circular import at module load.
   return new SimulationCtor({ seed, companies: [
     { id: 'player', name: 'Your company', bot: playerBot },
-    { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013 },
+    { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013, cash: 9_000_000 },
     { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 10_000_000 },
   ] });
 }
