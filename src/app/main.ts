@@ -140,12 +140,14 @@ function toast(text: string, bad = false, ms = 2600): void {
   const t = $('toast'); t.textContent = text; t.className = bad ? 'show bad' : 'show';
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.className = ''; }, ms);
 }
+/** Once every card that paused the game has been answered, time runs again at the speed it had. */
+function resumeIfClear(s: Snapshot): void { if (resumeSpeed && !s.player.incidents.length && !s.player.negotiations.length) { speed = resumeSpeed; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } }
 function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
   if (a.type === 'setStaff' || a.type === 'bid') return;
   if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Market autopilot research first.', !r.ok); return; }
-  if (a.type === 'respond') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that.', !r.ok, 5000); if (r.ok && !s.player.incidents.length && resumeSpeed) { speed = resumeSpeed; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } return; }
-  if (a.type === 'negotiate') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
+  if (a.type === 'respond') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that.', !r.ok, 5000); if (r.ok) resumeIfClear(s); return; }
+  if (a.type === 'negotiate') { resumeIfClear(s); const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
   if (a.type === 'research') { const r0 = s.research.find((x) => x.id === a.id); toast(r.ok ? `Research started: ${r0?.name ?? a.id}, ready in about ${r0?.months ?? '?'} months.` : 'That research could not be started.', !r.ok); return; }
   const town = TOWNS.find((t) => t.id === a.town)!.name;
   if (a.type === 'poach') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The offer could not be made.', !r.ok || /matched your offer/.test(e?.text ?? ''), 4500); return; }
@@ -342,7 +344,7 @@ function renderPanel(s: Snapshot): void {
 
 worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
-  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1]; if (i?.town) { map.selected = i.town; renderPanel(snap); } }
+  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; renderPanel(snap); } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
   markets.update(snap); research.update(snap); renderAlerts(snap);

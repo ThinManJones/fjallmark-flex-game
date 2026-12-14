@@ -4,7 +4,7 @@ import * as D from '../sim/data.ts';
 import type { Action, Simulation } from '../sim/sim.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
-let sim: Simulation | undefined; let seenIncident = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
+let sim: Simulation | undefined; let seenIncident = 0; let seenOffer = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
 const MONTH_START = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
 function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snapshot {
@@ -46,7 +46,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; seenIncident = 0; sim.step(); postMessage(snapshot(sim)); }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; seenIncident = 0; seenOffer = 0; sim.step(); postMessage(snapshot(sim)); }
   else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); postMessage(snapshot(sim, { ok, action: m.action })); } }
   else speed = m.hoursPerSecond;
 };
@@ -62,7 +62,9 @@ setInterval(() => {
   for (let i = 0; i < n && !sim.finished; i++) {
     sim.step();
     const inc = sim.companies[0].incidents; const newest = inc.length ? inc[inc.length - 1].id : 0;
-    if (manual && newest > seenIncident) { seenIncident = newest; stopped = true; speed = 0; carry = 0; break; }
+    // A rival's offer to one of the player's customers stops the clock too.
+    const offer = sim.companies[0].negotiations.reduce((m, x) => Math.max(m, x.id), 0);
+    if (manual && (newest > seenIncident || offer > seenOffer)) { seenIncident = Math.max(seenIncident, newest); seenOffer = Math.max(seenOffer, offer); stopped = true; speed = 0; carry = 0; break; }
   }
   const snap = snapshot(sim); if (stopped) snap.autoPaused = true; postMessage(snap);
 }, 50);
