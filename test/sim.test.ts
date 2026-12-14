@@ -113,7 +113,8 @@ test('contracts can be ended and batteries sold', () => {
 
 // ---------- value stacking, bidding and research ----------
 /** A world with companies that only do what the test tells them. */
-const bare = (...ids: string[]) => new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) });
+/** Companies run by hand, with operations incidents held off so that market tests are not disturbed by a random fault. */
+const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9 }; return sim; };
 const MONTH_START_DAY = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 /** Runs up to, but not into, the first hour of a month: the next step() does that month's start-of-month work. */
 const until = (sim: Simulation, year: number, month = 0) => { const h = (year - D.START_YEAR) * 8760 + MONTH_START_DAY[month] * 24; while (sim.hour < h) sim.step(); };
@@ -285,7 +286,7 @@ test('operations: a fault takes sites out of service and a technician brings the
   assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'fix' }));
   assert.ok(me.cash < cash); assert.equal(me.incidents.length, 0);
   me.ops.last.fault = 1e9; me.ops.last.cold = 1e9; me.ops.last.request = 1e9; // no new incidents while we wait
-  for (let i = 0; i < 24 * 4; i++) sim.step();
+  for (let i = 0; i < 24 * 9; i++) sim.step();
   assert.equal(me.holdings[inc.town!][inc.asset!] + 0, inc.asset === 'battery' ? 1 : inc.asset === 'freezer' ? 4 : 1);
 });
 test('operations: an unanswered incident takes the cautious default at the deadline', () => {
@@ -335,4 +336,20 @@ test('market autopilot: needs the research, then moves a misplaced group at the 
   for (let i = 0; i < 24 * 62; i++) sim.step();
   assert.equal(me.assign.T05.industry, sim.bestProduct(me, 'T05', 'industry'));
   assert.ok(sim.act(me, { type: 'autoAssign', on: false })); assert.equal(me.autoAssign, false);
+});
+
+test('operations: every fault type fits its texts and comes with a faster paid way out', () => {
+  for (const f of D.FAULTS) {
+    assert.ok(f.fixDays < f.waitDays, f.key); assert.ok(f.cost > 0 && f.assets.length > 0, f.key);
+    assert.ok(f.text.includes('{mw}') && f.title.length > 5, f.key);
+  }
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 40; seed++) {
+    const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0];
+    for (let i = 0; i < 8760 * 7; i += 8760) sim.hour = i; sim.step(); // 2018, so every type can occur
+    me.holdings.T05.freezer = 4; me.holdings.T05.industry = 2; me.holdings.T04.battery = 1; me.holdings.T06.heatpump = 3; me.holdings.T06.ev = 2;
+    const inc = sim.raise(me, 'fault')!; seen.add(inc.fault!);
+    assert.ok(!/[{}]/.test(inc.title + inc.text), inc.text);
+  }
+  assert.ok(seen.size >= 7, `fault types seen: ${[...seen].join(', ')}`);
 });

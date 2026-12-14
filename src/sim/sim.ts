@@ -386,15 +386,19 @@ export class Simulation {
       // Bigger groups have more equipment to break.
       const w = groups.map((x) => c.holdings[x.t.id][x.a] * D.ASSETS[x.a].mw); let r = this.rng.next() * w.reduce((m, n) => m + n, 0); let gi = 0; while (gi < groups.length - 1 && r > w[gi]) r -= w[gi++];
       const g = groups[gi]; const have = c.holdings[g.t.id][g.a];
-      const count = g.a === 'battery' ? 1 : Math.ceil(have / 2); const cost = g.a === 'battery' ? O.fault.fixCost.battery : O.fault.fixCost.site * Math.sqrt(count);
+      const specs = D.FAULTS.filter((f) => f.assets.includes(g.a) && this.year >= (f.fromYear ?? 0));
+      const F = specs[Math.floor(this.rng.next() * specs.length) % specs.length];
+      const count = F.hit === 'one' ? 1 : F.hit === 'half' ? Math.ceil(have / 2) : have; const cost = Math.round((F.cost * Math.sqrt(count)) / 1000) * 1000;
       // The sites go out of service at once; the decision is how fast they come back.
       c.holdings[g.t.id][g.a] -= count;
-      c.pipeline.push({ town: g.t.id, asset: g.a, count, startHour: this.hour, readyHour: this.hour + O.fault.waitDays * 24, repair: true });
-      const what = g.a === 'battery' ? 'The inverter of your grid battery' : `The control link to ${count === have && count === 1 ? 'your' : count + ' of your ' + have} ${this.short(g.a, count)}`;
-      inc = { ...base, town: g.t.id, asset: g.a, count, title: `Fault in ${g.t.name}`, text: `${what} in ${g.t.name} has failed. ${Math.round(count * D.ASSETS[g.a].mw * 10) / 10} MW earns nothing until it is repaired.`, options: [
-        { key: 'wait', label: 'Wait for the service round', detail: `Free. Back in about ${O.fault.waitDays} days.` },
-        { key: 'fix', label: 'Send a technician now', detail: `Back in ${O.fault.fixDays} days.`, cost },
-        ...(g.a !== 'battery' && this.has(c, 'platform') ? [{ key: 'remote', label: 'Try a remote reset', detail: `Free with your control platform. Works ${Math.round(O.fault.remoteChance * 100)} times in 100; otherwise back in ${O.fault.remoteFailDays} days.` }] : []) ] };
+      c.pipeline.push({ town: g.t.id, asset: g.a, count, startHour: this.hour, readyHour: this.hour + F.waitDays * 24, repair: true });
+      const what = count === 1 ? (have === 1 ? `your ${this.short(g.a)}` : `one of your ${have} ${this.short(g.a, 2)}`) : count === have ? `your ${count} ${this.short(g.a, 2)}` : `${count} of your ${have} ${this.short(g.a, 2)}`;
+      const fill = (x: string) => { const y = x.replace('{what}', what).replace(/\{town\}/g, g.t.name).replace('{mw}', String(Math.round(count * D.ASSETS[g.a].mw * 10) / 10)); return y[0].toUpperCase() + y.slice(1); };
+      const third = F.third && (!F.third.needs || this.has(c, F.third.needs)) ? F.third : undefined;
+      inc = { ...base, town: g.t.id, asset: g.a, count, fault: F.key, title: fill(F.title), text: fill(F.text), options: [
+        { key: 'wait', label: F.waitLabel, detail: `Free. Back in about ${F.waitDays} days.` },
+        { key: 'fix', label: F.fixLabel, detail: `Back in ${F.fixDays} ${F.fixDays === 1 ? 'day' : 'days'}.`, cost },
+        ...(third ? [{ key: 'try', label: third.label, detail: `${third.detail} Works ${Math.round(third.chance * 100)} times in 100${third.okDays ? `, and then they are back in ${third.okDays} days` : ''}; otherwise back in ${third.failDays} days.` }] : []) ] };
     } else {
       const R = O.request;
       const cands = this.towns.filter((t) => (!townId || t.spec.id === townId) && (townId || t.prevDayMax > R.loadingAbove) && !(t.marketOpen && (t.alloc[c.id] ?? 0) > 0))
@@ -425,11 +429,12 @@ export class Simulation {
       else this.say('ops', 'The company meets the cold snap as usual.');
     } else if (inc.kind === 'fault') {
       const p = c.pipeline.find((q) => q.repair && q.town === inc.town && q.asset === inc.asset && q.startHour === inc.startHour);
-      if (p && choice === 'fix') { p.readyHour = this.hour + O.fault.fixDays * 24; this.say('ops', `A technician is on the way to ${name} (${this.kkr(cost)}). Back in ${O.fault.fixDays} days.`); }
-      else if (p && choice === 'remote') {
-        if (this.rng.chance(O.fault.remoteChance)) { p.readyHour = this.hour + 1; this.say('ops', `The remote reset in ${name} worked.`); }
-        else { p.readyHour = this.hour + O.fault.remoteFailDays * 24; this.say('ops', `The remote reset in ${name} failed. A technician will be there in ${O.fault.remoteFailDays} days.`); }
-      } else this.say('ops', `The fault in ${name} waits for the next service round.`);
+      const F = D.FAULTS.find((f) => f.key === inc.fault) ?? D.FAULTS[0]; const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+      if (p && choice === 'fix') { p.readyHour = this.hour + F.fixDays * 24; this.say('ops', `${F.fixLabel} in ${name}: ${this.kkr(cost)}. Back in ${days(F.fixDays)}.`); }
+      else if (p && choice === 'try' && F.third) {
+        if (this.rng.chance(F.third.chance)) { p.readyHour = this.hour + Math.max(1, F.third.okDays * 24); this.say('ops', `${F.third.label} in ${name}: it worked. ${F.third.okDays ? `Back in ${days(F.third.okDays)}.` : 'Back in service within the hour.'}`); }
+        else { p.readyHour = this.hour + F.third.failDays * 24; this.say('ops', `${F.third.label} in ${name}: it did not work. Back in ${days(F.third.failDays)}.`); }
+      } else this.say('ops', `${F.waitLabel} in ${name}: back in about ${days(F.waitDays)}.`);
     } else {
       const R = O.request; const t = inc.town!; const pay = inc.pay ?? 0;
       const deliver = (kr: number): void => {

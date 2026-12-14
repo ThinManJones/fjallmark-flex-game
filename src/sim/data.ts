@@ -166,10 +166,41 @@ export const OPS = {
   /** Hours to answer before the cautious default is taken. */
   deadlineHours: 72,
   cold: { noiseBelow: -6, cooldownDays: 150, days: 10, readyCostPerStaff: 6000, readyCostPerSite: 800, readyShortfall: 0.2, pushBonus: 0.4, pushFatigue: 2.5 },
-  fault: { chancePerDay: 1 / 240, cooldownDays: 60, fixCost: { site: 7_000, battery: 60_000 }, fixDays: 2, waitDays: 24, remoteChance: 0.7, remoteFailDays: 7 },
+  fault: { chancePerDay: 1 / 240, cooldownDays: 60 },
   request: { loadingAbove: 0.88, cooldownDays: 120, hours: 18, krPerMwh: 1400, counterFactor: 2, counterChance: 0.45, fatigueHours: 6, goodwill: 0.25, goodwillLossOnCounter: 0.1, tariffBonusAtFullGoodwill: 0.25, goodwillDecayPerYear: 0.3 },
 };
+/** One way things break. Texts may use {what} (the affected sites), {town} and {mw}. cost is kr, scaled by the square root of the number of sites. */
+export interface FaultSpec { key: string; assets: AssetType[]; fromYear?: number; /** 'one' site, 'half' of the group or 'all' of it. */ hit: 'one' | 'half' | 'all'; title: string; text: string;
+  waitLabel: string; waitDays: number; fixLabel: string; fixDays: number; cost: number;
+  /** A third, uncertain way out. */ third?: { label: string; detail: string; needs?: ResearchId; chance: number; okDays: number; failDays: number } }
+const SITES: AssetType[] = ['industry', 'freezer', 'heatpump', 'ev'];
+export const FAULTS: FaultSpec[] = [
+  { key: 'link', assets: SITES, hit: 'half', title: 'Control link down in {town}', text: 'The control link to {what} in {town} has failed. {mw} MW earns nothing until it works again.',
+    waitLabel: 'Wait for the service round', waitDays: 24, fixLabel: 'Send a technician now', fixDays: 2, cost: 7_000,
+    third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.7, okDays: 0, failDays: 7 } },
+  { key: 'storm', assets: SITES, hit: 'all', title: 'Storm damage around {town}', text: 'A storm has brought down lines around {town}. {what} are without power or contact, and {mw} MW is out.',
+    waitLabel: 'Wait for the grid company to restore power', waitDays: 6, fixLabel: 'Rent mobile links and generators', fixDays: 1, cost: 9_000 },
+  { key: 'modem', assets: ['freezer', 'heatpump', 'ev'], fromYear: 2018, hit: 'all', title: 'Old mobile network switched off', text: 'The mobile operator has shut down its old network, and the modems at {what} in {town} have lost contact. {mw} MW is out.',
+    waitLabel: "Wait for the supplier's free replacement", waitDays: 35, fixLabel: 'Buy new modems today', fixDays: 4, cost: 9_000 },
+  { key: 'firmware', assets: ['heatpump', 'ev'], fromYear: 2017, hit: 'all', title: 'Firmware update breaks control in {town}', text: 'The manufacturer pushed a firmware update overnight and {what} in {town} no longer answer your signals. {mw} MW is out.',
+    waitLabel: "Wait for the manufacturer's patch", waitDays: 18, fixLabel: 'Pay an integrator for a workaround', fixDays: 3, cost: 12_000,
+    third: { label: 'Roll back the update remotely', detail: 'Free with your control platform.', needs: 'platform', chance: 0.6, okDays: 0, failDays: 10 } },
+  { key: 'compressor', assets: ['freezer'], hit: 'one', title: 'Compressor breakdown in {town}', text: 'A compressor has failed at a freezer warehouse in {town}. The owner will not let it flex until the cold chain is safe again. {mw} MW is out.',
+    waitLabel: 'Let the owner repair it', waitDays: 30, fixLabel: 'Share the repair bill to speed it up', fixDays: 5, cost: 15_000 },
+  { key: 'rebuild', assets: ['industry'], hit: 'one', title: 'Production line rebuild in {town}', text: 'A plant in {town} is rebuilding a production line and says it cannot shed load during the works. {mw} MW is out.',
+    waitLabel: 'Accept the pause', waitDays: 45, fixLabel: 'Pay for a bypass so another line can flex', fixDays: 7, cost: 40_000,
+    third: { label: 'Negotiate a shorter pause', detail: 'Costs nothing but a favour.', chance: 0.5, okDays: 15, failDays: 45 } },
+  { key: 'staff', assets: ['industry', 'freezer'], hit: 'one', title: 'New shift manager in {town} refuses calls', text: 'A new shift manager at a customer in {town} hangs up on dispatch: nobody told them about the contract. {mw} MW does not respond.',
+    waitLabel: 'Send the paperwork again', waitDays: 14, fixLabel: 'Visit and train the shift', fixDays: 2, cost: 8_000 },
+  { key: 'inverter', assets: ['battery'], hit: 'one', title: 'Inverter fault in {town}', text: 'The inverter of your grid battery in {town} has failed. {mw} MW earns nothing until it is replaced.',
+    waitLabel: 'Wait for the warranty repair', waitDays: 24, fixLabel: 'Fly in a spare inverter', fixDays: 2, cost: 60_000 },
+  { key: 'cooling', assets: ['battery'], hit: 'one', title: 'Battery overheating in {town}', text: 'The battery container in {town} overheated. The fire inspector has shut it until the cooling is approved. {mw} MW is out.',
+    waitLabel: 'Wait for an inspection slot', waitDays: 40, fixLabel: 'Upgrade the cooling and pay for a priority inspection', fixDays: 6, cost: 90_000 },
+  { key: 'relay', assets: ['battery'], hit: 'one', title: 'Battery disconnected in {town}', text: 'A protection relay tripped and cut your battery in {town} off from the grid. {mw} MW is out.',
+    waitLabel: "Wait for the grid company's technician", waitDays: 9, fixLabel: 'Pay the call-out fee', fixDays: 1, cost: 12_000,
+    third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.8, okDays: 0, failDays: 9 } },
+];
 export type IncidentKind = 'cold' | 'fault' | 'request';
 export interface IncidentOption { key: string; label: string; detail: string; cost?: number }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
-export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
