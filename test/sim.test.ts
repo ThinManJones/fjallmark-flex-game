@@ -114,7 +114,7 @@ test('contracts can be ended and batteries sold', () => {
 // ---------- value stacking, bidding and research ----------
 /** A world with companies that only do what the test tells them. */
 /** Companies run by hand, with operations incidents held off so that market tests are not disturbed by a random fault. */
-const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9 }; return sim; };
+const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9 , bid: 1e9}; return sim; };
 const MONTH_START_DAY = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 /** Runs up to, but not into, the first hour of a month: the next step() does that month's start-of-month work. */
 const until = (sim: Simulation, year: number, month = 0) => { const h = (year - D.START_YEAR) * 8760 + MONTH_START_DAY[month] * 24; while (sim.hour < h) sim.step(); };
@@ -426,4 +426,34 @@ test('operations: dilemmas reach a hand-run company about once a year and never 
   for (let i = 0; i < 8760 * 6; i++) { sim.step(); me.cash = 5e6; if (sim.sites(me) < 6) { me.holdings.T05.freezer = 4; me.holdings.T05.industry = 2; } for (const x of me.incidents) if (x.kind === 'dilemma' && !seen.has(x.id)) { seen.add(x.id); n++; } }
   assert.ok(n >= 3 && n <= 8, `dilemmas in six years: ${n}`);
   const g = game(3, 'careful'); assert.equal(g.events.some((e) => e.kind === 'ops'), false); assert.equal(g.companies.every((c) => c.incidents.length === 0), true);
+});
+
+// ---------- takeovers ----------
+test('takeover: a distressed rival sells at asset value and its assets move to the buyer', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
+  b.holdings.T04.freezer = 5; b.holdings.T08.battery = 1; b.cash = 300_000;
+  assert.equal(sim.distressed(b), true);
+  const price = sim.takeoverPrice(b); const cash = a.cash; const mw = sim.totalMw(b);
+  assert.ok(sim.act(a, { type: 'takeover', target: 'b' }));
+  assert.equal(a.cash, cash - price + 300_000);
+  assert.equal(a.holdings.T04.freezer, 5); assert.equal(a.holdings.T08.battery, 1); assert.equal(sim.totalMw(b), 0); assert.ok(mw > 0);
+  assert.equal(sim.active(b), false); assert.equal(b.acquiredBy, a.name); assert.deepEqual(a.stats.takeovers, [b.name]);
+  assert.equal(sim.act(a, { type: 'takeover', target: 'b' }), false, 'already bought');
+});
+test('takeover: a healthy rival costs a hostile premium, and an unaffordable bid is refused', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
+  b.holdings.T04.industry = 4;
+  b.cash = 300_000; const cheap = sim.takeoverPrice(b);
+  b.cash = 6_000_000; const dear = sim.takeoverPrice(b);
+  assert.ok(dear - 6_000_000 > 2 * (cheap - 300_000), `${dear} vs ${cheap}`);
+  a.cash = 0; assert.equal(sim.act(a, { type: 'takeover', target: 'b' }), false);
+});
+test('takeover: a hand-run company deep in credit gets a bid; selling ends its run, selling a town buys time', () => {
+  const mk = () => { const sim = new Simulation({ seed: 6, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [], cash: 30_000_000 }] }); const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: -1e9 }; me.holdings.T05.freezer = 4; me.holdings.T04.industry = 2; me.cash = -D.FINANCE.creditLimit * 0.8; for (let i = 0; i < 24 * 40 && !me.incidents.length; i++) sim.step(); return { sim, me }; };
+  { const { sim, me } = mk(); const inc = me.incidents.find((i) => i.kind === 'bid')!; assert.ok(inc, 'a bid arrives');
+    assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'sell' }));
+    assert.equal(me.acquiredBy, 'Rival'); assert.equal(sim.sites(me), 0); assert.equal(sim.active(me), false); assert.ok(sim.sites(sim.companies[1]) >= 6); }
+  { const { sim, me } = mk(); const inc = me.incidents.find((i) => i.kind === 'bid')!; const cash = me.cash; const sites = sim.sites(me);
+    assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'part' }));
+    assert.ok(me.cash > cash); assert.ok(sim.sites(me) < sites && sim.sites(me) > 0); assert.equal(me.acquiredBy, undefined); }
 });

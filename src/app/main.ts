@@ -7,6 +7,7 @@ import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { createMarkets } from './markets.ts';
 import { createResearch, researchSummary } from './research.ts';
+import { createSummary } from './summary.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -17,7 +18,9 @@ const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToWorker) => worker.postMessage(m);
 const map = new MapView();
-const markets = createMarkets(send); const research = createResearch(send);
+const markets = createMarkets(send); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
+/** Rival the player has pressed Buy on once; a second press confirms. */
+let takeArmed = '';
 let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0; /** Speed to return to once the player has answered the event that paused the game. */ let resumeSpeed = 0;
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
@@ -100,7 +103,12 @@ function buildChrome(): void {
     if (t.closest('[data-restart]')) { $('postmortem').className = ''; seed = 1 + Math.floor(Math.random() * 9999); start(); }
     else if (t === $('postmortem') || t.closest('[data-close]')) $('postmortem').className = '';
   });
-  $('panel').addEventListener('pointerdown', onAct);
+  $('panel').addEventListener('pointerdown', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-take]');
+    if (b && !b.disabled) { e.stopPropagation(); const id = b.dataset.take!; if (takeArmed === id) { takeArmed = ''; send({ type: 'act', action: { type: 'takeover', target: id } }); } else { takeArmed = id; if (snap) renderPanel(snap); } return; }
+    if (takeArmed) takeArmed = '';
+    onAct(e);
+  });
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
   $('portfolio').addEventListener('pointerdown', (e) => {
     if (e.target === $('portfolio') || (e.target as HTMLElement).closest('[data-close]')) { portfolioOpen = false; renderPortfolio(); return; }
@@ -163,6 +171,7 @@ function resumeIfClear(s: Snapshot): void { if (resumeSpeed && !s.player.inciden
 function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
   if (a.type === 'setStaff' || a.type === 'bid') return;
+  if (a.type === 'takeover') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that takeover.', !r.ok, 6000); return; }
   if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Market autopilot research first.', !r.ok); return; }
   if (a.type === 'respond') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that.', !r.ok, 5000); if (r.ok) resumeIfClear(s); return; }
   if (a.type === 'negotiate') { resumeIfClear(s); const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
@@ -346,8 +355,13 @@ function offers(s: Snapshot, townId: string): string {
 function renderPanel(s: Snapshot): void {
   const sel = map.selected && s.towns.find((t) => t.id === map.selected);
   if (!sel) {
-    const rows = [...s.companies].filter((c) => c.active || c.bankrupt).sort((a, b) => b.cash - a.cash)
-      .map((c) => `<tr class="${c.bankrupt ? 'dead' : ''}"><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${money(c.cash)}</td><td>${c.mw.toFixed(0)}</td><td>${c.batteries}</td></tr>`).join('');
+    const me = s.companies[0]; const canBuy = s.player.manual && !me.bankrupt && !s.ending;
+    const rows = [...s.companies].filter((c) => c.active || c.bankrupt || c.acquiredBy).sort((a, b) => Number(b.active) - Number(a.active) || b.cash - a.cash)
+      .map((c) => {
+        const gone = c.bankrupt || !!c.acquiredBy; const poor = me.cash - c.takeoverPrice < -s.player.creditLimit; const armed = takeArmed === c.id;
+        const buy = canBuy && c.id !== 'player' && c.active ? `<tr class="take"><td colspan="4"><small>${c.distressed ? 'Short of cash: for sale at asset value.' : 'Healthy: its owners want a hostile premium.'}</small><button data-take="${c.id}" class="${armed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. Its cash or debt is counted in the price.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : armed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></td></tr>` : '';
+        return `<tr class="${gone ? 'dead' : ''}"><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${c.acquiredBy ? 'bought' : money(c.cash)}</td><td>${c.mw.toFixed(0)}</td><td>${c.batteries}</td></tr>${buy}`;
+      }).join('');
     const sat = s.fastOpen ? Math.min(1, FAST_RESERVE_NEED_MW / Math.max(1, s.fastSupplyMw)) : 0;
     $('panel').innerHTML = `${companyBlock(s)}<h2>League table</h2><table><tr><th>Company</th><th>Cash</th><th>MW</th><th>Batteries</th></tr>${rows}</table>
       <h3>Fast frequency reserve</h3>${s.fastOpen ? `<div class="kv"><span>Supply offered</span><b>${s.fastSupplyMw.toFixed(0)} MW</b></div><div class="kv"><span>Riksnätet needs</span><b>${FAST_RESERVE_NEED_MW} MW</b></div>
@@ -376,7 +390,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; renderPanel(snap); } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
-  markets.update(snap); research.update(snap); renderAlerts(snap);
+  markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap);
 };
 buildChrome();
 map.onSelect = () => { if (snap) renderPanel(snap); };

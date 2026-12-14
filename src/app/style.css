@@ -122,3 +122,8 @@ b.neg, span.neg { color: #e89a86; } b.pos { color: var(--green); }
 #topbar #restart span { display: none; }
 @media (max-width: 1560px) { #topbar { gap: 9px; } #topbar .speed button { padding: 0 8px; } #topbar .speed button:not(.on) span { display: none; } }
 @media (max-width: 1340px) { #topbar { gap: 7px; padding: 0 8px; } #topbar .speed button { padding: 0 6px; } #topbar button { padding: 0 7px; } #topbar .date { min-width: 108px; font-size: 15px; } #topbar .brand { font-size: 15px; } #topbar .who select { max-width: 72px; } }
+
+#panel tr.take td { padding: 0 0 8px 14px; border: 0; }
+#panel tr.take small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+#panel tr.take button { font-size: 12px; padding: 3px 8px; }
+#panel tr.take button.risk { border-color: var(--amber); color: var(--amber); }

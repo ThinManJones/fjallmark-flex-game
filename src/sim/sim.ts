@@ -18,7 +18,8 @@ export type Action =
   | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
   | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> }
   | { type: 'respond'; id: number; choice: string }
-  | { type: 'autoAssign'; on: boolean };
+  | { type: 'autoAssign'; on: boolean }
+  | { type: 'takeover'; target: string };
 
 /** A customer that has an offer from a rival and moves there at deadlineHour unless the company keeps it. 'fatigue': it was called so often that it is hard to persuade. */
 export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number }
@@ -58,6 +59,10 @@ export interface Company {
   autoAssign?: boolean;
   research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   recruitsThisMonth: number; monthsBelow: number; bankrupt: boolean; bankruptAt?: string;
+  /** Name of the company that bought this one; it no longer trades. For a hand-run company the run ends with the sale. */
+  acquiredBy?: string; soldFor?: number;
+  /** Running totals for the end-of-run summary. */
+  stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number };
   bot?: Bot;
 }
 export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean; /** Sites or batteries that are out of service and come back at readyHour. */ repair?: boolean; /** Comes back without a line in the dispatches. */ quiet?: boolean }
@@ -117,12 +122,12 @@ export class Simulation {
         id: c.id, name: c.name, cash: c.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, startYear: c.startYear ?? D.START_YEAR,
         holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
         ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
-        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
+        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
         assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
         assignNext: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])), assigned: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])),
         bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
         research: { done: [] },
-        recruitsThisMonth: 0, monthsBelow: 0, bankrupt: false, bot: c.bot,
+        recruitsThisMonth: 0, monthsBelow: 0, bankrupt: false, bot: c.bot, stats: { customersLost: 0, customersWon: 0, incidents: 0, takeovers: [], peakMw: 0 },
       });
     }
     this.newYearStats();
@@ -131,7 +136,31 @@ export class Simulation {
 
   // ---------- public helpers (also used by bots and, later, the interface) ----------
   get finished(): boolean { return this.year > D.END_YEAR; }
-  active(c: Company): boolean { return !c.bankrupt && this.year >= c.startYear; }
+  active(c: Company): boolean { return !c.bankrupt && !c.acquiredBy && this.year >= c.startYear; }
+  /** What a company's contracts, batteries and orders are worth to a buyer, kr. */
+  assetValue(c: Company): number {
+    const T = D.TAKEOVER; let v = 0;
+    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) : D.ASSETS[a].recruitCost * T.siteValueShare);
+    for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) v += c.holdings[t.id][a] * one(a);
+    for (const p of c.pipeline) v += p.count * one(p.asset) * 0.5;
+    return v;
+  }
+  distressed(c: Company): boolean { return this.active(c) && c.cash < D.TAKEOVER.distressCash; }
+  /** What it costs another company to take this one over, cash and debts included. */
+  takeoverPrice(c: Company): number { const T = D.TAKEOVER; return Math.round(((this.assetValue(c) + T.baseValue) * (this.distressed(c) ? 1 : T.hostilePremium) + Math.max(0, c.cash)) / 10_000) * 10_000; }
+  /** Moves everything one company holds to another. */
+  private absorb(buyer: Company, target: Company): void {
+    for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
+      const n = target.holdings[t.id][a]; if (!n) continue;
+      if (!buyer.holdings[t.id][a]) { buyer.assign[t.id][a] = target.assign[t.id][a]; delete buyer.assignNext[t.id][a]; }
+      buyer.holdings[t.id][a] += n; target.holdings[t.id][a] = 0;
+    }
+    buyer.pipeline.push(...target.pipeline); target.pipeline = [];
+    // Capacity already sold in this season's tenders follows the assets.
+    for (const z of ZONES) if (this.winterAlloc[z][target.id]) { const mw = this.winterAlloc[z][target.id], kr = this.winterPaid[z][target.id] ?? 0; const have = this.winterAlloc[z][buyer.id] ?? 0; this.winterPaid[z][buyer.id] = have + mw ? ((this.winterPaid[z][buyer.id] ?? 0) * have + kr * mw) / (have + mw) : 0; this.winterAlloc[z][buyer.id] = have + mw; delete this.winterAlloc[z][target.id]; }
+    for (const t of this.towns) if (t.alloc[target.id]) { const mw = t.alloc[target.id], kr = t.paid[target.id] ?? 0; const have = t.alloc[buyer.id] ?? 0; t.paid[buyer.id] = ((t.paid[buyer.id] ?? 0) * have + kr * mw) / (have + mw); t.alloc[buyer.id] = have + mw; delete t.alloc[target.id]; }
+    target.negotiations = []; target.incidents = []; target.research.active = undefined;
+  }
   company(id: string): Company { return this.companies.find((c) => c.id === id)!; }
   count(c: Company, asset: AssetType): number { return D.TOWNS.reduce((n, t) => n + c.holdings[t.id][asset], 0); }
   sites(c: Company): number { return D.ASSET_TYPES.reduce((n, a) => n + this.count(c, a), 0); }
@@ -267,7 +296,7 @@ export class Simulation {
         const lost = cost * D.POACH.failLossShare; c.cash -= lost; this.book(c, 'recruit', -lost);
         this.say('company', `${from.name} matched your offer and keeps its ${label} in ${name}.`); return true;
       }
-      c.cash -= cost; this.book(c, 'recruit', -cost); from.holdings[a.town][a.asset]--;
+      c.cash -= cost; this.book(c, 'recruit', -cost); from.holdings[a.town][a.asset]--; c.stats.customersWon++;
       c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + D.POACH.switchMonths * 730, retested: true });
       this.say('company', `${c.name} wins ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label} in ${name} from ${from.name}. The switch takes ${D.POACH.switchMonths} month.`); return true;
     }
@@ -307,6 +336,18 @@ export class Simulation {
       return true;
     }
     if (a.type === 'respond') return this.respond(c, a.id, a.choice);
+    if (a.type === 'takeover') {
+      const target = this.companies.find((x) => x.id === a.target);
+      if (!target || target === c || !this.active(target)) return false;
+      const hostile = !this.distressed(target); const price = this.takeoverPrice(target);
+      // The buyer pays the owners, and gets the cash in the till or takes on the debt.
+      if (c.cash - price + target.cash < -D.FINANCE.creditLimit) return false;
+      c.cash += target.cash - price; this.book(c, 'capex', target.cash - price); target.cash = 0;
+      const mw = this.totalMw(target);
+      this.absorb(c, target); target.acquiredBy = c.name; c.stats.takeovers.push(target.name);
+      this.say('company', `${c.name} ${hostile ? 'wins a hostile bid for' : 'buys the struggling'} ${target.name} for ${(price / 1e6).toFixed(1)} Mkr and takes over ${mw.toFixed(1)} MW.`);
+      return true;
+    }
     if (a.type === 'autoAssign') { if (!this.has(c, 'autopilot')) return false; c.autoAssign = a.on; if (a.on) this.autopilot(c); return true; }
     if (a.type === 'sellBattery') {
       const n = Math.min(Math.max(0, Math.floor(a.count)), c.holdings[a.town].battery);
@@ -434,13 +475,51 @@ export class Simulation {
         { key: 'accept', label: `Accept ${this.kkr(pay)}`, detail: `Paid at once. Your customers there are called about ${R.fatigueHours} extra hours this month, and the grid company remembers: peak-shaving income in ${t.spec.name} rises while its goodwill lasts.` },
         { key: 'counter', label: `Ask for ${this.kkr(pay * R.counterFactor)}`, detail: `About ${Math.round(R.counterChance * 100)} in 100 that they agree. If not, they solve it another way and think less of you.` } ] };
     }
-    c.incidents.push(inc); c.ops.last[kind] = this.hour;
+    c.incidents.push(inc); c.ops.last[kind] = this.hour; c.stats.incidents++;
     this.say('ops', `${inc.title}. ${inc.text}`);
     return inc;
+  }
+  /** A rival offers to buy a company that is deep in credit: sell everything, sell the best town, or refuse. */
+  private raiseBid(c: Company): Incident | undefined {
+    const T = D.TAKEOVER; const rival = this.companies.filter((x) => x !== c && this.active(x) && x.cash > 0).sort((x, y) => y.cash - x.cash)[0];
+    if (!rival) return undefined;
+    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) : D.ASSETS[a].recruitCost * T.siteValueShare) * (T.bidValueShare / T.siteValueShare);
+    const townValue = (id: string) => D.ASSET_TYPES.reduce((n, a) => n + c.holdings[id][a] * one(a), 0);
+    const best = [...D.TOWNS].sort((x, y) => townValue(y.id) - townValue(x.id))[0]; const part = Math.round(townValue(best.id) / 10_000) * 10_000;
+    const whole = Math.round(Math.min(rival.cash * 0.8, D.TOWNS.reduce((n, t) => n + townValue(t.id), 0) + T.baseValue * 0.5) / 10_000) * 10_000;
+    const net = whole + c.cash;
+    if (whole <= 0) return undefined;
+    const inc: Incident = { id: ++this.incidentSeq, kind: 'bid', startHour: this.hour, deadlineHour: this.hour + D.OPS.deadlineHours, town: part > 0 ? best.id : undefined, pay: part, scale: whole,
+      title: `${rival.name} bids for your company`, text: `You have used ${Math.round((-c.cash / D.FINANCE.creditLimit) * 100)}% of your bank credit, and ${rival.name} smells blood. It offers ${this.kkr(whole)} for the whole company${part > 0 ? `, or ${this.kkr(part)} for your contracts and batteries in ${best.name} alone` : ''}. The bank will not wait for ever.`, options: [
+        { key: 'refuse', label: 'Refuse and fight on', detail: 'Nothing changes. If you stay over the credit limit the bank closes the company and you get nothing.' },
+        ...(part > 0 ? [{ key: 'part', label: `Sell ${best.name} for ${this.kkr(part)}`, detail: `Everything you hold in ${best.name} goes to ${rival.name}. The cash buys time, but you lose that income and hand a rival a foothold.` }] : []),
+        { key: 'sell', label: `Sell the company for ${this.kkr(whole)}`, detail: `The run ends here. After the bank is repaid you walk away with ${net >= 0 ? this.kkr(net) : 'nothing'}.` } ] };
+    c.incidents.push(inc); c.ops.last.bid = this.hour; c.stats.incidents++;
+    this.say('ops', `${inc.title}. ${inc.text}`);
+    return inc;
+  }
+  private respondBid(c: Company, inc: Incident, choice: string): boolean {
+    const rival = this.companies.filter((x) => x !== c && this.active(x)).sort((x, y) => y.cash - x.cash)[0];
+    c.incidents = c.incidents.filter((i) => i !== inc);
+    if (!rival || choice === 'refuse') { this.say('ops', 'You refuse the bid and fight on.'); return true; }
+    if (choice === 'part' && inc.town) {
+      const t = inc.town; const kr = inc.pay ?? 0;
+      for (const a of D.ASSET_TYPES) { const n = c.holdings[t][a]; if (!n) continue; if (!rival.holdings[t][a]) rival.assign[t][a] = c.assign[t][a]; rival.holdings[t][a] += n; c.holdings[t][a] = 0; }
+      c.negotiations = c.negotiations.filter((n) => n.town !== t);
+      c.cash += kr; this.book(c, 'capex', kr); rival.cash -= kr; this.book(rival, 'capex', -kr);
+      this.say('loss', `You sell everything in ${this.town(t).spec.name} to ${rival.name} for ${this.kkr(kr)}.`);
+      return true;
+    }
+    const kr = inc.scale ?? 0;
+    c.cash += kr; this.book(c, 'capex', kr); rival.cash -= kr; this.book(rival, 'capex', -kr);
+    this.absorb(rival, c); c.acquiredBy = rival.name; c.soldFor = kr; rival.stats.takeovers.push(c.name);
+    this.say('company', `${rival.name} buys ${c.name} for ${this.kkr(kr)}.`);
+    return true;
   }
   private respond(c: Company, id: number, choice: string): boolean {
     const inc = c.incidents.find((i) => i.id === id); const opt = inc?.options.find((o) => o.key === choice);
     if (!inc || !opt) return false;
+    if (inc.kind === 'bid') return this.respondBid(c, inc, choice);
     const O = D.OPS; const cost = opt.cost ?? 0;
     if (cost && c.cash - cost < -D.FINANCE.creditLimit) return false;
     c.incidents = c.incidents.filter((i) => i !== inc);
@@ -568,7 +647,7 @@ export class Simulation {
   private negotiationSeq = 0;
   private leave(c: Company, n: Negotiation, why: string): void {
     if (c.holdings[n.town][n.asset] <= 0) return;
-    c.holdings[n.town][n.asset]--;
+    c.holdings[n.town][n.asset]--; c.stats.customersLost++;
     const rival = this.companies.find((x) => x.id === n.rival); const A = D.ASSETS[n.asset];
     // The customer moves to the rival that made the offer, if it is still in business.
     if (rival && this.active(rival)) { rival.holdings[n.town][n.asset]++; rival.cash -= A.recruitCost; this.book(rival, 'recruit', -A.recruitCost); }
@@ -876,6 +955,9 @@ export class Simulation {
         c.holdings[t.id][a] = n;
       }
       for (const a of D.ASSET_TYPES) c.fatigue[a] = 0;
+      c.stats.peakMw = Math.max(c.stats.peakMw, this.totalMw(c));
+      // A hand-run company deep in bank credit attracts a bid from the richest rival.
+      if (!c.bot && !c.incidents.length && c.cash < -F.creditLimit * D.TAKEOVER.bidWhenCreditUsed && (this.hour - (c.ops.last.bid ?? -1e9)) / 24 > D.TAKEOVER.bidCooldownDays) this.raiseBid(c);
       c.monthsBelow = c.cash < -F.creditLimit ? c.monthsBelow + 1 : 0;
       if (c.monthsBelow >= F.monthsBelowLimitToBankrupt) {
         c.bankrupt = true; c.bankruptAt = this.dateLabel(); this.say('company', `${c.name} is declared bankrupt.`);

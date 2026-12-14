@@ -207,7 +207,18 @@ export const FAULTS: FaultSpec[] = [
     waitLabel: "Wait for the grid company's technician", waitDays: 9, fixLabel: 'Pay the call-out fee', fixDays: 1, cost: 12_000,
     third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.8, okDays: 0, failDays: 9 } },
 ];
-export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma';
+/** Buying a rival, and rivals bidding for a company that is deep in bank credit. */
+export const TAKEOVER = {
+  /** A rival with less cash than this is in distress and can be bought at asset value. */
+  distressCash: 2_000_000,
+  /** Share of the signing cost a contract is worth to a buyer; batteries count at resale value. */
+  siteValueShare: 0.7, baseValue: 1_000_000,
+  /** A healthy rival can still be bought, at this multiple of its value. */
+  hostilePremium: 2.5,
+  /** A rival bids for a hand-run company once it has used this share of its bank credit; at most one bid per cooldown. */
+  bidWhenCreditUsed: 0.5, bidCooldownDays: 300, bidValueShare: 0.6,
+};
+export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid';
 export interface IncidentOption { key: string; label: string; detail: string; cost?: number }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
 export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
