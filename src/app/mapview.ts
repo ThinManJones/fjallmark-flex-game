@@ -50,13 +50,17 @@ export class MapView {
   lens: Lens = 'loading'; selected?: string; onSelect: (id?: string) => void = () => {};
 
   async init(el: HTMLElement): Promise<void> {
-    const t0 = performance.now(); const painted = paintTerrain(); console.info(`terrain painted in ${(performance.now() - t0).toFixed(0)} ms`);
+    // Paint the land at twice world resolution where the graphics card can hold a texture that wide.
+    const maxTex = (() => { try { const gl = document.createElement('canvas').getContext('webgl'); return gl ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : 4096; } catch { return 4096; } })();
+    const t0 = performance.now(); const painted = paintTerrain(Math.min(2, (maxTex - 2) / (PAINT.x1 - PAINT.x0))); console.info(`terrain painted in ${(performance.now() - t0).toFixed(0)} ms`);
     await this.app.init({ resizeTo: el, antialias: true, background: 0x2c4759, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
     el.appendChild(this.app.canvas); this.el = el;
     const { land, snow } = painted;
     const place = (sp: Sprite) => { sp.position.set(PAINT.x0, PAINT.y0); sp.width = PAINT.x1 - PAINT.x0; sp.height = PAINT.y1 - PAINT.y0; return sp; };
-    const landSprite = place(new Sprite(Texture.from(land)));
-    this.snowSprite = place(new Sprite(Texture.from(snow))); this.snowSprite.alpha = 0;
+    // Mipmaps keep the fine texture smooth, not grainy, when the whole map is in view.
+    const smoothTex = (c: HTMLCanvasElement) => { const t = Texture.from(c); t.source.autoGenerateMipmaps = true; t.source.scaleMode = 'linear'; t.source.mipmapFilter = 'linear'; t.source.maxAnisotropy = 4; return t; };
+    const landSprite = place(new Sprite(smoothTex(land)));
+    this.snowSprite = place(new Sprite(smoothTex(snow))); this.snowSprite.alpha = 0;
     this.drawSettlements();
     // The ambient layer sits in four places: on the ground, between the towns and the grid, over the nodes, and in screen space under the labels.
     const amb = this.ambient = new Ambient(this.roofs);
