@@ -1,5 +1,5 @@
 // Page wiring: top bar, lenses, news feed, side panel and the link to the simulation worker.
-import { ASSETS, ASSET_TYPES, FAST_RESERVE_NEED_MW, FAST_RESERVE_OPENS, FINANCE, HUBS, START_YEAR, TOWNS, leadMonths } from '../sim/data.ts';
+import { ASSETS, POACH, RETENTION, ASSET_TYPES, FAST_RESERVE_NEED_MW, FAST_RESERVE_OPENS, FINANCE, HUBS, START_YEAR, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
@@ -40,6 +40,12 @@ function buildChrome(): void {
     <button id="restart" title="Restart from 2012 with new weather and luck">Restart</button>`;
   $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
+  const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
+  alerts.addEventListener('pointerdown', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-neg]'); if (!b || b.disabled) return; e.stopPropagation();
+    const [id, choice] = b.dataset.neg!.split(':');
+    send({ type: 'act', action: { type: 'negotiate', id: Number(id), choice: choice as 'bonus' | 'talk' | 'release' } });
+  });
   $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
   $('lenses').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; map.lens = b.dataset.l as Lens; paintButtons(); });
   ($('strategy') as HTMLSelectElement).value = strategy;
@@ -53,7 +59,7 @@ function buildChrome(): void {
   // pointerdown, not click: the panel is redrawn several times a second and a click can lose its button halfway.
   const onAct = (e: PointerEvent): void => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]'); if (!b || b.disabled || !snap) return;
-    const [kind, a, b2] = b.dataset.act!.split(':');
+    const [kind, a, b2, b3] = b.dataset.act!.split(':');
     if (kind === 'finance') { financeOpen = true; renderFinance(); return; }
     if (kind === 'portfolio') { portfolioOpen = true; renderPortfolio(); return; }
     if (kind === 'markets') { markets.open(); markets.update(snap); return; }
@@ -62,6 +68,7 @@ function buildChrome(): void {
       : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1 }
       : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1 }
       : kind === 'release' ? { type: 'release', town: a, asset: b2 as 'industry', count: 1 }
+      : kind === 'poach' ? { type: 'poach', from: b3, town: a, asset: b2 as 'industry' }
       : { type: 'recruit', town: a, asset: b2 as 'industry', count: 1 };
     // An order that would take the company past its credit limit before it earns needs a second press.
     const risk = b.dataset.risk;
@@ -133,8 +140,10 @@ function toast(text: string, bad = false, ms = 2600): void {
 function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
   if (a.type === 'setStaff' || a.type === 'bid') return;
+  if (a.type === 'negotiate') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
   if (a.type === 'research') { const r0 = s.research.find((x) => x.id === a.id); toast(r.ok ? `Research started: ${r0?.name ?? a.id}, ready in about ${r0?.months ?? '?'} months.` : 'That research could not be started.', !r.ok); return; }
   const town = TOWNS.find((t) => t.id === a.town)!.name;
+  if (a.type === 'poach') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The offer could not be made.', !r.ok || /matched your offer/.test(e?.text ?? ''), 4500); return; }
   if (a.type === 'assign') { if (!r.ok) toast(`That group in ${town} cannot switch product now.`, true); return; }
   if (a.type === 'release') { toast(r.ok ? `Contract ended: ${short(ASSETS[a.asset].label)} in ${town}.` : 'The contract could not be ended.', !r.ok); return; }
   if (a.type === 'sellBattery') { toast(r.ok ? `Battery sold in ${town} for ${money(s.player.batteryResale)}.` : 'The battery could not be sold.', !r.ok); return; }
@@ -213,7 +222,7 @@ function renderTop(s: Snapshot): void {
 }
 function addEvents(s: Snapshot): void {
   const list = $('feed-list');
-  for (const e of s.events) { const li = document.createElement('li'); li.className = e.kind; li.innerHTML = `<time>${e.date}</time>${esc(e.text)}`; list.prepend(li); }
+  for (const e of s.events) { const li = document.createElement('li'); li.className = e.kind; li.innerHTML = `<time>${e.date}</time>${esc(e.text)}`; list.prepend(li); if (e.kind === 'loss' && s.player.manual && !s.result) toast(e.text.split(/[:.] /)[0] + '.', true, 5000); }
   while (list.children.length > 60) list.lastChild!.remove();
 }
 /** Progress bar, current stage and expected operational date for something signed or ordered. */
@@ -230,6 +239,22 @@ function runway(s: Snapshot): string {
   const months = Math.floor(left / -net);
   return row + `<div class="kv"><span>Months until the credit limit</span><b class="${months < 18 ? 'neg' : ''}">${months > 120 ? '10+ years' : months}</b></div>`;
 }
+/** Cards on the map for customers that have given notice. */
+let alertsKey = '';
+function renderAlerts(s: Snapshot): void {
+  const p = s.player; const list = p.manual ? p.negotiations : [];
+  const html = list.slice(0, 4).map((n) => {
+    const A = ASSETS[n.asset]; const t = s.towns.find((x) => x.id === n.town)!; const name = TOWNS.find((x) => x.id === n.town)!.name;
+    const bonus = RETENTION.bonusShare * A.recruitCost; const days = Math.max(0, Math.ceil((n.deadlineHour - s.hour) / 24));
+    const chance = Math.round(RETENTION.talkChance[n.reason] * 100); const worth = t.estimate[n.asset];
+    const poor = s.companies[0].cash - bonus < -p.creditLimit;
+    return `<div class="alert"><b>${esc(s.companies.find((c) => c.id === n.rival)?.name ?? 'A rival')} is courting your ${short(A.label).toLowerCase()} in ${esc(name)}</b>
+      <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : 'They were offered a better share.'} ${A.mw} MW, worth about ${perYear(worth)} here. ${days} days left.</small>
+      <div class="row"><button data-neg="${n.id}:bonus" ${poor ? 'disabled' : ''} title="They stay for certain.">Match offer · ${money(bonus)}</button><button data-neg="${n.id}:talk" title="Free, but it may fail and then they leave.">Talk · ${chance}% chance</button><button data-neg="${n.id}:release" title="They move to the rival now, at no cost to you.">Let go</button></div></div>`;
+  }).join('') + (list.length > 4 ? `<div class="alert more">and ${list.length - 4} more waiting</div>` : '');
+  const key = list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);
+  if (key !== alertsKey) { alertsKey = key; $('alerts').innerHTML = html; }
+}
 function companyBlock(s: Snapshot): string {
   const p = s.player; const me = s.companies[0]; if (!p.manual) return '';
   if (me.bankrupt) return '<h2>Your company</h2><div class="note warn">Bankrupt. Press Restart to try again.</div>';
@@ -241,6 +266,22 @@ function companyBlock(s: Snapshot): string {
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
     <div class="note">${researchSummary(s)}</div>
     <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
+}
+/** Offers the player can make to rivals' customers in this town. */
+function poachBlock(s: Snapshot, townId: string): string {
+  const p = s.player; const me = s.companies[0]; if (!p.manual || me.bankrupt) return '';
+  const t = s.towns.find((x) => x.id === townId)!; let rows = '';
+  for (const c of s.companies) {
+    if (c.id === 'player' || !c.active) continue;
+    for (const a of ['industry', 'freezer', 'heatpump', 'ev'] as const) {
+      const n = t.holdings[c.id]?.[a] ?? 0; if (!n) continue;
+      const A = ASSETS[a]; const cost = POACH.costShare * A.recruitCost;
+      const why = p.recruitsLeft <= 0 ? 'sales team busy' : me.cash - cost < -p.creditLimit ? 'no credit' : '';
+      rows += `<div class="offer"><div><b>${short(A.label)} <span class="from">from ${esc(c.name)}</span></b><small>${n} here · ${A.mw} MW each · ${perYear(t.estimate[a])} for you · ${Math.round(POACH.successChance * 100)}% chance, a failed offer costs ${money(cost * POACH.failLossShare)}</small></div>
+        <button data-act="poach:${townId}:${a}:${c.id}" ${why ? 'disabled' : ''} ${riskAttr(s, why, cost, POACH.switchMonths)}>${why || `Offer · ${money(cost)}`}</button></div>`;
+    }
+  }
+  return rows ? `<h3>Win customers from rivals</h3>${rows}` : '';
 }
 function riskAttr(s: Snapshot, why: string, cost: number, months: number): string {
   const r = why ? '' : orderRisk(s, cost, months);
@@ -285,7 +326,7 @@ function renderPanel(s: Snapshot): void {
     <h3>Grid value</h3><div class="kv"><span>Helping the grid here pays</span><b class="gv${sel.gridValue < 0.4 ? 0 : sel.gridValue < 0.9 ? 1 : sel.gridValue < 1.5 ? 2 : 3}">${sel.gridValue < 0.4 ? 'low' : sel.gridValue < 0.9 ? 'medium' : sel.gridValue < 1.5 ? 'high' : 'very high'}</b></div>
     <div class="kv"><span>Peak loading last year</span><b>${(sel.stress * 100).toFixed(0)}%</b></div><div class="note">Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.</div>
     <h3>${s.player.manual ? 'Sign flexible customers' : 'Unsigned flexible customers'}</h3>${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
-    <h3>Contracted here</h3>${held ? `<table><tr><th>Company</th><th>Batteries</th><th>MW</th></tr>${held}</table>` : '<div class="note">Nobody yet.</div>'}
+    ${poachBlock(s, sel.id)}<h3>Contracted here</h3>${held ? `<table><tr><th>Company</th><th>Batteries</th><th>MW</th></tr>${held}</table>` : '<div class="note">Nobody yet.</div>'}
     <p class="note">Click empty map to return to the league table.</p>`;
 }
 
@@ -293,7 +334,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
-  markets.update(snap); research.update(snap);
+  markets.update(snap); research.update(snap); renderAlerts(snap);
 };
 buildChrome();
 map.onSelect = () => { if (snap) renderPanel(snap); };
