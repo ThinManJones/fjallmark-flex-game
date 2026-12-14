@@ -30,6 +30,8 @@ function seeded(seed: number): () => number { let a = seed >>> 0; return () => {
 
 export class MapView {
   private app = new Application(); private world = new Container();
+  /** Vertical squash of the ground plane: 1 is straight down, lower is a view from the south. */
+  private tiltNow = 1; tilted = false;
   private snowSprite!: Sprite; private zones = new Graphics(); private settlements = new Graphics(); private lines = new Graphics(); private nodes = new Graphics();
   private overlay = new Container(); private plates = new Graphics(); private labels = new Container(); private el!: HTMLElement;
   private hubText: Record<string, Text> = {}; private srcText!: Text; private scaleText!: Text; private labelRects: Record<string, Rect[]> = {};
@@ -64,7 +66,7 @@ export class MapView {
     this.fit(el); this.clampView(el); this.bind(el);
     window.addEventListener('resize', () => this.clampView(el));
     this.app.ticker.add((tk) => {
-      const dt = tk.deltaMS / 1000; this.t += dt; this.draw();
+      const dt = tk.deltaMS / 1000; this.t += dt; this.stepTilt(el, dt); this.draw();
       this.ambient.update(this.snap, dt, { scale: this.world.scale.x, x: this.world.x, y: this.world.y, w: el.clientWidth, h: el.clientHeight, lens: this.lens });
       if (this.snap) { el.dataset.hour = String(this.snap.hourOfDay); el.dataset.ambientMs = this.ambient.frameMs.toFixed(2); el.dataset.dark = this.ambient.dark.toFixed(2); }
     });
@@ -106,15 +108,22 @@ export class MapView {
 
   private fit(el: HTMLElement): void {
     const s = Math.max(0.5, Math.min(el.clientWidth / 1010, el.clientHeight / 965));
-    this.world.scale.set(s); this.world.position.set(el.clientWidth / 2 - 800 * s, el.clientHeight / 2 - 528 * s);
+    this.world.scale.set(s, s * this.tiltNow); this.world.position.set(el.clientWidth / 2 - 800 * s, el.clientHeight / 2 - 528 * s * this.tiltNow);
   }
   /** Keep the painted area covering the view at every zoom and pan. */
   private clampView(el: HTMLElement): void {
-    const w = el.clientWidth, h = el.clientHeight; const min = Math.max(w / (PAINT.x1 - PAINT.x0), h / (PAINT.y1 - PAINT.y0));
-    if (this.world.scale.x < min) this.world.scale.set(min);
-    const k = this.world.scale.x;
+    const w = el.clientWidth, h = el.clientHeight; const T = this.tiltNow; const min = Math.max(w / (PAINT.x1 - PAINT.x0), h / ((PAINT.y1 - PAINT.y0) * T));
+    if (this.world.scale.x < min) this.world.scale.set(min, min * T);
+    const k = this.world.scale.x, ky = k * T;
     this.world.x = Math.min(-PAINT.x0 * k, Math.max(w - PAINT.x1 * k, this.world.x));
-    this.world.y = Math.min(-PAINT.y0 * k, Math.max(h - PAINT.y1 * k, this.world.y));
+    this.world.y = Math.min(-PAINT.y0 * ky, Math.max(h - PAINT.y1 * ky, this.world.y));
+  }
+  /** Eases between the straight-down and the tilted view, keeping the middle of the screen in place. */
+  private stepTilt(el: HTMLElement, dt: number): void {
+    const target = this.tilted ? 0.62 : 1; if (Math.abs(target - this.tiltNow) < 0.001) return;
+    const h = el.clientHeight; const mid = (h / 2 - this.world.y) / this.world.scale.y;
+    this.tiltNow += (target - this.tiltNow) * Math.min(1, dt * 6); if (Math.abs(target - this.tiltNow) < 0.002) this.tiltNow = target;
+    this.world.scale.y = this.world.scale.x * this.tiltNow; this.world.y = h / 2 - mid * this.world.scale.y; this.clampView(el);
   }
   private bind(el: HTMLElement): void {
     let down: { x: number; y: number; wx: number; wy: number } | undefined;
@@ -132,7 +141,7 @@ export class MapView {
     el.addEventListener('wheel', (e) => {
       e.preventDefault(); const r = el.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
       const old = this.world.scale.x; const next = Math.min(2.6, Math.max(0.35, old * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
-      this.world.position.set(mx - ((mx - this.world.x) / old) * next, my - ((my - this.world.y) / old) * next); this.world.scale.set(next); this.clampView(el);
+      this.world.position.set(mx - ((mx - this.world.x) / old) * next, my - ((my - this.world.y) / old) * next); this.world.scale.set(next, next * this.tiltNow); this.clampView(el);
     }, { passive: false });
   }
 
@@ -147,7 +156,7 @@ export class MapView {
     const byId = Object.fromEntries(s.towns.map((t) => [t.id, t]));
     const z = this.zones.clear(); const g = this.lines.clear(); const n = this.nodes.clear(); const pl = this.plates.clear();
     const k = this.world.scale.x; const W = this.el.clientWidth, H = this.el.clientHeight;
-    const sx = (x: number) => Math.round(this.world.x + x * k), sy = (y: number) => Math.round(this.world.y + y * k);
+    const sx = (x: number) => Math.round(this.world.x + x * k), sy = (y: number) => Math.round(this.world.y + y * k * this.tiltNow);
     /** Puts a text at a screen position (ax, ay = anchor 0..1) and returns its plate rectangle. */
     const put = (t: Text, x: number, y: number, ax: number, ay: number): Rect => { t.anchor.set(ax, ay); t.position.set(x, y); return { x: x - ax * t.width - 7, y: y - ay * t.height - 2, w: t.width + 14, h: t.height + 4 }; };
     const plate = (b: Rect, alpha = 0.82) => pl.roundRect(b.x, b.y, b.w, b.h, 4).fill({ color: 0x121b1b, alpha }).stroke({ width: 1, color: 0x3a4f4a, alpha: 0.9 });
