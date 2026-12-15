@@ -95,18 +95,18 @@ function tn(x: number, y: number, s: number): number {
 }
 
 // Palette. One warm, slightly muted family so the whole sheet reads as a single painting.
-const SEA_TURQ = [112, 176, 168], SEA_TEAL = [62, 132, 148], SEA_BLUE = [36, 92, 126], SEA_NAVY = [20, 50, 84], FOAM = [232, 240, 234], FLAT = [150, 152, 124];
+const SEA_TURQ = [124, 194, 182], SEA_TEAL = [70, 146, 160], SEA_BLUE = [36, 92, 126], SEA_NAVY = [20, 50, 84], FOAM = [232, 240, 234], FLAT = [150, 152, 124];
 const SAND = [214, 198, 150], SAND_WET = [176, 164, 124], CLIFF = [96, 90, 84], CLIFF_LIT = [168, 158, 142];
-const LAKE_REED = [112, 152, 124], LAKE_MID = [62, 118, 146], LAKE_DEEP = [30, 70, 108], REED = [134, 142, 76], RIVER = [74, 130, 154], RIVER_DEEP = [48, 98, 134];
-const MEADOW = [134, 152, 86], MEADOW_DRY = [164, 164, 98], LUSH = [112, 150, 76], CLEARCUT = [146, 150, 98];
-const CONIFER = [40, 74, 58], CONIFER_LIT = [84, 118, 74], BROADLEAF = [74, 112, 56], BROADLEAF_LIT = [126, 154, 80], BIRCH = [150, 164, 86];
-const BOG = [122, 116, 74], HEATH = [150, 128, 88], POOL = [74, 96, 104], SEDGE = [168, 160, 100];
+const LAKE_REED = [128, 172, 150], LAKE_MID = [70, 132, 160], LAKE_DEEP = [30, 70, 108], REED = [134, 142, 76], RIVER = [74, 130, 154], RIVER_DEEP = [48, 98, 134];
+const MEADOW = [144, 170, 92], MEADOW_DRY = [172, 176, 106], LUSH = [122, 166, 86], CLEARCUT = [164, 170, 110];
+const CONIFER = [46, 88, 64], CONIFER_LIT = [98, 138, 82], BROADLEAF = [86, 130, 64], BROADLEAF_LIT = [146, 178, 92], BIRCH = [168, 182, 98];
+const BOG = [142, 146, 94], HEATH = [172, 160, 116], POOL = [74, 96, 104], SEDGE = [168, 160, 100];
 const FELL = [152, 150, 100], FELL_HIGH = [150, 138, 110], ROCK = [132, 122, 110], ROCK_HIGH = [178, 172, 162], SCREE = [176, 170, 158];
 const SNOW_LIT = [252, 251, 246], SNOW_SHADE = [186, 204, 232], GLACIER = [204, 226, 236], CREVASSE = [140, 180, 212];
-const SILT = [112, 164, 150], SHORE_DARK = [46, 62, 60], FOREST_FLOOR = [96, 116, 74];
+const SILT = [126, 180, 164], SHORE_DARK = [46, 62, 60], FOREST_FLOOR = [104, 130, 80]; const SHALLOW = [178, 222, 206], LAKE_RIM = [158, 204, 196];
 const HEDGE = [70, 100, 58], TRACK = [190, 174, 134], ROOF = [150, 72, 58], ROOF_GREY = [92, 96, 100], YARD = [184, 168, 128];
 /** Crops: pasture, young green, wheat, pale stubble, ochre, ploughed fallow, deep clover. */
-const FIELD_TONES = [[132, 154, 86], [150, 166, 98], [198, 184, 116], [208, 196, 140], [184, 160, 104], [150, 122, 92], [108, 140, 78], [168, 172, 108]];
+const FIELD_TONES = [[146, 174, 94], [168, 188, 106], [216, 202, 132], [224, 212, 160], [206, 186, 124], [182, 158, 120], [124, 162, 90], [188, 192, 122]];
 
 /**
  * Two passes. The slow shape functions are sampled on a coarse grid, then every output pixel interpolates
@@ -194,6 +194,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
         const sw = Math.sin((x * 0.5 + y * 0.86) / 5.2 + 7 * tn(x / 80, y / 80, 22)); add(sw * 2.6 * off);
         if (sw > 0.9 && tn(x / 13, y / 13, 25) > 0.56) add(7 * off); // glints on the swell crests
         if (d < 46) { const rr = at(R); if (rr < 46) into(SILT, 0.5 * (1 - rr / 46) * (1 - d / 46)); } // silt fanning out from river mouths
+        if (d < 9) into(SHALLOW, 0.45 * (1 - d / 9) * (1 - d / 9));
         if (d < 15) {
           const edge = tn(x / 17, y / 17, 23);
           const flats = tn(x / 58, y / 58, 24); if (flats > 0.56) { into(FLAT, Math.min(0.75, (flats - 0.56) * 9) * (1 - d / 15)); if (tn(x / 6, y / 6, 26) > 0.7) add(-9); } // tidal flats with drainage channels
@@ -211,7 +212,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
           add((tn(x / 60, y / 60, 62) - 0.5) * 10);
           if (tn(x / 22, y / 5, 32) > 0.74) add(5); // wind streaks
           if (lk < 0.011 && tn(x / 11, y / 11, 31) > 0.5 && fine > 0.42) { set(REED); add((fine - 0.5) * 30); }
-          if (lk < 0.0028) into(SHORE_DARK, 0.6);
+          if (lk < 0.014) into(LAKE_RIM, 0.6 * (1 - lk / 0.014)); if (lk < 0.0016) into(SHORE_DARK, 0.45);
           snowA = 0.9; const crack = Math.abs(tn(x / 26, y / 26, 33) - 0.5); const drift = tn(x / 34, y / 34, 34);
           if (drift > 0.55) { s0 = 240; s1 = 244; s2 = 248; } else { s0 = 200; s1 = 220; s2 = 236; if (crack < 0.012) { s0 = 160; s1 = 190; s2 = 216; } }
         } else if (rv < 0) {
@@ -281,8 +282,8 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
                 else if (ed < 0.55) { if (bh < 0.22) { set(TRACK); snowBase = 0.9; } else { set(HEDGE); add((fine - 0.5) * 22); snowBase = 0.55; } }
                 else {
                   const tone = FIELD_TONES[Math.floor(pick * 8.88) % 8]; set(tone);
-                  const along = idh > 0.5 ? a * FA : b * FB; const plough = tone === FIELD_TONES[5] ? 6 : 2.6;
-                  add((idh - 0.5) * 16 + (fine - 0.5) * 6 + Math.sin(along * 2.1) * plough + broad * 8);
+                  const along = idh > 0.5 ? a * FA : b * FB; const plough = tone === FIELD_TONES[5] ? 5 : 2.2;
+                  add((idh - 0.5) * 10 + (fine - 0.5) * 5 + Math.sin(along * 2.1) * plough + broad * 6);
                   if (ed < 1.3) add(-5); // the headland, a touch darker
                   relief = 0.7; snowBase = 0.97;
                   if ((idh * 389) % 1 > 0.9) { // a farmstead: house, barn and yard
@@ -300,7 +301,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
             const bg = at(B) + jit;
             if (riparian) { set(LUSH); dens = 0.62; kind = 1; }
             else if (bg > 0.64 && e < 0.4) {
-              blend(BOG, HEATH, (bg - 0.64) / 0.09); add((fine - 0.5) * 16 + broad * 16);
+              blend(BOG, HEATH, (bg - 0.64) / 0.09); add((fine - 0.5) * 11 + broad * 10);
               const pool = tn(x / 7, y / 7, 16) + (fine - 0.5) * 0.1; if (pool > 0.82) { set(POOL); snowBase = 0.9; } else if (pool > 0.77) into(SEDGE, 0.7); else if (tn(x / 9, y / 3, 17) > 0.72) add(-9);
               dens = 0.16; kind = 2;
             } else {
@@ -322,10 +323,10 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
             if (cr > thr) {
               treeAt = true; const grove = tn(x / 12, y / 12, 74) - 0.5; const hgt = cr - thr; const sun = (cr - cn) * 5.5 + 0.42 + grove * 0.5;
               if (kind === 2) blend(CONIFER, CONIFER_LIT, sun); else { blend(BROADLEAF, BROADLEAF_LIT, sun); if (grove > 0.14) into(BIRCH, (grove - 0.14) * 3.2); }
-              if (hgt < 0.045) add(-16); // the crown's shadowed rim
-              add(broad * 12 - Math.max(0, ao) * 260);
+              if (hgt < 0.045) add(-11); // the crown's shadowed rim
+              add(broad * 10 - Math.min(18, Math.max(0, ao) * 150));
               snowBase = kind === 2 ? 0.42 + (cr - cn) * 2.2 : 0.74; relief = 0.85;
-            } else if (cn > thr) { c0 *= 0.74; c1 *= 0.78; c2 *= 0.84; } // shadow cast on the ground
+            } else if (cn > thr) { c0 *= 0.8; c1 *= 0.84; c2 *= 0.9; } // shadow cast on the ground
           }
           // Shore: sandy beaches in the bays, dark cliffs on the headlands, shingle between.
           const coast = v < 13 ? tn(x / 75, y / 75, 80) : 0;
@@ -350,7 +351,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
         }
       }
       // Old-atlas finish: slight vignette and paper grain.
-      const rx = (x - cx) / 1500, ry = (y - cy) / 1100; const vg = rx * rx + ry * ry; const vig = 1 - 0.17 * (vg > 1 ? 1 : vg); const grain = ((Math.imul(px * 7919 + py * 104729, 2654435761) >>> 24) - 128) * 0.018;
+      const rx = (x - cx) / 1500, ry = (y - cy) / 1100; const vg = rx * rx + ry * ry; const vig = 1 - 0.08 * (vg > 1 ? 1 : vg); const grain = ((Math.imul(px * 7919 + py * 104729, 2654435761) >>> 24) - 128) * 0.01;
       LD[o] = c0 * vig + grain; LD[o + 1] = c1 * vig + grain; LD[o + 2] = c2 * vig + grain; LD[o + 3] = 255;
       SD[o] = s0; SD[o + 1] = s1; SD[o + 2] = s2; SD[o + 3] = snowA * 255;
     }
