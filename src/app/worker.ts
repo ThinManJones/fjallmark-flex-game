@@ -14,7 +14,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
   return {
     hour: s.hour, year: Math.min(s.year, D.END_YEAR), month: s.month, day: s.dayOfYear - MONTH_START[s.month] + 1, hourOfDay: s.hourOfDay, finished: s.finished,
     temp: s.temp, wind: s.wind, price: { ...s.price }, loadRatio: { ...s.loadRatio },
-    fastKrPerMwYear: s.fastPriceHour * 8760, fastSupplyMw: s.fastSupplyMw, fastOpen: s.year >= D.FAST_RESERVE_OPENS,
+    fastKrPerMwYear: s.fastPriceHour * 8760, fastSupplyMw: s.fastSupplyMw, fastOpen: s.reformOpen('fast'), localOpen: s.reformOpen('local'), reforms: s.reformList(),
     towns: s.towns.map((t) => {
       const freeSites = Object.fromEntries(smalls.map((a) => [a, s.year >= D.ASSETS[a].firstYear ? s.freeSites(t.spec.id, a) : 0]));
       return {
@@ -32,9 +32,9 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
     companies: s.companies.map((c) => {
       const l = c.ledger[s.year] ?? c.ledger[s.year - 1];
       const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0;
-      return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: c.staff, bankrupt: c.bankrupt, active: s.active(c), income12, distressed: c !== me && s.distressed(c), takeoverPrice: c !== me && s.active(c) ? s.takeoverPrice(c) - c.cash : 0, acquiredBy: c.acquiredBy };
+      return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: c.staff, bankrupt: c.bankrupt, active: s.active(c), income12, value: s.companyValue(c), assetValue: s.assetValue(c), startYear: c.startYear, distressed: c !== me && s.distressed(c), takeoverPrice: c !== me && s.active(c) ? s.takeoverPrice(c) - c.cash : 0, acquiredBy: c.acquiredBy };
     }),
-    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: D.FINANCE.creditLimit, batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations, incidents: manual ? me.incidents : [], stats: { ...me.stats, peakMw: Math.max(me.stats.peakMw, s.totalMw(me)) }, autopilot: { has: s.has(me, 'autopilot'), on: !!me.autoAssign }, readyUntil: me.ops.readyUntil, pushUntil: me.ops.pushUntil,
+    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: s.creditLimit(me), creditNext: s.ratedCredit(me), interestRate: s.interestRate(me), clawbacks: me.stats.clawbacks, lobbyCost: s.lobbyCost(me), batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations, incidents: manual ? me.incidents : [], stats: { ...me.stats, peakMw: Math.max(me.stats.peakMw, s.totalMw(me)) }, autopilot: { has: s.has(me, 'autopilot'), on: !!me.autoAssign }, readyUntil: me.ops.readyUntil, pushUntil: me.ops.pushUntil,
       assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { ...me.assign[t.id], ...me.assignNext[t.id] }])) as Record<string, Record<D.AssetType, D.Product>>,
       assignNow: me.assign, bids: me.bids,
       locked: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.locked(me, t.id, a)]))])) as Record<string, Record<D.AssetType, boolean>>,

@@ -457,3 +457,126 @@ test('takeover: a hand-run company deep in credit gets a bid; selling ends its r
     assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'part' }));
     assert.ok(me.cash > cash); assert.ok(sim.sites(me) < sites && sim.sites(me) > 0); assert.equal(me.acquiredBy, undefined); }
 });
+
+// ---------- reforms and lobbying ----------
+test('reforms: each game draws its own dates within a year of the plan, and only the nearest year is public', () => {
+  const years = new Set<number>();
+  for (let seed = 1; seed <= 12; seed++) {
+    const r = newGame(seed).reformList();
+    for (const x of r) { assert.equal(x.opened, false); assert.ok(Math.abs(x.expectedYear - D.REFORMS[x.id].baseYear) <= 1, `${x.id} seed ${seed}: ${x.expectedYear}`); }
+    years.add(r[0].expectedYear * 10_000 + r[1].expectedYear);
+  }
+  assert.ok(years.size >= 3, 'seeds give different expectations');
+  // A simulation built without the game setup keeps the plan exactly.
+  assert.deepEqual(bare('a').reformList().map((x) => x.expectedYear), [2017, 2019]);
+});
+for (const seed of [1, 2, 3]) test(`seed ${seed}: both reforms open within two years of the plan, and the markets follow them`, () => {
+  const sim = game(seed, 'careful');
+  for (const r of sim.reformList()) {
+    assert.ok(r.opened && r.openedAt, `${r.id} opened`); const [y, m] = r.openedAt!.split('-').map(Number); const off = y * 12 + m - 1 - D.REFORMS[r.id].baseYear * 12;
+    assert.ok(Math.abs(off) <= D.LOBBY.maxShiftMonths, `${r.id} opened ${r.openedAt}`);
+  }
+  const fast = Number(sim.reformList()[0].openedAt!.slice(0, 4));
+  assert.equal(sim.stats.filter((s) => s.year < fast).reduce((n, s) => n + s.fastKrPerMwYear, 0), 0, 'no fast reserve income before it opens');
+  assert.ok(sim.stats.find((s) => s.year === fast + 1)!.fastKrPerMwYear > 0);
+});
+test('lobbying: moves a reform, costs more each time, stops at two years from the plan and at the opening', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
+  const cash = a.cash; assert.equal(sim.lobbyCost(a), D.LOBBY.firstCost);
+  assert.ok(sim.act(a, { type: 'lobby', reform: 'local', direction: 'slower' }));
+  assert.equal(a.cash, cash - D.LOBBY.firstCost); assert.equal(sim.lobbyCost(a), D.LOBBY.firstCost + D.LOBBY.costStep); assert.equal(sim.lobbyCost(b), D.LOBBY.firstCost, 'the price rises per company');
+  assert.ok(sim.act(a, { type: 'lobby', reform: 'local', direction: 'slower' }));
+  assert.ok(sim.expectedYear('local') >= 2019 && sim.expectedYear('local') <= 2021); assert.equal(a.ledger[2012].lobbying, -(2 * D.LOBBY.firstCost + D.LOBBY.costStep));
+  assert.ok(sim.events.some((e) => /You lobby for a later start of local flexibility markets/.test(e.text)));
+  // Enough pushes hit the limit: two years before the plan, never more.
+  for (let k = 0; k < 9; k++) assert.ok(sim.act(b, { type: 'lobby', reform: 'fast', direction: 'faster' }));
+  assert.equal(sim.expectedYear('fast'), 2015);
+  until(sim, 2014, 11); assert.equal(sim.reformOpen('fast'), false); assert.equal(sim.canServe(a, 'battery', 'fast'), false);
+  until(sim, 2015, 0); sim.step(); assert.equal(sim.reformOpen('fast'), true); assert.equal(sim.reformList()[0].openedAt, '2015-01'); assert.equal(sim.canServe(a, 'battery', 'fast'), true);
+  const c2 = b.cash; assert.equal(sim.act(b, { type: 'lobby', reform: 'fast', direction: 'slower' }), false, 'an opened reform cannot be moved'); assert.equal(b.cash, c2);
+  b.cash = -sim.creditLimit(b); assert.equal(sim.act(b, { type: 'lobby', reform: 'local', direction: 'faster' }), false, 'no credit, no lobbying');
+  until(sim, 2021, 1); assert.equal(sim.reformOpen('local'), true, 'two pushes cannot delay it past 2020');
+});
+test('lobbying: rivals do it too, and say so', () => {
+  const said = [1, 2, 3].flatMap((seed) => game(seed, 'careful').events.filter((e) => /lobbies for/.test(e.text)).map((e) => e.text));
+  assert.ok(said.some((t) => /^Voltbjörn lobbies for an earlier start of the fast reserve/.test(t)), said.join(' | '));
+});
+
+// ---------- third rival and company value ----------
+test('Kilowatt & Söner: starts in 2014, trades, survives, and is a different company from Fjordflex', () => {
+  for (const seed of [1, 2, 3]) {
+    const sim = game(seed, 'careful'); const k = sim.company('kilowatt'); const f = sim.company('fjordflex');
+    assert.equal(k.startYear, 2014); assert.equal(k.ledger[2013], undefined, 'not in business before 2014');
+    assert.equal(k.bankrupt, false); assert.ok(sim.sites(k) >= 10, `sites ${sim.sites(k)}`);
+    const income = Object.values(k.ledger).reduce((n, l) => n + l.winter + l.tariff + l.fast + l.local + l.arbitrage, 0); assert.ok(income > 3_000_000, `income ${income}`);
+    // The discounter lives on small sites and half wages; Fjordflex on industrial plants.
+    assert.ok(sim.count(k, 'industry') < sim.count(f, 'industry')); assert.ok(k.wageFactor < f.wageFactor); assert.ok(k.aggression > f.aggression);
+    for (const t of sim.tenders) { const kb = t.offers.find((o) => o.name === k.name)?.bid; const fb = t.offers.find((o) => o.name === f.name)?.bid; if (kb !== undefined && fb !== undefined) assert.ok(kb <= fb, `${t.name}: Kilowatt ${kb}, Fjordflex ${fb}`); }
+  }
+});
+test('company value: cash plus what the assets would fetch, for every company', () => {
+  const sim = bare('a', 'b', 'c'); const [a, b, c] = sim.companies; sim.step();
+  a.cash = 5_000_000; b.cash = 6_000_000; c.cash = 1_000_000; a.holdings.T04.industry = 5; a.holdings.T04.battery = 1;
+  assert.equal(sim.companyValue(a), a.cash + sim.assetValue(a)); assert.equal(sim.companyValue(b), b.cash);
+  assert.equal(sim.assetValue(a), 5 * D.ASSETS.industry.recruitCost * D.TAKEOVER.siteValueShare + D.batteryResale(sim.year));
+  const ranked = [...sim.companies].sort((x, y) => sim.companyValue(y) - sim.companyValue(x)).map((x) => x.id);
+  assert.deepEqual(ranked, ['a', 'b', 'c'], 'assets outrank a slightly fuller till');
+});
+test('a rival that courts a hand-run company is not always the same one', () => {
+  const sim = new Simulation({ seed: 4, companies: [{ id: 'player', name: 'You', cash: 50_000_000 }, { id: 'r1', name: 'R1', bot: () => [] }, { id: 'r2', name: 'R2', bot: () => [], cash: 1_000_000 }, { id: 'r3', name: 'R3', bot: () => [], aggression: 2.5 }] });
+  const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9 }; me.staff = 12;
+  for (const t of D.TOWNS) me.holdings[t.id].freezer = 6;
+  const seen = new Set<string>(); let y = 0;
+  while (sim.year < 2016) { sim.step(); for (const n of me.negotiations) seen.add(n.rival); if (sim.year !== y) { y = sim.year; for (const t of D.TOWNS) me.holdings[t.id].freezer = 6; } }
+  assert.ok(seen.size >= 2, [...seen].join(','));
+});
+
+// ---------- bank credit ----------
+test('bank credit: reviewed each January against the assets, and interest climbs with the share in use', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
+  assert.equal(sim.creditLimit(a), D.FINANCE.creditLimit, 'a new company gets the base credit');
+  a.holdings.T04.battery = 3; a.holdings.T04.industry = 2;
+  assert.equal(sim.creditLimit(a), D.FINANCE.creditLimit, 'nothing changes before the review'); assert.ok(sim.ratedCredit(a) > D.FINANCE.creditLimit);
+  until(sim, 2013, 0); sim.step();
+  const expected = D.FINANCE.creditLimit + D.FINANCE.creditAssetShare * sim.assetValue(a);
+  assert.ok(Math.abs(sim.creditLimit(a) - expected) <= 50_000, `${sim.creditLimit(a)} vs ${expected}`); assert.equal(sim.creditLimit(b), D.FINANCE.creditLimit);
+  // A purchase the base credit would refuse goes through on the higher limit.
+  a.cash = -D.FINANCE.creditLimit; b.cash = -D.FINANCE.creditLimit;
+  assert.equal(sim.act(a, { type: 'recruit', town: 'T05', asset: 'freezer', count: 1 }), true); assert.equal(sim.act(b, { type: 'recruit', town: 'T05', asset: 'freezer', count: 1 }), false);
+  // Interest: the base rate on the first krona, more the deeper in.
+  a.cash = 1; assert.equal(sim.interestRate(a), D.FINANCE.interestBase);
+  a.cash = -0.2 * sim.creditLimit(a); const low = sim.interestRate(a); a.cash = -0.9 * sim.creditLimit(a); const high = sim.interestRate(a);
+  assert.ok(low > D.FINANCE.interestBase && high > low + 0.02 && high <= D.FINANCE.interestBase + D.FINANCE.interestSlope * 1.2, `${low} ${high}`);
+  const paid = (c: typeof a) => { c.ledger[sim.year].interest = 0; const m = sim.month; while (sim.month === m) sim.step(); return -c.ledger[2013].interest; };
+  a.holdings.T04.battery = 0; a.holdings.T04.industry = 0; a.pipeline = []; a.cash = -1_000_000; b.cash = -4_500_000; b.pipeline = [];
+  const pa = paid(a) / 1_000_000; b.ledger[2013].interest = 0; b.cash = -4_500_000; const pb = paid(b) / 4_500_000;
+  assert.ok(pb > pa * 1.3, `per krona borrowed: ${pa} light, ${pb} heavy`);
+  // The limit falls again when the assets are gone.
+  until(sim, 2014, 0); sim.step(); assert.equal(sim.creditLimit(a), D.FINANCE.creditLimit);
+});
+
+// ---------- baselines and clawbacks ----------
+test('clawback: without verified baselines a season in the winter reserve may be disputed; with them, never', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
+  b.research.done.push('baseline');
+  for (const c of [a, b]) { c.staff = 6; c.holdings[c === a ? 'T04' : 'T05'].industry = 1; c.assign[c === a ? 'T04' : 'T05'].industry = 'winter'; c.bids.winter.FM3 = 0.4; c.bids.winter.FM4 = 0.4; }
+  // Keep the one plant each: this test is about the settlement, not about customers moving.
+  const keep = (toYear: number) => { while (sim.year < toYear || sim.month < 6) { sim.step(); if (sim.hourOfDay === 0) { a.holdings.T04.industry = 1; b.holdings.T05.industry = 1; a.negotiations = []; b.negotiations = []; a.pipeline = []; b.pipeline = []; } } };
+  keep(2019);
+  const winter = (c: typeof a) => Object.values(c.ledger).reduce((n, l) => n + l.winter, 0);
+  assert.ok(winter(a) > 1_000_000 && winter(b) > 1_000_000, 'both earn in the winter reserve');
+  assert.ok(a.stats.clawbacks > 0, 'the company without baselines is clawed back at least once'); assert.equal(b.stats.clawbacks, 0);
+  assert.ok(a.stats.clawbacks < 0.35 * winter(a), 'a share of the pay, not all of it');
+  const told = sim.events.filter((e) => /claws back/.test(e.text));
+  assert.ok(told.length > 0 && told.every((e) => /pay for the season: .+\. Verified baselines would have settled it\./.test(e.text)), told[0]?.text);
+  // Once baselines are standard equipment nobody is clawed back.
+  const before = a.stats.clawbacks; keep(2023); assert.equal(a.stats.clawbacks, before);
+});
+test('baseline research: on the list from 2015, needs metering, and makes a delivery audit mild', () => {
+  const R = D.RESEARCH.baseline; assert.equal(R.availableFrom, 2015); assert.deepEqual(R.requires, ['metering']);
+  const mk = (withBaseline: boolean) => { const sim = bare('a'); const a = sim.companies[0]; sim.step(); a.holdings.T05.freezer = 8; if (withBaseline) a.research.done.push('baseline'); until(sim, 2013, 0); return { sim, a, inc: sim.raise(a, 'dilemma', undefined, 'audit')! }; };
+  const hard = mk(false); const soft = mk(true);
+  const cost = (x: typeof hard) => x.inc.options.find((o) => o.key === 'pay')!.cost!;
+  assert.ok(cost(soft) < 0.5 * cost(hard), `${cost(soft)} vs ${cost(hard)}`); assert.ok(/verified baselines/.test(soft.inc.text) && !/verified baselines/.test(hard.inc.text));
+  const cash = soft.a.cash; assert.ok(soft.sim.act(soft.a, { type: 'respond', id: soft.inc.id, choice: 'pay' })); assert.equal(cash - soft.a.cash, cost(soft), 'the mild price is the one charged');
+});

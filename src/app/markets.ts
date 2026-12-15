@@ -1,6 +1,6 @@
 // Markets window: which product each asset group serves, and the bids in the seasonal tenders.
 import './markets.css';
-import { ASSETS, ASSET_TYPES, FAST_RESERVE_OPENS, PRODUCTS, PRODUCT_LABEL, TOWNS, WINTER_RESERVE, type AssetType, type Product } from '../sim/data.ts';
+import { ASSETS, ASSET_TYPES, PRODUCTS, PRODUCT_LABEL, TOWNS, WINTER_RESERVE, type AssetType, type Product } from '../sim/data.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
 type Zone = 'FM3' | 'FM4';
@@ -15,12 +15,14 @@ const pct = (f: number) => `${Math.round(f * 100)}%`;
 const CHIP_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter reserve', fast: 'Fast reserve', local: 'Local market', trade: 'Price trading' };
 
 /** Why a product cannot be chosen for this asset right now. */
-function reason(asset: AssetType, product: Product, year: number): string {
+function reason(asset: AssetType, product: Product, s: Snapshot): string {
+  const year = s.year; const expected = (id: 'fast' | 'local') => s.reforms.find((r) => r.id === id)?.expectedYear ?? year;
   const A = ASSETS[asset];
   if (product === 'winter') return asset === 'industry' ? 'not available' : 'industry only';
   if (product === 'trade') return asset === 'battery' ? 'not available' : 'batteries only';
   if (product === 'tariff') return A.tariffService ? 'not available' : 'no tariff to cut';
-  if (product === 'fast') return !A.fastFactor ? 'too slow' : year < Math.max(FAST_RESERVE_OPENS, A.fastFromYear) ? `from ${Math.max(FAST_RESERVE_OPENS, A.fastFromYear)}` : 'not qualified yet';
+  if (product === 'fast') return !A.fastFactor ? 'too slow' : !s.fastOpen ? `expected ${Math.max(expected('fast'), asset === 'battery' ? 0 : A.fastFromYear)}` : asset !== 'battery' && year < A.fastFromYear ? `from ${A.fastFromYear}` : 'not qualified yet';
+  if (product === 'local' && !s.localOpen) return `expected ${expected('local')}`;
   return 'not available';
 }
 
@@ -64,7 +66,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
       const chips = PRODUCTS.map((p) => {
         const v = g.est[p]; const ok = v !== null && v !== undefined; const on = g.cur === p;
         const cls = ['chip', on ? 'on' : '', ok && g.best === p ? 'best' : '', queued === p && !on ? 'next' : ''].filter(Boolean).join(' ');
-        const sub = ok ? `<span class="v ${v! < 0 ? 'neg' : 'pos'}">${signed(v!)}/site/yr</span>` : `<small>${reason(g.asset, p, s.year)}</small>`;
+        const sub = ok ? `<span class="v ${v! < 0 ? 'neg' : 'pos'}">${signed(v!)}/site/yr</span>` : `<small>${reason(g.asset, p, s)}</small>`;
         const tag = on ? ' · now' : queued === p ? ' · next month' : ok && g.best === p ? ' · best' : '';
         return `<button class="${cls}" data-assign="${g.town}:${g.asset}:${p}" ${!ok || g.locked || on ? 'disabled' : ''} title="${esc(PRODUCT_LABEL[p])}">${CHIP_LABEL[p]}<small>${tag.slice(3)}</small>${sub}</button>`;
       }).join('');

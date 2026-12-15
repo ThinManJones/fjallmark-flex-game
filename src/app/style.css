@@ -127,3 +127,9 @@ b.neg, span.neg { color: #e89a86; } b.pos { color: var(--green); }
 #panel tr.take small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
 #panel tr.take button { font-size: 12px; padding: 3px 8px; }
 #panel tr.take button.risk { border-color: var(--amber); color: var(--amber); }
+
+/* Regulation and lobbying in the side panel */
+#panel .lobby { display: flex; gap: 6px; margin: 2px 0 8px; }
+#panel .lobby button { flex: 1; font-size: 12px; padding: 3px 8px; }
+#panel .lobby button.risk { border-color: var(--amber); color: var(--amber); }
+#panel table.league th, #panel table.league td { padding-right: 6px; white-space: nowrap; }

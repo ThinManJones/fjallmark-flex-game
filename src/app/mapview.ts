@@ -6,7 +6,7 @@ import { Ambient, type Roof } from './ambient.ts';
 import type { Snapshot } from './protocol.ts';
 
 export type Lens = 'loading' | 'price' | 'potential' | 'contracts' | 'value';
-export const COMPANY_COLORS: Record<string, number> = { player: 0xffb020, fjordflex: 0x2fa8ff, voltbjorn: 0xd05cff };
+export const COMPANY_COLORS: Record<string, number> = { player: 0xffb020, fjordflex: 0x2fa8ff, voltbjorn: 0xd05cff, kilowatt: 0x3ddc97 };
 const hex = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 const lerp = (a: number, b: number, t: number) => { const A = hex(a), B = hex(b); t = Math.min(1, Math.max(0, t)); return (Math.round(A[0] + (B[0] - A[0]) * t) << 16) | (Math.round(A[1] + (B[1] - A[1]) * t) << 8) | Math.round(A[2] + (B[2] - A[2]) * t); };
 // Each lens has its own hue family so they cannot be mistaken for each other or for the green terrain.
