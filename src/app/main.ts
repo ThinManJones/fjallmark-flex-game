@@ -35,7 +35,7 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 25%,${css(COMPANY_COLORS.fjordflex)} 25% 50%,${css(COMPANY_COLORS.voltbjorn)} 50% 75%,${css(COMPANY_COLORS.kilowatt)} 75%)`, ['you · Fjordflex · Voltbjörn · Kilowatt', '']],
 ];
 /** Width of the town panel that slides over the map's left edge, px. */
-const TOWN_PANEL_W = 336;
+const TOWN_PANEL_W = 360;
 const LENS_ICON: Record<Lens, string> = { loading: 'lensLoading', price: 'lensPrice', potential: 'lensPotential', value: 'lensValue', contracts: 'lensContracts' };
 const navIcon = icon;
 const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space or 1)', 24: 'One day per second (2)', 168: 'One week per second (3)', 720: 'One month per second (4)', 4380: 'Half a year per second (5)' };

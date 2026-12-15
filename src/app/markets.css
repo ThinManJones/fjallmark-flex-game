@@ -9,10 +9,10 @@
 #markets td, #markets th { vertical-align: middle; white-space: nowrap; }
 #markets td.l, #markets th.l { text-align: left; }
 #markets td.neg { color: #e89a86; } #markets td.zero { color: #56675f; } #markets td.pos { color: var(--green); }
-#markets td small { color: var(--muted); font-size: 10px; }
+#markets td small { color: var(--muted); font-size: 11.5px; }
 #markets .chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
-#markets .chip { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; padding: 3px 7px; min-width: 96px; font-size: 11.5px; text-align: left; }
-#markets .chip small { font-size: 10px; color: var(--muted); }
+#markets .chip { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; padding: 3px 7px; min-width: 96px; font-size: 13px; text-align: left; }
+#markets .chip small { font-size: 11.5px; color: var(--muted); }
 #markets .chip .v { font-variant-numeric: tabular-nums; }
 #markets .chip .v.neg { color: #e89a86; } #markets .chip .v.pos { color: var(--green); }
 #markets .chip.on { background: var(--amber); border-color: var(--amber); color: #1b1608; font-weight: 600; }
@@ -20,17 +20,17 @@
 #markets .chip.best:not(.on) { border-color: var(--green); }
 #markets .chip.next { box-shadow: inset 0 0 0 1px var(--amber); }
 #markets .chip:disabled { opacity: .45; }
-#markets .lock { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--amber); border-radius: 3px; color: var(--amber); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+#markets .lock { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--amber); border-radius: 3px; color: var(--amber); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
 #markets .tenders { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 8px; }
 #markets .tender { border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; background: #18231f; }
-#markets .tender h4 { margin: 0 0 6px; font: 400 14px Georgia, serif; font-variant: small-caps; letter-spacing: .06em; color: var(--paper); }
-#markets .tender h4 small { color: var(--muted); font: 11px "Segoe UI", system-ui, sans-serif; letter-spacing: 0; font-variant: normal; margin-left: 6px; }
+#markets .tender h4 { margin: 0 0 6px; font: 400 14.5px Georgia, serif; font-variant: small-caps; letter-spacing: .06em; color: var(--paper); }
+#markets .tender h4 small { color: var(--muted); font: 13px "Segoe UI", system-ui, sans-serif; letter-spacing: 0; font-variant: normal; margin-left: 6px; }
 #markets .tender input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--amber); }
 #markets .bidline { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
 #markets .bidline span { color: var(--muted); }
-#markets .tender table { margin-top: 8px; font-size: 12px; }
+#markets .tender table { margin-top: 8px; font-size: 13.5px; }
 #markets .tender tr.me td { color: var(--amber); font-weight: 600; }
-#markets .reading { margin-top: 6px; font-size: 12px; }
+#markets .reading { margin-top: 6px; font-size: 13.5px; }
 #markets .reading.bad { color: #e89a86; } #markets .reading.good { color: var(--green); }
 
 #markets .note.autop { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 10px; }
