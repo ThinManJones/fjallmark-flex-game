@@ -15,7 +15,7 @@ export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { u
     const t = e.target as HTMLElement; const s = t.closest<HTMLElement>('[data-sort]');
     if (s) { sort = s.dataset.sort as Sort; last = ''; if (snap) api.update(snap, sel); return; }
     const row = t.closest<HTMLElement>('[data-town]'); if (!row) return;
-    onPick(row.dataset.town || undefined);
+    onPick(row.dataset.town === sel ? undefined : row.dataset.town);
   });
   const api = {
     update(s: Snapshot, selected?: string): void {
@@ -28,7 +28,7 @@ export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { u
       });
       rows.sort((a, b) => sort === 'name' ? a.spec.name.localeCompare(b.spec.name, 'sv') : sort === 'free' ? b.t.freeMw - a.t.freeMw : sort === 'mine' ? b.mine - a.mine || b.pend - a.pend || b.t.gridValue - a.t.gridValue : b.t.gridValue - a.t.gridValue);
       const maxMw = Math.max(1, ...rows.map((r) => r.mine + r.rival + r.t.freeMw));
-      const html = `<button class="town-row home${selected ? '' : ' on'}" data-town="">${icon('company')}<span class="tn">Your company</span><small>overview</small></button>` + rows.map(({ t, spec, mine, rival, pend }) => {
+      const html = rows.map(({ t, spec, mine, rival, pend }) => {
         const lv = gvLevel(t.gridValue); const peak = Math.min(1.25, t.stress);
         const badge = t.activeNow ? `<em class="bd hot" title="Local flexibility is being called right now">called</em>` : t.marketOpen ? `<em class="bd mk" title="Local flexibility market open this winter">market</em>` : t.localAnnounced ? `<em class="bd mk" title="Tender announced for 1 November">tender</em>` : '';
         const w = (mw: number) => `${(100 * mw / maxMw).toFixed(1)}%`;

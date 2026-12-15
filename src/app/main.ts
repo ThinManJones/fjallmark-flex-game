@@ -34,6 +34,8 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['value', 'Grid value', 'Where helping the grid pays. Strained transformers pay more for flexibility.', 'linear-gradient(90deg,#cfd4d2,#ff4fa3,#b3002d)', ['little', 'a lot']],
   ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 25%,${css(COMPANY_COLORS.fjordflex)} 25% 50%,${css(COMPANY_COLORS.voltbjorn)} 50% 75%,${css(COMPANY_COLORS.kilowatt)} 75%)`, ['you · Fjordflex · Voltbjörn · Kilowatt', '']],
 ];
+/** Width of the town panel that slides over the map's left edge, px. */
+const TOWN_PANEL_W = 336;
 const LENS_ICON: Record<Lens, string> = { loading: 'lensLoading', price: 'lensPrice', potential: 'lensPotential', value: 'lensValue', contracts: 'lensContracts' };
 const navIcon = icon;
 const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space)', 24: 'One day per second', 168: 'One week per second', 720: 'One month per second', 4380: 'Half a year per second' };
@@ -57,9 +59,10 @@ function buildChrome(): void {
   document.body.appendChild(menu);
   const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
   bell = createBell($('bell-btn'), drawer);
-  towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
+  towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
   const lenses = document.createElement('div'); lenses.id = 'lenses'; lenses.innerHTML = LENSES.map(([k, l]) => `<button data-l="${k}" data-label="${l} (${LENSES.findIndex((x) => x[0] === k) + 1})" aria-label="${l}">${icon(LENS_ICON[k])}</button>`).join(''); $('map').appendChild(lenses);
   const hud = document.createElement('div'); hud.id = 'hud'; $('map').appendChild(hud);
+  const townPanel = document.createElement('div'); townPanel.id = 'townpanel'; townPanel.className = 'side'; $('map').appendChild(townPanel); $('panel').classList.add('side');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
   alerts.addEventListener('pointerdown', (e) => {
@@ -113,6 +116,9 @@ function buildChrome(): void {
     else if (t === $('postmortem') || t.closest('[data-close]')) $('postmortem').className = '';
   });
   $('panel').addEventListener('pointerdown', onAct);
+  townPanel.addEventListener('pointerdown', (e) => { e.stopPropagation(); onAct(e); });
+  townPanel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && map.selected && snap && !document.querySelector('.modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #bell.open, #menu.open')) { map.selected = undefined; renderPanel(snap); towns.update(snap, undefined); } });
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
   $('portfolio').addEventListener('pointerdown', (e) => {
     if (e.target === $('portfolio') || (e.target as HTMLElement).closest('[data-close]')) { portfolioOpen = false; renderPortfolio(); return; }
@@ -406,10 +412,10 @@ function offers(s: Snapshot, townId: string): string {
 const fastYear = (s: Snapshot): number => s.reforms.find((r) => r.id === 'fast')?.expectedYear ?? s.year;
 function renderPanel(s: Snapshot): void {
   const sel = map.selected && s.towns.find((t) => t.id === map.selected);
-  const el = $('panel'); const top = el.scrollTop; const key = sel ? sel.id : '';
-  if (!sel) {
-    el.innerHTML = companyBlock(s); el.scrollTop = key === panelKey ? top : 0; panelKey = key; return;
-  }
+  { const c = $('panel'); const ctop = c.scrollTop; c.innerHTML = companyBlock(s); c.scrollTop = ctop; }
+  const el = $('townpanel'); const top = el.scrollTop; const key = sel ? sel.id : '';
+  $('map').classList.toggle('town-open', !!sel);
+  if (!sel) { panelKey = ''; return; }
   const spec = TOWNS.find((t) => t.id === sel.id)!; const hub = HUBS.find((h) => h.id === spec.hub)!; const load = sel.demandMw / sel.limitMw;
   const peak = Math.min(1.25, sel.stress); const lv = gvLevel(sel.gridValue);
   const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk">local market open · wants ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk">tender on 1 November · ${sel.needMw.toFixed(1)} MW</i>` : '';
@@ -417,7 +423,7 @@ function renderPanel(s: Snapshot): void {
   const holders = s.companies.filter((c) => sel.mwByCompany[c.id] > 0); const total = holders.reduce((n, c) => n + sel.mwByCompany[c.id], 0) + sel.freeMw;
   const share = `<div class="sharebar">${holders.map((c) => `<i style="width:${(sel.mwByCompany[c.id] / Math.max(0.1, total) * 100).toFixed(1)}%;background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}" title="${esc(c.id === 'player' ? 'You' : c.name)}: ${sel.mwByCompany[c.id].toFixed(1)} MW"></i>`).join('')}</div>
     <div class="sharekey">${holders.map((c) => `<span><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)} <b>${sel.mwByCompany[c.id].toFixed(1)}</b></span>`).join('')}<span><i class="dot free"></i>Unsigned <b>${sel.freeMw.toFixed(1)}</b></span></div>`;
-  el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}</span></div><button class="x" data-act="home" title="Back to your company" aria-label="Back to your company">${icon('x')}</button></div>
+  el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}</span></div><button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button></div>
     <div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${speed === 0 ? `${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW now` : `${sel.limitMw.toFixed(0)} MW limit`}</b></div>
       <div class="gauge" title="Highest loading last year, against the transformer limit"><i class="${peak > 1 ? 'over' : peak > 0.85 ? 'warn' : ''}" style="width:${(peak / 1.25 * 100).toFixed(0)}%"></i><u></u></div>
       <div class="fine"><span>Peak last year ${(sel.stress * 100).toFixed(0)}% of limit</span>${sel.reinforceYear ? `<span class="warnc">new transformer ${sel.reinforceYear}</span>` : ''}</div>
@@ -433,7 +439,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   { const k = snap.year * 12 + snap.month; if (hist[hist.length - 1]?.k !== k) hist.push({ k, cash: snap.companies[0].cash }); }
   let force = false;
-  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town); force = true; } }
+  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap); renderHud(snap);
   const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); rivals.update(snap); policy.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
   markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap);
