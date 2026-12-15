@@ -64,7 +64,18 @@ export const RELEASE_FEE_SHARE = 0.2;
 
 /** Fast reserve: unsaturated value in kr per MW per year. WIKI: ~4.5M theoretical at 2021-23 prices. */
 export const fastReserveBase = byYear({ 2017: 1_500_000, 2018: 1_800_000, 2019: 2_200_000, 2020: 2_800_000, 2021: 3_500_000, 2026: 3_500_000 });
+/** Year the fast reserve opens in a game without regulatory uncertainty; each game draws its own date around it (see REFORMS). */
 export const FAST_RESERVE_OPENS = 2017;
+export type ReformId = 'fast' | 'local';
+/** Market reforms. Each game draws the real date within spreadMonths of the base year; companies only ever see the nearest year. */
+export const REFORMS: Record<ReformId, { name: string; short: string; baseYear: number; opened: string }> = {
+  fast: { name: 'Fast reserve opens to batteries and loads', short: 'the fast reserve', baseYear: 2017, opened: 'Riksnätet opens the fast frequency reserve to batteries, and to aggregated loads that pass prequalification.' },
+  local: { name: 'Local flexibility markets', short: 'local flexibility markets', baseYear: 2019, opened: 'Grid companies may now buy local flexibility where transformers run hot.' },
+};
+export const REFORM_IDS = Object.keys(REFORMS) as ReformId[];
+/** Lobbying moves a reform that has not opened yet. Each attempt by the same company costs more; nobody can push a date further than maxShiftMonths from its base year. */
+export const LOBBY = { spreadMonths: 12, firstCost: 600_000, costStep: 200_000, shiftMonths: [3, 9] as [number, number], maxShiftMonths: 24 };
+export const lobbyCost = (timesBefore: number): number => LOBBY.firstCost + LOBBY.costStep * timesBefore;
 export const FAST_RESERVE_NEED_MW = 60;       // regional share of the TSO need. WIKI: need is flat over time
 export const FAST_SATURATION_EXPONENT = 1.3;
 /** Fast reserve supply from everyone who is not a modelled company (hydro, other batteries), MW. WIKI: ~8x overhang by 2026. */
@@ -97,7 +108,7 @@ export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
 export const LOCAL_MARKET = { opens: 2019, krPerMwSeason: 400_000, activationKrPerMwh: 3_000, hotspotActivationKrPerMwh: 16_000, penaltyKrPerMwh: 6_000, maxCallHoursPerDay: 2, openAboveLoading: 0.95 };
 export const DSO = { connectionCapOverLimit: 1.08, reinforceAfterUnservedHours: 20, reinforceLeadYears: 4, reinforceFactor: 1.3 };
 
-export const FINANCE = { startCash: 5_000_000, creditLimit: 5_000_000, interest: 0.06, staffCostPerYear: 700_000, overheadPerYear: 150_000, monthsBelowLimitToBankrupt: 3, sitesPerStaff: 15, mwPerStaff: 20, founders: 2, recruitsPerStaffPerMonth: 2 };
+export const FINANCE = { startCash: 5_000_000, creditLimit: 5_000_000, /** The bank adds this share of what contracts and batteries are worth, re-rated once a year. */ creditAssetShare: 0.5, /** Yearly interest on used credit: from interestBase on the first krona to interestBase + interestSlope with the whole limit drawn. */ interest: 0.06, interestBase: 0.05, interestSlope: 0.05, staffCostPerYear: 700_000, overheadPerYear: 150_000, monthsBelowLimitToBankrupt: 3, sitesPerStaff: 15, mwPerStaff: 20, founders: 2, recruitsPerStaffPerMonth: 2 };
 export const CHURN = { basePerMonth: 0.004, perActivationHour: 0.0005 };
 /** Customers only leave for another company's offer. The holder can match it (always works), talk them round (a gamble) or let them go. */
 export const RETENTION = { noticeMonths: 1, bonusShare: 0.5, talkChance: { offer: 0.5, fatigue: 0.3 } };
@@ -137,11 +148,12 @@ export const BACKBONE = { source: { id: 'TS', name: 'Fjällkraft hydro', x: 1120
 /** krPerMwSeason in WINTER_RESERVE and LOCAL_MARKET are ceiling prices: tenders are pay-as-bid at a fraction of them. */
 export const BID = { min: 0.3, max: 1, default: 0.7 };
 /** Whether an asset type can serve a product at all in a given year (research may still be needed for loads in the fast reserve). */
-export function eligible(asset: AssetType, product: Product, year: number): boolean {
+/** open says which reforms have happened in this game; without it the base years apply. Batteries are ready the day the fast reserve opens, loads once their controls are fast enough. */
+export function eligible(asset: AssetType, product: Product, year: number, open?: Record<ReformId, boolean>): boolean {
   const A = ASSETS[asset];
   if (product === 'winter') return asset === 'industry';
-  if (product === 'fast') return A.fastFactor > 0 && year >= Math.max(FAST_RESERVE_OPENS, A.fastFromYear);
-  if (product === 'local') return year >= LOCAL_MARKET.opens;
+  if (product === 'fast') return A.fastFactor > 0 && (open ? open.fast && (asset === 'battery' || year >= A.fastFromYear) : year >= Math.max(FAST_RESERVE_OPENS, A.fastFromYear));
+  if (product === 'local') return open ? open.local : year >= LOCAL_MARKET.opens;
   if (product === 'tariff') return A.tariffService;
   return asset === 'battery';
 }
@@ -153,6 +165,7 @@ export const GENERAL_AVAILABILITY_YEARS = 5;
 export const RESEARCH: Record<ResearchId, ResearchSpec> = {
   metering: { name: 'Hourly remote metering', description: 'Replace monthly manual readings with hourly remote meters at every customer.', effect: 'Customers deliver far more reliably when called, so fewer penalties.', cost: 600_000, months: 6, availableFrom: 2012 },
   platform: { name: 'Control platform', description: 'One system to dispatch every site instead of phone calls and spreadsheets.', effect: 'Each employee can run twice as many sites and megawatts.', cost: 1_800_000, months: 9, availableFrom: 2014, requires: ['metering'] },
+  baseline: { name: 'Verified baselines and submetering', description: 'A meter on the flexible load itself, and a baseline method the buyers have signed off.', effect: 'Buyers can no longer claw back part of a season\'s pay from the winter reserve or a local market, and delivery audits become mild.', cost: 500_000, months: 6, availableFrom: 2015, requires: ['metering'] },
   forecasting: { name: 'Load and weather forecasting', description: 'Predict what each customer can deliver before promising it.', effect: 'Halves delivery shortfalls and the customer fatigue from activations.', cost: 400_000, months: 5, availableFrom: 2015, requires: ['metering'] },
   fastPrequal: { name: 'Fast reserve prequalification for loads', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads.', effect: 'Freezers, heat pumps and EV chargers may be assigned to the fast frequency reserve. Batteries never need this.', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
   onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers.', effect: 'Installation and testing of new customers take 40% less time and tests fail half as often.', cost: 500_000, months: 5, availableFrom: 2018, requires: ['platform'] },
@@ -218,10 +231,15 @@ export const TAKEOVER = {
   /** A rival bids for a hand-run company once it has used this share of its bank credit; at most one bid per cooldown. */
   bidWhenCreditUsed: 0.5, bidCooldownDays: 300, bidValueShare: 0.6,
 };
+/** Without verified baselines, a buyer may dispute a season's deliveries afterwards and take back part of what it paid for that season. */
+export const CLAWBACK = { chance: 0.4, share: [0.1, 0.3] as [number, number], minKr: 15_000,
+  reasons: ['the meters could not tell the response from the ordinary swings in load', 'the baseline was set from too few days', 'the rebound after each activation was counted against the delivery', 'two sites behind one meter were paid as if each had delivered'] };
+/** How much milder a delivery audit is for a company with verified baselines. */
+export const AUDIT_WITH_BASELINE = { costFactor: 0.35, luck: 0.85, outFactor: 0.33 };
 export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid';
 export interface IncidentOption { key: string; label: string; detail: string; cost?: number }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
-export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
 
 /** What one answer to a dilemma does. Costs are months of the company's average income, never below floor (kr). */
 export interface Effect { costMonths?: number; floor?: number; /** Customers of the affected group that leave for good. */ loseSites?: number;

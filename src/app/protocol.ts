@@ -1,7 +1,8 @@
 import type { AssetType, Incident, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
-import type { Action, Ledger, Pending, Negotiation } from '../sim/sim.ts';
-export interface PlayerSnap { manual: boolean; staff: number; staffRequired: number; recruitsLeft: number; creditLimit: number; batteryPrice: number; /** Net kr earned per town and asset type, this year so far and last year. */
+import type { Action, Ledger, Pending, Negotiation, ReformView } from '../sim/sim.ts';
+export type { ReformView } from '../sim/sim.ts';
+export interface PlayerSnap { manual: boolean; staff: number; staffRequired: number; recruitsLeft: number; /** Bank credit this year (kr), what the bank would grant at the next January review, and the yearly interest rate on the credit in use right now. */ creditLimit: number; creditNext: number; interestRate: number; /** Total clawed back by buyers so far, kr. */ clawbacks: number; /** Price of the player's next lobbying attempt, kr. */ lobbyCost: number; batteryPrice: number; /** Net kr earned per town and asset type, this year so far and last year. */
   perf: Record<string, Record<AssetType, { thisYear: number; lastYear: number }>>; batteryResale: number; releaseFeeShare: number;
   /** Signed or ordered, not yet earning. readyHour is on the same clock as Snapshot.hour. */
   /** The product chosen for each group (town, asset type), including a change that waits for the next month start. */
@@ -13,7 +14,7 @@ export interface PlayerSnap { manual: boolean; staff: number; staffRequired: num
   /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
   locked: Record<string, Record<AssetType, boolean>>;
   research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
-  pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; /** Running totals for the end-of-run summary. */ stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number }; /** Market autopilot: whether the company has the tool, and whether it is switched on. */ autopilot: { has: boolean; on: boolean }; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
+  pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; /** Running totals for the end-of-run summary. */ stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number; clawbacks: number }; /** Market autopilot: whether the company has the tool, and whether it is switched on. */ autopilot: { has: boolean; on: boolean }; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
 export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
   /** Last year's highest transformer loading (1 = at limit) and the income multiplier it gives peak shaving (0.1 to 2). */
   stress: number; gridValue: number;
@@ -29,7 +30,7 @@ export interface TownSnap { id: string; demandMw: number; limitMw: number; marke
   localAnnounced: boolean;
   /** The player's sites and batteries here that are signed or ordered but not yet earning. */
   pendingMine: Record<AssetType, number> }
-export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number;
+export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number; /** Cash plus what contracts, batteries and orders would fetch, kr: the league table ranks by it. */ value: number; /** What the contracts, batteries and orders alone would fetch, kr. */ assetValue: number; startYear: number;
   /** Short of cash: the player can buy this rival for takeoverPrice (kr). */ distressed: boolean; takeoverPrice: number; /** Name of the company that bought it; it no longer trades. */ acquiredBy?: string }
 export interface Snapshot {
   /** The game stopped by itself because an event needs the player's decision. */
@@ -38,7 +39,9 @@ export interface Snapshot {
   ending?: { kind: 'finished' | 'sold'; buyer?: string; price?: number };
   hour: number; year: number; month: number; day: number; hourOfDay: number; finished: boolean;
   temp: number; wind: number; price: { FM3: number; FM4: number }; loadRatio: { FM3: number; FM4: number };
-  fastKrPerMwYear: number; fastSupplyMw: number; fastOpen: boolean;
+  fastKrPerMwYear: number; fastSupplyMw: number; fastOpen: boolean; localOpen: boolean;
+  /** Market reforms as the public knows them: the expected year, never the exact date, until they have opened. */
+  reforms: ReformView[];
   towns: TownSnap[]; companies: CompanySnap[]; player: PlayerSnap;
   /** Latest result of each seasonal tender (winter reserve per zone, local market per town). */
   tenders: TenderResult[];

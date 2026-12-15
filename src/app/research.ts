@@ -29,6 +29,7 @@ export function researchSummary(s: Snapshot): string {
 const ICONS: Record<string, string> = {
   metering: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M7 17h10M12 5v2"/>',
   platform: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M7 12l3-3 3 2 4-4"/>',
+  baseline: '<path d="M3 17h18" stroke-dasharray="2.5 2.5"/><path d="M3 13c3 0 3-7 6-7s3 9 6 9 3-4 6-4"/><path d="M16 4l2 2 3.5-3.5"/>',
   forecasting: '<path d="M4 18c3-9 6-9 8-4s5 3 8-8"/><path d="M4 21h16M17 3v4M15 5h4"/>',
   fastPrequal: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
   onboarding: '<rect x="4" y="9" width="10" height="10" rx="1.5"/><path d="M7 9V6a2 2 0 014 0v3M14 14h3a3 3 0 003-3V5M18 7l2-2 2 2"/>',

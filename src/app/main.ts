@@ -1,5 +1,5 @@
 // Page wiring: top bar, lenses, news feed, side panel and the link to the simulation worker.
-import { ASSETS, POACH, RETENTION, ASSET_TYPES, FAST_RESERVE_NEED_MW, FAST_RESERVE_OPENS, FINANCE, HUBS, START_YEAR, TOWNS, leadMonths } from '../sim/data.ts';
+import { ASSETS, POACH, RETENTION, ASSET_TYPES, FAST_RESERVE_NEED_MW, FINANCE, HUBS, START_YEAR, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
@@ -21,6 +21,8 @@ const map = new MapView();
 const markets = createMarkets(send); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
 /** Rival the player has pressed Buy on once; a second press confirms. */
 let takeArmed = '';
+/** The lobbying button pressed once ('fast:faster'), waiting for the confirming press. */
+let lobbyArmed = '';
 let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0; /** Speed to return to once the player has answered the event that paused the game. */ let resumeSpeed = 0;
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
@@ -29,7 +31,7 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['price', 'Prices', 'Wholesale price in each zone, and towns where the grid company is buying local flexibility.', 'linear-gradient(90deg,#f1e4ff,#a66bff,#4a1fb8)', ['0', '1,300 kr/MWh']],
   ['potential', 'Flexibility potential', 'Flexible customers nobody has signed yet. Bigger halo, more megawatts.', 'linear-gradient(90deg,#25d6e833,#25d6e8)', ['little', 'a lot']],
   ['value', 'Grid value', 'Where helping the grid pays. Strained transformers pay more for flexibility.', 'linear-gradient(90deg,#cfd4d2,#ff4fa3,#b3002d)', ['little', 'a lot']],
-  ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 33%,${css(COMPANY_COLORS.fjordflex)} 33% 66%,${css(COMPANY_COLORS.voltbjorn)} 66%)`, ['you · Fjordflex · Voltbjörn', '']],
+  ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 25%,${css(COMPANY_COLORS.fjordflex)} 25% 50%,${css(COMPANY_COLORS.voltbjorn)} 50% 75%,${css(COMPANY_COLORS.kilowatt)} 75%)`, ['you · Fjordflex · Voltbjörn · Kilowatt', '']],
 ];
 
 // Line icons for the top bar (24 x 24, stroke only), in the same style as the research tree.
@@ -105,8 +107,10 @@ function buildChrome(): void {
   });
   $('panel').addEventListener('pointerdown', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-take]');
-    if (b && !b.disabled) { e.stopPropagation(); const id = b.dataset.take!; if (takeArmed === id) { takeArmed = ''; send({ type: 'act', action: { type: 'takeover', target: id } }); } else { takeArmed = id; if (snap) renderPanel(snap); } return; }
-    if (takeArmed) takeArmed = '';
+    if (b && !b.disabled) { e.stopPropagation(); lobbyArmed = ''; const id = b.dataset.take!; if (takeArmed === id) { takeArmed = ''; send({ type: 'act', action: { type: 'takeover', target: id } }); } else { takeArmed = id; if (snap) renderPanel(snap); } return; }
+    const l = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-lobby]');
+    if (l && !l.disabled) { e.stopPropagation(); takeArmed = ''; const id = l.dataset.lobby!; if (lobbyArmed === id) { lobbyArmed = ''; const [reform, direction] = id.split(':') as ['fast' | 'local', 'faster' | 'slower']; send({ type: 'act', action: { type: 'lobby', reform, direction } }); } else { lobbyArmed = id; if (snap) renderPanel(snap); } return; }
+    if (takeArmed) takeArmed = ''; if (lobbyArmed) lobbyArmed = '';
     onAct(e);
   });
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
@@ -145,7 +149,7 @@ function postMortem(s: Snapshot): void {
   const costs = LEDGER_ROWS.slice(5).map(([k, l]) => ({ l, kr: k === 'capex' ? bought : -total(k) })).filter((c) => c.kr > 500).sort((a, b) => b.kr - a.kr);
   const spent = costs.reduce((n, c) => n + c.kr, 0);
   const why: string[] = [];
-  if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The fast reserve and price trading brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the fast reserve opens in ${FAST_RESERVE_OPENS}.`);
+  if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The fast reserve and price trading brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the fast reserve opens (${fastYear(s)}).`);
   if (-total('staff') > income) why.push(`Salaries of ${money(-total('staff'))} were higher than your total income of ${money(income)}. The portfolio was too small, or in towns that pay too little, to carry the team.`);
   if (-total('penalties') > 0.15 * income) why.push(`Penalties for failed delivery cost ${money(-total('penalties'))}. Understaffing and early, unreliable equipment are the usual causes.`);
   if (-total('interest') > 0.08 * spent) why.push(`Interest on the overdraft cost ${money(-total('interest'))}: the company lived on credit for a long time.`);
@@ -172,6 +176,7 @@ function announce(s: Snapshot): void {
   const r = s.result; if (!r) return; const a = r.action;
   if (a.type === 'setStaff' || a.type === 'bid') return;
   if (a.type === 'takeover') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that takeover.', !r.ok, 6000); return; }
+  if (a.type === 'lobby') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The lobbying could not be paid for, or the reform has already happened.', !r.ok, 6000); return; }
   if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Market autopilot research first.', !r.ok); return; }
   if (a.type === 'respond') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that.', !r.ok, 5000); if (r.ok) resumeIfClear(s); return; }
   if (a.type === 'negotiate') { resumeIfClear(s); const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
@@ -186,7 +191,7 @@ function announce(s: Snapshot): void {
 }
 
 const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['arbitrage', 'Battery price trading'],
-  ['penalties', 'Penalties for failed delivery'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['capex', 'Batteries bought']];
+  ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['capex', 'Batteries bought']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 function renderFinance(): void {
   const el = $('finance'); el.className = financeOpen ? 'open' : ''; if (!financeOpen || !snap) return;
@@ -200,7 +205,7 @@ function renderFinance(): void {
     <tr class="group"><td colspan="${shown.length + 1}">Income</td></tr>${LEDGER_ROWS.slice(0, 5).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
     <tr class="group"><td colspan="${shown.length + 1}">Costs</td></tr>${LEDGER_ROWS.slice(5).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
     ${row('Result', net, 'total')}${row('Cash at year end', (y) => p.cashAtYearEnd[y] ?? (y === snap!.year ? snap!.companies[0].cash : 0), 'total')}</table>
-    <div class="note">The bank lends up to ${money(p.creditLimit)} at ${(FINANCE.interest * 100).toFixed(0)}% interest. Three months beyond that limit means bankruptcy.</div></div>`;
+    <div class="note">The bank lends up to ${money(p.creditLimit)} this year, more as your contracts and batteries grow, at ${(FINANCE.interestBase * 100).toFixed(0)} to ${((FINANCE.interestBase + FINANCE.interestSlope) * 100).toFixed(0)}% interest depending on how much of it you use. Three months beyond the limit means bankruptcy.</div></div>`;
 }
 const gvWord = (v: number) => (v < 0.4 ? 'low' : v < 0.9 ? 'medium' : v < 1.5 ? 'high' : 'very high');
 const gvClass = (v: number) => `gv${v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3}`;
@@ -308,7 +313,8 @@ function companyBlock(s: Snapshot): string {
   const p = s.player; const me = s.companies[0]; if (!p.manual) return '';
   if (me.bankrupt) return '<h2>Your company</h2><div class="note warn">Bankrupt. Press Restart to try again.</div>';
   const monthly = (p.staff * FINANCE.staffCostPerYear + FINANCE.overheadPerYear) / 12;
-  return `<h2>Your company</h2><div class="kv"><span>Cash</span><b>${money(me.cash)}</b></div><div class="kv"><span>Bank credit left</span><b>${money(Math.max(0, me.cash + p.creditLimit) - Math.max(0, me.cash))}</b></div>
+  return `<h2>Your company</h2><div class="kv"><span>Cash</span><b>${money(me.cash)}</b></div><div class="kv"><span>Bank credit left</span><b>${money(Math.max(0, me.cash + p.creditLimit) - Math.max(0, me.cash))} of ${money(p.creditLimit)}</b></div>
+    <div class="kv" title="The bank lends more against contracts and batteries, and reviews the limit every January. Interest climbs the more of the limit you use."><span>Interest on credit${me.cash < 0 ? '' : ' if used'}</span><b class="${p.interestRate > 0.08 ? 'neg' : ''}">${(p.interestRate * 100).toFixed(1)}%</b></div>${Math.abs(p.creditNext - p.creditLimit) >= 100_000 ? `<div class="note${p.creditNext < p.creditLimit ? ' warn' : ''}">At the January review the bank will ${p.creditNext > p.creditLimit ? 'raise' : 'cut'} your credit to about ${money(p.creditNext)}.</div>` : ''}
     <div class="kv"><span>Staff</span><b><button class="mini" data-act="staff:-1" ${p.staff <= FINANCE.founders ? 'disabled' : ''}>−</button> ${p.staff} <button class="mini" data-act="staff:1">+</button></b></div>
     <div class="kv"><span>Needed to run the portfolio</span><b>${p.staffRequired}</b></div><div class="kv"><span>Contracts you can still sign this month</span><b>${p.recruitsLeft}</b></div>
     ${runway(s)}<div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
@@ -348,24 +354,36 @@ function offers(s: Snapshot, townId: string): string {
       <small>${perYear(t.estimate[a])} at today's prices · earning after ~${leadMonths(a, s.year)} months of installation and testing</small></div><button data-act="recruit:${townId}:${a}" ${why ? 'disabled' : ''} ${riskAttr(s, why, A.recruitCost, leadMonths(a, s.year))}>${why || `Sign · ${money(A.recruitCost)}`}</button></div>`;
   }).join('');
   const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
-  return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${mine.battery ? ` <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">Sell one</button>` : ''}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}${s.year < FAST_RESERVE_OPENS ? ` · earns little before ${FAST_RESERVE_OPENS}` : ''}</small>${pipeFor(s, townId, 'battery').map((q) => pipeBar(q, s)).join('')}
+  return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${mine.battery ? ` <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">Sell one</button>` : ''}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}${!s.fastOpen ? ` · earns little before the fast reserve opens, expected ${fastYear(s)}` : ''}</small>${pipeFor(s, townId, 'battery').map((q) => pipeBar(q, s)).join('')}
       <small>${perYear(t.estimate.battery)} at today's prices · delivery and connection ~${leadMonths('battery', s.year)} months</small></div><button data-act="battery:${townId}" ${why ? 'disabled' : ''} ${riskAttr(s, why, p.batteryPrice, leadMonths('battery', s.year))}>${why || `Buy · ${money(p.batteryPrice)}`}</button></div>
     ${p.recruitsLeft <= 0 ? '<div class="note">Each employee can sign two contracts a month. Hire staff from the company view to sign faster.</div>' : ''}`;
+}
+const fastYear = (s: Snapshot): number => s.reforms.find((r) => r.id === 'fast')?.expectedYear ?? s.year;
+/** The reforms everyone is waiting for, and the buttons to push their dates. */
+function regulation(s: Snapshot, canAct: boolean): string {
+  const p = s.player; const me = s.companies[0]; const poor = me.cash - p.lobbyCost < -p.creditLimit;
+  const rows = s.reforms.map((r) => {
+    if (r.opened) return `<div class="kv"><span>${esc(r.name)}</span><b class="pos">in force${r.openedAt ? ' since ' + r.openedAt : ''}</b></div>`;
+    const btn = (dir: 'faster' | 'slower', label: string) => { const id = `${r.id}:${dir}`; const armed = lobbyArmed === id; return `<button data-lobby="${id}" class="${armed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="Moves the date by roughly half a year, give or take. Nobody can move it more than two years from the original plan.">${armed ? `Confirm · ${money(p.lobbyCost)}` : label}</button>`; };
+    return `<div class="kv"><span>${esc(r.name)}</span><b>expected around ${r.expectedYear}</b></div>${canAct ? `<div class="lobby">${btn('faster', 'Lobby for earlier')}${btn('slower', 'Lobby for later')}</div>` : ''}`;
+  }).join('');
+  const open = s.reforms.some((r) => !r.opened);
+  return `<h3>Regulation</h3>${rows}${open ? `<div class="note">The ministry has not fixed the dates, and rivals lobby too.${canAct ? ` Your next attempt costs ${money(p.lobbyCost)}${poor ? ' (no credit)' : ''}; each one costs more.` : ''}</div>` : ''}`;
 }
 function renderPanel(s: Snapshot): void {
   const sel = map.selected && s.towns.find((t) => t.id === map.selected);
   if (!sel) {
     const me = s.companies[0]; const canBuy = s.player.manual && !me.bankrupt && !s.ending;
-    const rows = [...s.companies].filter((c) => c.active || c.bankrupt || c.acquiredBy).sort((a, b) => Number(b.active) - Number(a.active) || b.cash - a.cash)
+    const rows = [...s.companies].filter((c) => c.active || c.bankrupt || c.acquiredBy).sort((a, b) => Number(b.active) - Number(a.active) || b.value - a.value)
       .map((c) => {
         const gone = c.bankrupt || !!c.acquiredBy; const poor = me.cash - c.takeoverPrice < -s.player.creditLimit; const armed = takeArmed === c.id;
-        const buy = canBuy && c.id !== 'player' && c.active ? `<tr class="take"><td colspan="4"><small>${c.distressed ? 'Short of cash: for sale at asset value.' : 'Healthy: its owners want a hostile premium.'}</small><button data-take="${c.id}" class="${armed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. Its cash or debt is counted in the price.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : armed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></td></tr>` : '';
-        return `<tr class="${gone ? 'dead' : ''}"><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${c.acquiredBy ? 'bought' : money(c.cash)}</td><td>${c.mw.toFixed(0)}</td><td>${c.batteries}</td></tr>${buy}`;
+        const buy = canBuy && c.id !== 'player' && c.active ? `<tr class="take"><td colspan="5"><small>${c.distressed ? 'Short of cash: for sale at asset value.' : 'Healthy: its owners want a hostile premium.'}</small><button data-take="${c.id}" class="${armed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. Its cash or debt is counted in the price.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : armed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></td></tr>` : '';
+        return `<tr class="${gone ? 'dead' : ''}"><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${c.acquiredBy ? 'bought' : c.bankrupt ? 'bankrupt' : money(c.value)}</td><td>${gone ? '' : money(c.cash)}</td><td>${c.mw.toFixed(0)}</td><td>${c.batteries}</td></tr>${buy}`;
       }).join('');
     const sat = s.fastOpen ? Math.min(1, FAST_RESERVE_NEED_MW / Math.max(1, s.fastSupplyMw)) : 0;
-    $('panel').innerHTML = `${companyBlock(s)}<h2>League table</h2><table><tr><th>Company</th><th>Cash</th><th>MW</th><th>Batteries</th></tr>${rows}</table>
+    $('panel').innerHTML = `${companyBlock(s)}<h2>League table</h2><table class="league"><tr><th>Company</th><th title="Cash plus what the contracts, batteries and orders would fetch">Value</th><th>Cash</th><th>MW</th><th title="Grid batteries">Batt.</th></tr>${rows}</table>${regulation(s, canBuy)}
       <h3>Fast frequency reserve</h3>${s.fastOpen ? `<div class="kv"><span>Supply offered</span><b>${s.fastSupplyMw.toFixed(0)} MW</b></div><div class="kv"><span>Riksnätet needs</span><b>${FAST_RESERVE_NEED_MW} MW</b></div>
-      <div class="bar"><i style="width:${(sat * 100).toFixed(0)}%;background:${sat < 0.5 ? 'var(--red)' : sat < 1 ? 'var(--amber)' : 'var(--green)'}"></i></div><div class="note">${sat < 1 ? `Oversupplied: only ${(sat * 100).toFixed(0)}% of what is offered is needed, so the price is falling.` : 'Supply is below need, so the price holds.'}</div>` : '<div class="note">Opens to batteries and aggregated loads in 2017. Until then hydro plants provide it.</div>'}
+      <div class="bar"><i style="width:${(sat * 100).toFixed(0)}%;background:${sat < 0.5 ? 'var(--red)' : sat < 1 ? 'var(--amber)' : 'var(--green)'}"></i></div><div class="note">${sat < 1 ? `Oversupplied: only ${(sat * 100).toFixed(0)}% of what is offered is needed, so the price is falling.` : 'Supply is below need, so the price holds.'}</div>` : `<div class="note">Opens to batteries and aggregated loads around ${s.reforms.find((r) => r.id === 'fast')?.expectedYear ?? ''}; the ministry has not set the date. Until then hydro plants provide it.</div>`}
       <h3>Wholesale price</h3><div class="kv"><span>Zone FM3 (north)</span><b>${s.price.FM3.toFixed(0)} kr/MWh</b></div><div class="kv"><span>Zone FM4 (south)</span><b>${s.price.FM4.toFixed(0)} kr/MWh</b></div>
       <h3>Weather</h3><div class="kv"><span>Temperature</span><b>${s.temp.toFixed(1)} °C</b></div><div class="kv"><span>Wind output</span><b>${(s.wind * 100).toFixed(0)}%</b></div>
       <p class="note">${s.player.manual ? 'Click a town to sign customers or place a battery.' : 'Your company is run by the script chosen in the top bar. Pick "You" there to play yourself.'} Drag to pan, scroll to zoom, space to pause.</p>`;
