@@ -6,6 +6,8 @@ export const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 /** Line icons (24 x 24, stroke only), in the same style as the research tree. */
 export const ICONS: Record<string, string> = {
+  soundOn: '<path d="M4 10v4h3l5 4V6l-5 4z"/><path d="M15.500 9a4 4 0 010 6M18 6.500a8 8 0 010 11"/>',
+  soundOff: '<path d="M4 10v4h3l5 4V6l-5 4z"/><path d="M16 9.500l5 5M21 9.500l-5 5"/>',
   guide: '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M9 8h6M9 12h4"/>',
   brand: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
   coin: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 9.5v5.5M9 12.3h4.5"/>',
