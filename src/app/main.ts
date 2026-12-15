@@ -8,6 +8,7 @@ import type { Snapshot, ToWorker } from './protocol.ts';
 import { createMarkets } from './markets.ts';
 import { createResearch, researchSummary } from './research.ts';
 import { createSummary } from './summary.ts';
+import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -19,6 +20,8 @@ const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'modu
 const send = (m: ToWorker) => worker.postMessage(m);
 const map = new MapView();
 const markets = createMarkets(send); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
+const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSecond: v }); paintButtons(); }, () => speed);
+const guide = createGuide();
 /** Rival the player has pressed Buy on once; a second press confirms. */
 let takeArmed = '';
 /** The lobbying button pressed once ('fast:faster'), waiting for the confirming press. */
@@ -36,6 +39,7 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
 
 // Line icons for the top bar (24 x 24, stroke only), in the same style as the research tree.
 const NAV_ICONS: Record<string, string> = {
+  guide: '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M9 8h6M9 12h4"/>',
   brand: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
   coin: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 9.5v5.5M9 12.3h4.5"/>',
   assets: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
@@ -58,7 +62,7 @@ function buildChrome(): void {
     <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}" title="${SPEED_TIPS[v]}">${speedIcon(v)}<span>${l}</span></button>`).join('')}</span>
     <span class="stat cash">${navIcon('coin')}<span><small>Your cash</small><b id="s-cash"></b></span></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
     <span class="spacer"></span>
-    <span class="nav"><button id="portfolio-btn" title="Every group of assets you hold, worst first">${navIcon('assets')}Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">${navIcon('markets')}Markets</button><button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button><button id="finance-btn" title="Income, costs and cash year by year">${navIcon('finance')}Finances</button></span>
+    <span class="nav"><button id="portfolio-btn" title="Every group of assets you hold, worst first">${navIcon('assets')}Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">${navIcon('markets')}Markets</button><button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button><button id="finance-btn" title="Income, costs and cash year by year">${navIcon('finance')}Finances</button><button id="guide-btn" class="icon-only" title="Encyclopedia: how flexibility works, with links to flex-wiki" aria-label="Encyclopedia">${navIcon('guide')}<span>Guide</span></button></span>
     <span class="who" title="Who runs your company: you, or a script">${navIcon('who')}<select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
     <button id="restart" class="icon-only" title="Restart from 2012 with new weather and luck" aria-label="Restart">${navIcon('restart')}<span>Restart</span></button>`;
   $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
@@ -76,6 +80,7 @@ function buildChrome(): void {
   $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; start(); });
   $('restart').addEventListener('click', () => { seed = 1 + Math.floor(Math.random() * 9999); start(); });
   window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
+  $('guide-btn').addEventListener('click', () => guide.toggle());
   $('finance-btn').addEventListener('click', () => { financeOpen = !financeOpen; renderFinance(); });
   $('markets-btn').addEventListener('click', () => { markets.toggle(); if (snap) markets.update(snap); });
   $('research-btn').addEventListener('click', () => { research.toggle(); if (snap) research.update(snap); });
@@ -408,7 +413,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; renderPanel(snap); } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
   const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
-  markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap);
+  markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap);
 };
 buildChrome();
 map.onSelect = () => { if (snap) renderPanel(snap); };

@@ -5,7 +5,7 @@ type Ev = Snapshot['events'][number];
 type Company = Snapshot['companies'][number];
 
 const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility'], ['arbitrage', 'Price trading']];
-const COSTS: [string, string][] = [['penalties', 'Penalties and incidents'], ['staff', 'Staff'], ['overhead', 'Office and systems'], ['upkeep', 'Service and upkeep'], ['interest', 'Interest'], ['recruit', 'Signing customers'], ['capex', 'Investments'], ['research', 'Research']];
+const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['penalties', 'Penalties and incidents'], ['staff', 'Staff'], ['overhead', 'Office and systems'], ['upkeep', 'Service and upkeep'], ['interest', 'Interest'], ['recruit', 'Signing customers'], ['capex', 'Investments'], ['research', 'Research']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -80,7 +80,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
   function paint(): void {
     const f = facts!; const s = last!; const { head, story } = headline(f);
     const rows = (list: [string, string][]) => list.filter(([k]) => Math.abs(f.ledger[k] ?? 0) >= 500).map(([k, l]) => `<tr><td>${l}</td><td>${signed(f.ledger[k])}</td></tr>`).join('');
-    const table = [...s.companies].sort((a, b) => Number(a.bankrupt) - Number(b.bankrupt) || worth(b) - worth(a));
+    const table = s.companies.filter((c) => c.active || c.bankrupt || !!c.acquiredBy || c === s.companies[0]).sort((a, b) => Number(a.bankrupt) - Number(b.bankrupt) || worth(b) - worth(a));
     const hasValue = s.companies.some((c) => (c as { value?: number }).value !== undefined);
     const fresh = s.research.filter((r) => r.availableFrom === f.year + 1 || r.standardFrom === f.year + 1);
     const news = [...f.openings.map((t) => `<li>${esc(t)}</li>`), ...fresh.map((r) => `<li><b>${esc(r.name)}</b> ${r.standardFrom === f.year + 1 ? 'is now standard for every company' : 'can now be developed'}.</li>`)];
