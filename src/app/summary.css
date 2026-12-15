@@ -4,32 +4,32 @@
 #summary .sheet { width: min(1060px, 96vw); max-height: 94vh; overflow: auto; padding: 22px 28px 18px; border: 1px solid var(--amber); border-radius: 8px;
   background: radial-gradient(1100px 420px at 50% -12%, #3a3a22 0%, transparent 62%), linear-gradient(#1b2826, #141d1c); box-shadow: 0 24px 70px #000c; }
 #summary .hero { text-align: center; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-#summary .hero small { color: var(--amber); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; }
+#summary .hero small { color: var(--amber); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
 #summary .hero h2 { font-family: Georgia, serif; font-weight: 400; font-size: 34px; line-height: 1.15; margin: 4px 0 6px; color: var(--paper); letter-spacing: .01em; text-transform: none; }
 #summary .hero p { margin: 0; font-size: 14.5px; color: #cfd6cf; }
 #summary .figs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 14px 0 4px; }
 #summary .fig { background: #101817aa; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; }
-#summary .fig small { display: block; color: var(--muted); font-size: 10px; letter-spacing: .07em; text-transform: uppercase; }
+#summary .fig small { display: block; color: var(--muted); font-size: 11.5px; letter-spacing: .07em; text-transform: uppercase; }
 #summary .fig b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 16px; margin-top: 2px; white-space: nowrap; }
 #summary .pos { color: var(--green); } #summary .neg { color: #e89a86; } #summary .muted { color: var(--muted); }
 #summary .cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; }
-#summary h3 { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--amber); font-weight: 600; margin: 16px 0 8px; }
+#summary h3 { font-size: 13px; letter-spacing: .09em; text-transform: uppercase; color: var(--amber); font-weight: 600; margin: 16px 0 8px; }
 #summary .chart { width: 100%; height: auto; display: block; background: #101817aa; border: 1px solid var(--line); border-radius: 6px; }
-#summary .chart text { fill: var(--muted); font-size: 10.5px; font-family: inherit; }
+#summary .chart text { fill: var(--muted); font-size: 12px; font-family: inherit; }
 #summary .chart .zero { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
 #summary .chart .line { fill: none; stroke: var(--amber); stroke-width: 2.2; stroke-linejoin: round; }
 #summary .chart .area { fill: #e2a94b22; }
 #summary .chart circle { fill: var(--amber); stroke: #141d1c; stroke-width: 1.5; } #summary .chart circle.neg { fill: var(--red); }
-#summary .story p { margin: 0 0 6px; color: #d5dbd4; font-size: 13px; line-height: 1.45; }
+#summary .story p { margin: 0 0 6px; color: #d5dbd4; font-size: 14px; line-height: 1.45; }
 #summary .irow { display: grid; grid-template-columns: 150px 1fr 70px; align-items: center; gap: 10px; margin-bottom: 7px; }
 #summary .irow .itrack { height: 10px; background: #101817; border-radius: 5px; overflow: hidden; } #summary .irow .itrack i { display: block; height: 100%; border-radius: 5px; }
 #summary .irow b { text-align: right; font-weight: 600; }
 #summary .kv { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid #2a3a37; } #summary .kv span { color: #c5cec7; } #summary .kv b { font-weight: 600; white-space: nowrap; }
 #summary table { width: 100%; border-collapse: collapse; } #summary th, #summary td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #2a3a37; white-space: nowrap; }
-#summary th { color: var(--muted); font-size: 10px; letter-spacing: .07em; text-transform: uppercase; font-weight: 400; } #summary .l { text-align: left; }
+#summary th { color: var(--muted); font-size: 11.5px; letter-spacing: .07em; text-transform: uppercase; font-weight: 400; } #summary .l { text-align: left; }
 #summary tr.me td { background: #e2a94b14; color: var(--paper); } #summary tr.me td.l:nth-child(2) { color: var(--amber); font-weight: 600; }
 #summary .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-#summary .chips span { border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; font-size: 11.5px; color: var(--muted); } #summary .chips span.done { border-color: var(--amber); color: var(--paper); }
+#summary .chips span { border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; font-size: 13px; color: var(--muted); } #summary .chips span.done { border-color: var(--amber); color: var(--paper); }
 #summary .foot { display: flex; justify-content: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-#summary .foot button { padding: 8px 18px; font-size: 13.5px; } #summary .foot .primary { background: var(--amber); color: #1b1607; border-color: var(--amber); font-weight: 600; }
+#summary .foot button { padding: 8px 18px; font-size: 14.5px; } #summary .foot .primary { background: var(--amber); color: #1b1607; border-color: var(--amber); font-weight: 600; }
 @media (max-width: 900px) { #summary .cols { grid-template-columns: 1fr; gap: 0; } #summary .figs { grid-template-columns: repeat(3, 1fr); } }
