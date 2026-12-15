@@ -1,20 +1,18 @@
-// Page wiring: top bar, lenses, news feed, side panel and the link to the simulation worker.
-import { ASSETS, POACH, RETENTION, ASSET_TYPES, FAST_RESERVE_NEED_MW, FINANCE, HUBS, START_YEAR, TOWNS, leadMonths } from '../sim/data.ts';
+// Page wiring: top bar, town list, map overlays, side panel and the link to the simulation worker.
+import { ASSETS, POACH, RETENTION, ASSET_TYPES, END_YEAR, FINANCE, HUBS, START_YEAR, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { createMarkets } from './markets.ts';
-import { createResearch, researchSummary } from './research.ts';
+import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
+import { $, css, esc, gvLevel, gvWord, icon, money, pips } from './ui.ts';
+import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, ranked } from './world.ts';
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToWorker) => worker.postMessage(m);
@@ -22,10 +20,10 @@ const map = new MapView();
 const markets = createMarkets(send); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
 const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSecond: v }); paintButtons(); }, () => speed);
 const guide = createGuide();
-/** Rival the player has pressed Buy on once; a second press confirms. */
-let takeArmed = '';
-/** The lobbying button pressed once ('fast:faster'), waiting for the confirming press. */
-let lobbyArmed = '';
+const rivals = createRivals(send); const policy = createPolicy(send);
+let towns: ReturnType<typeof createTowns>; let bell: ReturnType<typeof createBell>;
+/** Cash at each month start, for the sparkline in the company view. */
+let hist: { k: number; cash: number }[] = [];
 let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0; /** Speed to return to once the player has answered the event that paused the game. */ let resumeSpeed = 0;
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
@@ -36,20 +34,8 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
   ['value', 'Grid value', 'Where helping the grid pays. Strained transformers pay more for flexibility.', 'linear-gradient(90deg,#cfd4d2,#ff4fa3,#b3002d)', ['little', 'a lot']],
   ['contracts', 'Contracts', 'Who controls the flexibility in each town.', `linear-gradient(90deg,${css(COMPANY_COLORS.player)} 0 25%,${css(COMPANY_COLORS.fjordflex)} 25% 50%,${css(COMPANY_COLORS.voltbjorn)} 50% 75%,${css(COMPANY_COLORS.kilowatt)} 75%)`, ['you · Fjordflex · Voltbjörn · Kilowatt', '']],
 ];
-
-// Line icons for the top bar (24 x 24, stroke only), in the same style as the research tree.
-const NAV_ICONS: Record<string, string> = {
-  guide: '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M9 8h6M9 12h4"/>',
-  brand: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
-  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 9.5v5.5M9 12.3h4.5"/>',
-  assets: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
-  markets: '<path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 2 5-6"/><path d="M16 7h3v3"/>',
-  research: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/><path d="M7.5 15h9"/>',
-  finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
-  who: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
-  restart: '<path d="M4 12a8 8 0 108-8H7"/><path d="M10 1L7 4l3 3"/>',
-};
-const navIcon = (k: string) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[k]}</svg>`;
+const LENS_ICON: Record<Lens, string> = { loading: 'lensLoading', price: 'lensPrice', potential: 'lensPotential', value: 'lensValue', contracts: 'lensContracts' };
+const navIcon = icon;
 const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space)', 24: 'One day per second', 168: 'One week per second', 720: 'One month per second', 4380: 'Half a year per second' };
 /** Pause bars, then one to four play chevrons as time runs faster. */
 function speedIcon(v: number): string {
@@ -58,14 +44,22 @@ function speedIcon(v: number): string {
   return `<svg class="sp" viewBox="0 0 ${w} 16" width="${w}" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 function buildChrome(): void {
-  $('topbar').innerHTML = `<span class="brand">${navIcon('brand')}Fjällmark</span><span class="date" id="date"></span>
-    <span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}" title="${SPEED_TIPS[v]}">${speedIcon(v)}<span>${l}</span></button>`).join('')}</span>
-    <span class="stat cash">${navIcon('coin')}<span><small>Your cash</small><b id="s-cash"></b></span></span><span class="stat"><small>Portfolio</small><b id="s-mw"></b></span>
+  const nav = (id: string, ic: string, label: string, tip: string, extra = '') => `<button id="${id}" title="${tip}">${navIcon(ic)}<span class="lbl">${label}</span>${extra}</button>`;
+  $('topbar').innerHTML = `<span class="brand">${navIcon('brand')}Fjällmark</span>
+    <span class="clock"><span class="date" id="date"></span><span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}" title="${SPEED_TIPS[v]}">${speedIcon(v)}<span>${l}</span></button>`).join('')}</span></span>
+    <span class="stat cash" title="Your cash. Negative means you are using bank credit.">${navIcon('coin')}<span><small>Cash</small><b id="s-cash"></b></span></span><span class="stat mw" title="Flexibility you have operational">${navIcon('bolt')}<span><small>Portfolio</small><b id="s-mw"></b></span></span>
     <span class="spacer"></span>
-    <span class="nav"><button id="portfolio-btn" title="Every group of assets you hold, worst first">${navIcon('assets')}Assets</button><button id="markets-btn" title="Choose which product each asset group serves, and set your bids">${navIcon('markets')}Markets</button><button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button><button id="finance-btn" title="Income, costs and cash year by year">${navIcon('finance')}Finances</button><button id="guide-btn" class="icon-only" title="Encyclopedia: how flexibility works, with links to flex-wiki" aria-label="Encyclopedia">${navIcon('guide')}<span>Guide</span></button></span>
-    <span class="who" title="Who runs your company: you, or a script">${navIcon('who')}<select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></span>
-    <button id="restart" class="icon-only" title="Restart from 2012 with new weather and luck" aria-label="Restart">${navIcon('restart')}<span>Restart</span></button>`;
-  $('lenses').innerHTML = '<span>Map lens</span>' + LENSES.map(([k, l]) => `<button data-l="${k}">${l}</button>`).join('');
+    <span class="nav">${nav('portfolio-btn', 'assets', 'Assets', 'Every group of assets you hold, worst first')}${nav('markets-btn', 'markets', 'Markets', 'Choose which product each asset group serves, and set your bids')}<button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button>${nav('finance-btn', 'finance', 'Finances', 'Income, costs and cash year by year')}${nav('rivals-btn', 'rivals', 'Rivals', 'League table and takeovers')}${nav('policy-btn', 'policy', 'Policy', 'Reforms, lobbying and the fast reserve market')}</span>
+    <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
+  const menu = document.createElement('div'); menu.id = 'menu';
+  menu.innerHTML = `<label>${navIcon('who')}<span>Company run by</span><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label>
+    <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
+  document.body.appendChild(menu);
+  const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
+  bell = createBell($('bell-btn'), drawer);
+  towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
+  const lenses = document.createElement('div'); lenses.id = 'lenses'; lenses.innerHTML = LENSES.map(([k, l]) => `<button data-l="${k}" data-label="${l} (${LENSES.findIndex((x) => x[0] === k) + 1})" aria-label="${l}">${icon(LENS_ICON[k])}</button>`).join(''); $('map').appendChild(lenses);
+  const hud = document.createElement('div'); hud.id = 'hud'; $('map').appendChild(hud);
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
   alerts.addEventListener('pointerdown', (e) => {
@@ -74,25 +68,33 @@ function buildChrome(): void {
     const [id, choice] = b.dataset.neg!.split(':');
     send({ type: 'act', action: { type: 'negotiate', id: Number(id), choice: choice as 'bonus' | 'talk' | 'release' } });
   });
+  for (const el of [lenses, hud, legend]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
   $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
-  $('lenses').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; if (b.id === 'tilt-btn') { map.tilted = !map.tilted; try { localStorage.setItem('tilt', map.tilted ? '1' : ''); } catch { /* no storage */ } } else map.lens = b.dataset.l as Lens; paintButtons(); });
+  lenses.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; map.lens = b.dataset.l as Lens; paintButtons(); });
   ($('strategy') as HTMLSelectElement).value = strategy;
-  $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; start(); });
-  $('restart').addEventListener('click', () => { seed = 1 + Math.floor(Math.random() * 9999); start(); });
-  window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
-  $('guide-btn').addEventListener('click', () => guide.toggle());
+  $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; menu.className = ''; start(); });
+  $('restart').addEventListener('click', () => { menu.className = ''; seed = 1 + Math.floor(Math.random() * 9999); start(); });
+  $('menu-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('open'); $('menu-btn').classList.toggle('on', menu.classList.contains('open')); });
+  window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu, #menu-btn')) { menu.className = ''; $('menu-btn').classList.remove('on'); } });
+  window.addEventListener('keydown', (e) => { const t = e.target as HTMLElement; if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (document.getElementById('intro')) return; const n = Number(e.key); if (n >= 1 && n <= LENSES.length) { map.lens = LENSES[n - 1][0]; paintButtons(); return; } if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
+  $('guide-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); guide.toggle(); });
   $('finance-btn').addEventListener('click', () => { financeOpen = !financeOpen; renderFinance(); });
   $('markets-btn').addEventListener('click', () => { markets.toggle(); if (snap) markets.update(snap); });
   $('research-btn').addEventListener('click', () => { research.toggle(); if (snap) research.update(snap); });
+  $('rivals-btn').addEventListener('click', () => { rivals.toggle(); if (snap) rivals.update(snap); });
+  $('policy-btn').addEventListener('click', () => { policy.toggle(); if (snap) policy.update(snap); });
   $('finance').addEventListener('pointerdown', (e) => { if (e.target === $('finance') || (e.target as HTMLElement).closest('[data-close]')) { financeOpen = false; renderFinance(); } });
   // pointerdown, not click: the panel is redrawn several times a second and a click can lose its button halfway.
   const onAct = (e: PointerEvent): void => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]'); if (!b || b.disabled || !snap) return;
     const [kind, a, b2, b3] = b.dataset.act!.split(':');
+    if (kind === 'home') { map.selected = undefined; renderPanel(snap); towns.update(snap, undefined); return; }
     if (kind === 'finance') { financeOpen = true; renderFinance(); return; }
     if (kind === 'portfolio') { portfolioOpen = true; renderPortfolio(); return; }
     if (kind === 'markets') { markets.open(); markets.update(snap); return; }
     if (kind === 'research') { research.open(); research.update(snap); return; }
+    if (kind === 'rivals') { rivals.open(); rivals.update(snap); return; }
+    if (kind === 'policy') { policy.open(); policy.update(snap); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
       : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1 }
       : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1 }
@@ -110,14 +112,7 @@ function buildChrome(): void {
     if (t.closest('[data-restart]')) { $('postmortem').className = ''; seed = 1 + Math.floor(Math.random() * 9999); start(); }
     else if (t === $('postmortem') || t.closest('[data-close]')) $('postmortem').className = '';
   });
-  $('panel').addEventListener('pointerdown', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-take]');
-    if (b && !b.disabled) { e.stopPropagation(); lobbyArmed = ''; const id = b.dataset.take!; if (takeArmed === id) { takeArmed = ''; send({ type: 'act', action: { type: 'takeover', target: id } }); } else { takeArmed = id; if (snap) renderPanel(snap); } return; }
-    const l = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-lobby]');
-    if (l && !l.disabled) { e.stopPropagation(); takeArmed = ''; const id = l.dataset.lobby!; if (lobbyArmed === id) { lobbyArmed = ''; const [reform, direction] = id.split(':') as ['fast' | 'local', 'faster' | 'slower']; send({ type: 'act', action: { type: 'lobby', reform, direction } }); } else { lobbyArmed = id; if (snap) renderPanel(snap); } return; }
-    if (takeArmed) takeArmed = ''; if (lobbyArmed) lobbyArmed = '';
-    onAct(e);
-  });
+  $('panel').addEventListener('pointerdown', onAct);
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
   $('portfolio').addEventListener('pointerdown', (e) => {
     if (e.target === $('portfolio') || (e.target as HTMLElement).closest('[data-close]')) { portfolioOpen = false; renderPortfolio(); return; }
@@ -125,6 +120,7 @@ function buildChrome(): void {
   });
   paintButtons();
 }
+
 const short = (label: string) => label.replace(/ \(.*/, '');
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayLabel = (h: number) => { const d = Math.floor((h % 8760) / 24); const m = MONTH_FIRST.findLastIndex((x) => d >= x); return `${d - MONTH_FIRST[m] + 1} ${SHORT_MONTHS[m]}`; };
@@ -212,7 +208,6 @@ function renderFinance(): void {
     ${row('Result', net, 'total')}${row('Cash at year end', (y) => p.cashAtYearEnd[y] ?? (y === snap!.year ? snap!.companies[0].cash : 0), 'total')}</table>
     <div class="note">The bank lends up to ${money(p.creditLimit)} this year, more as your contracts and batteries grow, at ${(FINANCE.interestBase * 100).toFixed(0)} to ${((FINANCE.interestBase + FINANCE.interestSlope) * 100).toFixed(0)}% interest depending on how much of it you use. Three months beyond the limit means bankruptcy.</div></div>`;
 }
-const gvWord = (v: number) => (v < 0.4 ? 'low' : v < 0.9 ? 'medium' : v < 1.5 ? 'high' : 'very high');
 const gvClass = (v: number) => `gv${v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3}`;
 const result = (kr: number, blank = false) => (blank || Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : 'pos'}">${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}</td>`);
 const releaseFee = (s: Snapshot, a: AssetType) => ASSETS[a].recruitCost * s.player.releaseFeeShare;
@@ -256,7 +251,7 @@ function paintButtons(): void {
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
-function start(): void { $('feed-list').innerHTML = ''; send({ type: 'start', seed, strategy }); send({ type: 'speed', hoursPerSecond: speed }); }
+function start(): void { bell.clear(); hist = []; send({ type: 'start', seed, strategy }); send({ type: 'speed', hoursPerSecond: speed }); }
 
 function renderTop(s: Snapshot): void {
   const me = s.companies[0];
@@ -276,10 +271,19 @@ function renderTop(s: Snapshot): void {
   }
 }
 function addEvents(s: Snapshot): void {
-  const list = $('feed-list');
-  for (const e of s.events) { const li = document.createElement('li'); li.className = e.kind; li.innerHTML = `<time>${e.date}</time>${esc(e.text)}`; list.prepend(li); if (e.kind === 'loss' && s.player.manual && !s.result) toast(e.text.split(/[:.] /)[0] + '.', true, 5000); }
-  while (list.children.length > 60) list.lastChild!.remove();
+  bell.add(s.events);
+  for (const e of s.events) if (e.kind === 'loss' && s.player.manual && !s.result) toast(e.text.split(/[:.] /)[0] + '.', true, 5000);
 }
+/** Weather and prices as chips on the map. They are rounded and refreshed slowly so they stay readable at any speed. */
+let hudAt = 0; let hudLast = '';
+function renderHud(s: Snapshot): void {
+  const now = performance.now(); if (speed !== 0 && now - hudAt < 1500) return; hudAt = now;
+  const w = s.wind < 0.2 ? 'calm' : s.wind < 0.5 ? 'breezy' : s.wind < 0.8 ? 'windy' : 'gale'; const t = Math.round(s.temp); const r10 = (v: number) => Math.round(v / 10) * 10;
+  const html = `<span class="chip${t <= -8 ? ' cold' : ''}" title="Temperature. Cold evenings strain the grid.">${icon('temp')}${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}°</span><span class="chip" title="Wind output ${(s.wind * 100).toFixed(0)}% of capacity. Wind pushes the wholesale price down.">${icon('wind')}${w}</span>
+    <span class="chip price" title="Wholesale price in the northern and southern zone, kr/MWh">${icon('lensPrice')}<small>FM3</small>${r10(s.price.FM3)}<small>FM4</small>${r10(s.price.FM4)}</span>`;
+  if (html !== hudLast) { hudLast = html; $('hud').innerHTML = html; }
+}
+
 /** Progress bar, current stage and expected operational date for something signed or ordered. */
 function pipeBar(q: Snapshot['player']['pipeline'][number], s: Snapshot): string {
   const f = Math.min(1, Math.max(0, (s.hour - q.startHour) / Math.max(1, q.readyHour - q.startHour)));
@@ -288,13 +292,6 @@ function pipeBar(q: Snapshot['player']['pipeline'][number], s: Snapshot): string
   return `<div class="pbar${q.retested ? ' retest' : ''}"><i style="width:${(f * 100).toFixed(0)}%"></i></div><div class="pmeta"><span>${stage} · ${(f * 100).toFixed(0)}%</span><span>operational ${readyLabel(q.readyHour)}</span></div>`;
 }
 const pipeFor = (s: Snapshot, town: string, asset: string) => s.player.pipeline.filter((q) => q.town === town && q.asset === asset).sort((a, b) => a.readyHour - b.readyHour);
-function runway(s: Snapshot): string {
-  const net = monthlyNet(s); const left = s.companies[0].cash + s.player.creditLimit;
-  const row = `<div class="kv"><span>Result per month, last 12</span><b class="${net < 0 ? 'neg' : 'pos'}">${net < 0 ? '−' : '+'}${money(Math.abs(net))}</b></div>`;
-  if (net >= 0) return row;
-  const months = Math.floor(left / -net);
-  return row + `<div class="kv"><span>Months until the credit limit</span><b class="${months < 18 ? 'neg' : ''}">${months > 120 ? '10+ years' : months}</b></div>`;
-}
 /** Cards on the map for customers that have given notice. */
 let alertsKey = '';
 function renderAlerts(s: Snapshot): void {
@@ -314,19 +311,52 @@ function renderAlerts(s: Snapshot): void {
   const key = incs.map((i) => 'i' + i.id).join(',') + list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);
   if (key !== alertsKey) { alertsKey = key; $('alerts').innerHTML = html; }
 }
+/** Cash month by month as a small line, with the zero line when the company has been in debt. */
+function spark(s: Snapshot): string {
+  const pts = [...hist.map((h) => h.cash), s.companies[0].cash]; if (pts.length < 4) return '';
+  const lo = Math.min(0, ...pts), hi = Math.max(1, ...pts); const x = (i: number) => (i / (pts.length - 1) * 100).toFixed(1); const y = (v: number) => (29 - (v - lo) / (hi - lo) * 27).toFixed(1);
+  const d = pts.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v)}`).join('');
+  return `<svg class="spark" viewBox="0 0 100 31" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${d}L100 31L0 31Z"/>${lo < 0 ? `<path class="zero" d="M0 ${y(0)}H100"/>` : ''}<path class="ln" d="${d}"/></svg><div class="sparkx"><span>${START_YEAR}</span><span>cash over time</span><span>now</span></div>`;
+}
+const person = (cls: string) => `<svg class="pp ${cls}" viewBox="0 0 12 16" aria-hidden="true"><circle cx="6" cy="4" r="3"/><path d="M0.5 16c0-4.5 2.2-7 5.5-7s5.5 2.5 5.5 7z"/></svg>`;
 function companyBlock(s: Snapshot): string {
-  const p = s.player; const me = s.companies[0]; if (!p.manual) return '';
-  if (me.bankrupt) return '<h2>Your company</h2><div class="note warn">Bankrupt. Press Restart to try again.</div>';
-  const monthly = (p.staff * FINANCE.staffCostPerYear + FINANCE.overheadPerYear) / 12;
-  return `<h2>Your company</h2><div class="kv"><span>Cash</span><b>${money(me.cash)}</b></div><div class="kv"><span>Bank credit left</span><b>${money(Math.max(0, me.cash + p.creditLimit) - Math.max(0, me.cash))} of ${money(p.creditLimit)}</b></div>
-    <div class="kv" title="The bank lends more against contracts and batteries, and reviews the limit every January. Interest climbs the more of the limit you use."><span>Interest on credit${me.cash < 0 ? '' : ' if used'}</span><b class="${p.interestRate > 0.08 ? 'neg' : ''}">${(p.interestRate * 100).toFixed(1)}%</b></div>${Math.abs(p.creditNext - p.creditLimit) >= 100_000 ? `<div class="note${p.creditNext < p.creditLimit ? ' warn' : ''}">At the January review the bank will ${p.creditNext > p.creditLimit ? 'raise' : 'cut'} your credit to about ${money(p.creditNext)}.</div>` : ''}
-    <div class="kv"><span>Staff</span><b><button class="mini" data-act="staff:-1" ${p.staff <= FINANCE.founders ? 'disabled' : ''}>−</button> ${p.staff} <button class="mini" data-act="staff:1">+</button></b></div>
-    <div class="kv"><span>Needed to run the portfolio</span><b>${p.staffRequired}</b></div><div class="kv"><span>Contracts you can still sign this month</span><b>${p.recruitsLeft}</b></div>
-    ${runway(s)}<div class="kv"><span>Salaries and office per month</span><b>${money(monthly)}</b></div>
-    ${s.hour < p.readyUntil ? `<div class="note">Team on standby until ${dayLabel(p.readyUntil)}: fewer missed deliveries.</div>` : ''}${s.hour < p.pushUntil ? `<div class="note">Customers give extra until ${dayLabel(p.pushUntil)}: activations pay more, but they tire faster.</div>` : ''}
+  const p = s.player; const me = s.companies[0];
+  const order = ranked(s).filter((c) => c.active); const rank = order.findIndex((c) => c.id === 'player') + 1;
+  const head = `<div class="phead"><div><h2>${icon('company')}Your company</h2><span class="chips">${me.bankrupt ? '<i class="bad">bankrupt</i>' : rank && order.length > 1 ? `<i>${['1st', '2nd', '3rd', '4th'][rank - 1] ?? rank + 'th'} of ${order.length} by value</i>` : rank ? '<i>no rivals trading</i>' : ''}${p.manual ? '' : '<i>run by script</i>'}</span></div></div>`;
+  if (me.bankrupt) return head + '<div class="card"><div class="note warn">Bankrupt. Open the game menu and start a new game to try again.</div></div>';
+  const net = monthlyNet(s); const used = Math.max(0, -me.cash); const usedShare = Math.min(1, used / Math.max(1, p.creditLimit)); const left = me.cash + p.creditLimit;
+  const months = net < 0 ? Math.floor(left / -net) : 999;
+  const money2 = (kr: number) => `${kr < 0 ? '−' : ''}${money(Math.abs(kr))}`;
+  const cash = `<div class="card"><div class="duo"><div><small>Cash</small><b class="${me.cash < 0 ? 'neg' : ''}">${money2(me.cash)}</b></div><div title="Average over roughly the last twelve months, without one-off purchases"><small>Result per month</small><b class="${net < 0 ? 'neg' : 'pos'}">${net < 0 ? '−' : '+'}${money(Math.abs(net))}</b></div></div>
+    ${spark(s)}
+    <div class="meter-row" title="The bank lends against contracts and batteries and reviews the limit every January. Interest climbs the more of the limit you use. Three months beyond the limit means bankruptcy."><span>Bank credit</span><span class="meter${usedShare > 0.75 ? ' bad' : usedShare > 0.4 ? ' warn' : ''}"><i style="width:${(usedShare * 100).toFixed(0)}%"></i></span><b>${used ? `${money(used)} of ${money(p.creditLimit)}` : `${money(p.creditLimit)} free`}</b></div>
+    <div class="fine"><span>Interest ${(p.interestRate * 100).toFixed(1)}%${me.cash < 0 ? '' : ' if used'}</span>${months < 36 ? `<span class="neg">credit runs out in ${months} months</span>` : ''}</div>
+    ${Math.abs(p.creditNext - p.creditLimit) >= 100_000 ? `<div class="note${p.creditNext < p.creditLimit ? ' warn' : ''}">In January the bank will ${p.creditNext > p.creditLimit ? 'raise' : 'cut'} your credit to about ${money(p.creditNext)}.</div>` : ''}
+    <div class="links"><button class="link" data-act="finance">Finances</button><button class="link" data-act="portfolio">Assets</button></div></div>`;
+  const slots = Math.max(p.staff, p.staffRequired); const monthly = (p.staff * FINANCE.staffCostPerYear + FINANCE.overheadPerYear) / 12; const signMax = Math.max(p.recruitsLeft, p.staff * 2);
+  const team = `<div class="card"><div class="ctitle"><span>${icon('team')}Team</span>${p.manual ? `<span class="stepper"><button class="mini" data-act="staff:-1" ${p.staff <= FINANCE.founders ? 'disabled' : ''} aria-label="One fewer">−</button><b>${p.staff}</b><button class="mini" data-act="staff:1" aria-label="One more">+</button></span>` : `<b>${p.staff}</b>`}</div>
+    <div class="people" title="${p.staff} employed, ${p.staffRequired} needed to run the portfolio">${Array.from({ length: Math.min(slots, 36) }, (_, i) => person(i >= p.staff ? 'miss' : i < p.staffRequired ? 'busy' : 'spare')).join('')}</div>
+    <div class="fine"><span>${p.staffRequired} needed for operations${p.staff > p.staffRequired ? `, ${p.staff - p.staffRequired} spare` : ''}</span><span>${money(monthly)} / month</span></div>
     ${p.staff < p.staffRequired ? '<div class="note warn">Understaffed: customers fail to deliver more often, which costs penalties.</div>' : ''}
-    <div class="note">${researchSummary(s)}</div>
-    <h3>Pipeline</h3>${p.pipeline.length ? [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') : '<div class="note">Nothing in qualification or on order.</div>'}<h3></h3>`;
+    ${p.manual ? `<div class="meter-row" title="Each employee can sign two contracts a month"><span>Signings left</span><span class="slots">${Array.from({ length: Math.min(signMax, 24) }, (_, i) => `<i class="${i < p.recruitsLeft ? 'on' : ''}"></i>`).join('')}</span><b>${p.recruitsLeft}</b></div>` : ''}
+    ${s.hour < p.readyUntil ? `<div class="note">On standby until ${dayLabel(p.readyUntil)}: fewer missed deliveries.</div>` : ''}${s.hour < p.pushUntil ? `<div class="note">Customers give extra until ${dayLabel(p.pushUntil)}: activations pay more, but they tire faster.</div>` : ''}</div>`;
+  const pipe = [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour);
+  const pipeline = `<div class="card"><div class="ctitle"><span>${icon('pipeline')}Pipeline</span><b>${pipe.length || ''}</b></div>${pipe.length ? pipe.slice(0, 6).map((q) => `<div class="kv pipe"><span>${q.count > 1 ? q.count + ' × ' : ''}${q.asset === 'battery' ? 'Grid battery' : short(ASSETS[q.asset].label)}, ${esc(TOWNS.find((t) => t.id === q.town)!.name)}</span></div>${pipeBar(q, s)}`).join('') + (pipe.length > 6 ? `<button class="link" data-act="portfolio">and ${pipe.length - 6} more in Assets</button>` : '') : '<div class="note">Nothing in qualification or on order. Pick a town on the left to sign customers.</div>'}</div>`;
+  const max = Math.max(1e6, ...order.map((c) => c.value));
+  const standing = `<div class="card"><div class="ctitle"><span>${icon('rivals')}Standing</span><button class="link" data-act="rivals">Rivals</button></div>${order.map((c) => `<div class="stand${c.id === 'player' ? ' you' : ''}"><span>${esc(c.id === 'player' ? 'You' : c.name)}</span><span class="vb"><i style="width:${(Math.max(0, c.value) / max * 100).toFixed(1)}%;background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i></span><b>${money(c.value)}</b></div>`).join('')}</div>`;
+  const m = (s.hour % 8760) / 730; const last12 = (k: LedgerKey) => (p.ledgers[s.year - 1]?.[k] ?? 0) * (p.ledgers[s.year - 1] ? (12 - m) / 12 : 0) + (p.ledgers[s.year]?.[k] ?? 0);
+  const mix: [LedgerKey, string, string][] = [['winter', 'Winter reserve', ''], ['tariff', 'Tariff savings', ''], ['local', 'Local markets', s.localOpen ? '' : `from ~${s.reforms.find((r) => r.id === 'local')?.expectedYear ?? ''}`], ['fast', 'Fast reserve', s.fastOpen ? '' : `from ~${fastYear(s)}`], ['arbitrage', 'Price trading', '']];
+  const top = Math.max(1, ...mix.map(([k]) => last12(k)));
+  const income = `<div class="card"><div class="ctitle"><span>${icon('markets')}Income, last 12 months</span><button class="link" data-act="markets">Markets</button></div>${mix.map(([k, l, closed]) => { const v = last12(k); return `<div class="stand${closed ? ' off' : ''}"><span>${l}</span>${closed ? `<span class="soon">${closed}</span>` : `<span class="vb"><i style="width:${(Math.max(0, v) / top * 100).toFixed(1)}%"></i></span>`}<b>${closed ? '' : Math.abs(v) < 500 ? '–' : money(v)}</b></div>`; }).join('')}</div>`;
+  return head + cash + team + income + pipeline + (order.length > 1 ? standing : '');
+}
+
+/** One purchasable thing as a card: what it is, what it earns, how long it takes, and the button. */
+function offerCard(o: { ico: string; name: string; tip?: string; mw: string; est: number; lead: string; sub: string; extra?: string; act: string; verb: string; cost: number; why: string; risk: string }): string {
+  return `<div class="offer">${icon(o.ico, 'aico')}<div class="ob"><div class="ot"><b title="${esc(o.tip ?? '')}">${o.name}</b><span>${o.mw}</span></div>
+    <div class="os"><span class="est ${o.est < 0 ? 'neg' : 'pos'}" title="Expected result per year at today's prices">${o.est < 0 ? '−' : '+'}${money(Math.abs(o.est))}/yr</span><span>${o.lead}</span></div>
+    <div class="oa">${o.sub}</div></div>
+    <button data-act="${o.act}" ${o.why ? 'disabled' : ''} ${o.risk}>${o.why ? o.why : `<b>${o.verb}</b><small>${money(o.cost)}</small>`}</button>${o.extra ? `<div class="ox">${o.extra}</div>` : ''}</div>`;
 }
 /** Offers the player can make to rivals' customers in this town. */
 function poachBlock(s: Snapshot, townId: string): string {
@@ -338,8 +368,9 @@ function poachBlock(s: Snapshot, townId: string): string {
       const n = t.holdings[c.id]?.[a] ?? 0; if (!n) continue;
       const A = ASSETS[a]; const cost = POACH.costShare * A.recruitCost;
       const why = p.recruitsLeft <= 0 ? 'sales team busy' : me.cash - cost < -p.creditLimit ? 'no credit' : '';
-      rows += `<div class="offer"><div><b>${short(A.label)} <span class="from">from ${esc(c.name)}</span></b><small>${n} here · ${A.mw} MW each · ${perYear(t.estimate[a])} for you · ${Math.round(POACH.successChance * 100)}% chance, a failed offer costs ${money(cost * POACH.failLossShare)}</small></div>
-        <button data-act="poach:${townId}:${a}:${c.id}" ${why ? 'disabled' : ''} ${riskAttr(s, why, cost, POACH.switchMonths)}>${why || `Offer · ${money(cost)}`}</button></div>`;
+      rows += offerCard({ ico: a, name: short(A.label), tip: A.label, mw: `${A.mw} MW`, est: t.estimate[a], lead: `${Math.round(POACH.successChance * 100)}% chance`,
+        sub: `<span><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${n} with ${esc(c.name)}</span><span title="What a failed offer costs">fail −${money(cost * POACH.failLossShare)}</span>`,
+        act: `poach:${townId}:${a}:${c.id}`, verb: 'Offer', cost, why, risk: riskAttr(s, why, cost, POACH.switchMonths) });
     }
   }
   return rows ? `<h3>Win customers from rivals</h3>${rows}` : '';
@@ -348,6 +379,12 @@ function riskAttr(s: Snapshot, why: string, cost: number, months: number): strin
   const r = why ? '' : orderRisk(s, cost, months);
   return r ? `class="risky" data-risk="${esc(r)}" title="${esc(r)}"` : '';
 }
+/** Small squares for the sites of one type in a town: yours, yours in qualification, taken by rivals, and free. */
+function siteDots(mine: number, pend: number, free: number, total: number): string {
+  const taken = Math.max(0, total - mine - pend - free); const cap = 24; const k = total > cap ? cap / total : 1;
+  const run = (n: number, cls: string) => `<i class="${cls}"></i>`.repeat(Math.round(n * k));
+  return `<span class="sites" title="${mine} yours${pend ? `, ${pend} in qualification` : ''}, ${taken} with rivals, ${free} free of ${total}">${run(mine, 'me')}${run(pend, 'pd')}${run(taken, 'rv')}${run(free, 'fr')}</span>`;
+}
 function offers(s: Snapshot, townId: string): string {
   const t = s.towns.find((x) => x.id === townId)!; const p = s.player; const me = s.companies[0]; const mine = t.holdings.player;
   const room = (cost: number) => me.cash - cost >= -p.creditLimit;
@@ -355,67 +392,66 @@ function offers(s: Snapshot, townId: string): string {
     const A = ASSETS[a]; const free = t.freeSites[a]; const total = TOWNS.find((x) => x.id === townId)!.sites[a];
     const why = me.bankrupt ? 'bankrupt' : s.year < A.firstYear ? `from ${A.firstYear}` : free <= 0 ? 'none left' : p.recruitsLeft <= 0 ? 'sales team busy' : !room(A.recruitCost) ? 'no credit' : '';
     const pend = t.pendingMine[a];
-    return `<div class="offer"><div><b>${A.label}</b><small>${A.mw} MW each · ${free} of ${total} free · you have ${mine[a]}${mine[a] ? ` <button class="link" data-act="release:${townId}:${a}" title="End one contract for a fee of ${money(releaseFee(s, a))}">End one</button>` : ''}${pend ? ` · ${pend} in qualification` : ''}</small>${pipeFor(s, townId, a).map((q) => pipeBar(q, s)).join('')}
-      <small>${perYear(t.estimate[a])} at today's prices · earning after ~${leadMonths(a, s.year)} months of installation and testing</small></div><button data-act="recruit:${townId}:${a}" ${why ? 'disabled' : ''} ${riskAttr(s, why, A.recruitCost, leadMonths(a, s.year))}>${why || `Sign · ${money(A.recruitCost)}`}</button></div>`;
+    if (s.year < A.firstYear) return `<div class="offer locked" title="${esc(A.label)}: not on the market yet">${icon(a, 'aico')}<b>${short(A.label)}</b><span>from ${A.firstYear}</span></div>`;
+    return offerCard({ ico: a, name: short(A.label), tip: A.label, mw: `${A.mw} MW each`, est: t.estimate[a], lead: `ready in ~${leadMonths(a, s.year)} mo`,
+      sub: `${siteDots(mine[a], pend, free, total)}<span>${free} free${mine[a] ? ` · ${mine[a]} yours <button class="link" data-act="release:${townId}:${a}" title="End one contract for a fee of ${money(releaseFee(s, a))}">end one</button>` : ''}</span>`,
+      extra: pipeFor(s, townId, a).map((q) => pipeBar(q, s)).join(''), act: `recruit:${townId}:${a}`, verb: 'Sign', cost: A.recruitCost, why, risk: riskAttr(s, why, A.recruitCost, leadMonths(a, s.year)) });
   }).join('');
   const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
-  return `${rows}<div class="offer"><div><b>Grid battery, 1 MW</b><small>You own it · you have ${mine.battery} here${mine.battery ? ` <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">Sell one</button>` : ''}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}${!s.fastOpen ? ` · earns little before the fast reserve opens, expected ${fastYear(s)}` : ''}</small>${pipeFor(s, townId, 'battery').map((q) => pipeBar(q, s)).join('')}
-      <small>${perYear(t.estimate.battery)} at today's prices · delivery and connection ~${leadMonths('battery', s.year)} months</small></div><button data-act="battery:${townId}" ${why ? 'disabled' : ''} ${riskAttr(s, why, p.batteryPrice, leadMonths('battery', s.year))}>${why || `Buy · ${money(p.batteryPrice)}`}</button></div>
-    ${p.recruitsLeft <= 0 ? '<div class="note">Each employee can sign two contracts a month. Hire staff from the company view to sign faster.</div>' : ''}`;
+  const battery = s.year < B.firstYear ? `<div class="offer locked" title="Grid batteries are not affordable yet">${icon('battery', 'aico')}<b>Grid battery</b><span>from ${B.firstYear}</span></div>` : offerCard({ ico: 'battery', name: 'Grid battery', tip: B.label, mw: '1 MW, owned', est: t.estimate.battery, lead: `ready in ~${leadMonths('battery', s.year)} mo`,
+    sub: `<span>${mine.battery ? `${mine.battery} here <button class="link" data-act="sell:${townId}" title="Sell one battery for ${money(p.batteryResale)}">sell one</button>` : 'none here'}${t.pendingMine.battery ? ` · ${t.pendingMine.battery} on order` : ''}</span>${!s.fastOpen ? `<span class="warnc" title="A battery earns little before the fast reserve opens">fast reserve ~${fastYear(s)}</span>` : ''}`,
+    extra: pipeFor(s, townId, 'battery').map((q) => pipeBar(q, s)).join(''), act: `battery:${townId}`, verb: 'Buy', cost: p.batteryPrice, why, risk: riskAttr(s, why, p.batteryPrice, leadMonths('battery', s.year)) });
+  return `${rows}${battery}${p.recruitsLeft <= 0 ? '<div class="note">Each employee can sign two contracts a month. Hire staff in the company view to sign faster.</div>' : ''}`;
 }
 const fastYear = (s: Snapshot): number => s.reforms.find((r) => r.id === 'fast')?.expectedYear ?? s.year;
-/** The reforms everyone is waiting for, and the buttons to push their dates. */
-function regulation(s: Snapshot, canAct: boolean): string {
-  const p = s.player; const me = s.companies[0]; const poor = me.cash - p.lobbyCost < -p.creditLimit;
-  const rows = s.reforms.map((r) => {
-    if (r.opened) return `<div class="kv"><span>${esc(r.name)}</span><b class="pos">in force${r.openedAt ? ' since ' + r.openedAt : ''}</b></div>`;
-    const btn = (dir: 'faster' | 'slower', label: string) => { const id = `${r.id}:${dir}`; const armed = lobbyArmed === id; return `<button data-lobby="${id}" class="${armed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="Moves the date by roughly half a year, give or take. Nobody can move it more than two years from the original plan.">${armed ? `Confirm · ${money(p.lobbyCost)}` : label}</button>`; };
-    return `<div class="kv"><span>${esc(r.name)}</span><b>expected around ${r.expectedYear}</b></div>${canAct ? `<div class="lobby">${btn('faster', 'Lobby for earlier')}${btn('slower', 'Lobby for later')}</div>` : ''}`;
-  }).join('');
-  const open = s.reforms.some((r) => !r.opened);
-  return `<h3>Regulation</h3>${rows}${open ? `<div class="note">The ministry has not fixed the dates, and rivals lobby too.${canAct ? ` Your next attempt costs ${money(p.lobbyCost)}${poor ? ' (no credit)' : ''}; each one costs more.` : ''}</div>` : ''}`;
-}
 function renderPanel(s: Snapshot): void {
   const sel = map.selected && s.towns.find((t) => t.id === map.selected);
+  const el = $('panel'); const top = el.scrollTop; const key = sel ? sel.id : '';
   if (!sel) {
-    const me = s.companies[0]; const canBuy = s.player.manual && !me.bankrupt && !s.ending;
-    const rows = [...s.companies].filter((c) => c.active || c.bankrupt || c.acquiredBy).sort((a, b) => Number(b.active) - Number(a.active) || b.value - a.value)
-      .map((c) => {
-        const gone = c.bankrupt || !!c.acquiredBy; const poor = me.cash - c.takeoverPrice < -s.player.creditLimit; const armed = takeArmed === c.id;
-        const buy = canBuy && c.id !== 'player' && c.active ? `<tr class="take"><td colspan="5"><small>${c.distressed ? 'Short of cash: for sale at asset value.' : 'Healthy: its owners want a hostile premium.'}</small><button data-take="${c.id}" class="${armed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. Its cash or debt is counted in the price.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : armed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></td></tr>` : '';
-        return `<tr class="${gone ? 'dead' : ''}"><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${c.acquiredBy ? 'bought' : c.bankrupt ? 'bankrupt' : money(c.value)}</td><td>${gone ? '' : money(c.cash)}</td><td>${c.mw.toFixed(0)}</td><td>${c.batteries}</td></tr>${buy}`;
-      }).join('');
-    const sat = s.fastOpen ? Math.min(1, FAST_RESERVE_NEED_MW / Math.max(1, s.fastSupplyMw)) : 0;
-    $('panel').innerHTML = `${companyBlock(s)}<h2>League table</h2><table class="league"><tr><th>Company</th><th title="Cash plus what the contracts, batteries and orders would fetch">Value</th><th>Cash</th><th>MW</th><th title="Grid batteries">Batt.</th></tr>${rows}</table>${regulation(s, canBuy)}
-      <h3>Fast frequency reserve</h3>${s.fastOpen ? `<div class="kv"><span>Supply offered</span><b>${s.fastSupplyMw.toFixed(0)} MW</b></div><div class="kv"><span>Riksnätet needs</span><b>${FAST_RESERVE_NEED_MW} MW</b></div>
-      <div class="bar"><i style="width:${(sat * 100).toFixed(0)}%;background:${sat < 0.5 ? 'var(--red)' : sat < 1 ? 'var(--amber)' : 'var(--green)'}"></i></div><div class="note">${sat < 1 ? `Oversupplied: only ${(sat * 100).toFixed(0)}% of what is offered is needed, so the price is falling.` : 'Supply is below need, so the price holds.'}</div>` : `<div class="note">Opens to batteries and aggregated loads around ${s.reforms.find((r) => r.id === 'fast')?.expectedYear ?? ''}; the ministry has not set the date. Until then hydro plants provide it.</div>`}
-      <h3>Wholesale price</h3><div class="kv"><span>Zone FM3 (north)</span><b>${s.price.FM3.toFixed(0)} kr/MWh</b></div><div class="kv"><span>Zone FM4 (south)</span><b>${s.price.FM4.toFixed(0)} kr/MWh</b></div>
-      <h3>Weather</h3><div class="kv"><span>Temperature</span><b>${s.temp.toFixed(1)} °C</b></div><div class="kv"><span>Wind output</span><b>${(s.wind * 100).toFixed(0)}%</b></div>
-      <p class="note">${s.player.manual ? 'Click a town to sign customers or place a battery.' : 'Your company is run by the script chosen in the top bar. Pick "You" there to play yourself.'} Drag to pan, scroll to zoom, space to pause.</p>`;
-    return;
+    el.innerHTML = companyBlock(s); el.scrollTop = key === panelKey ? top : 0; panelKey = key; return;
   }
   const spec = TOWNS.find((t) => t.id === sel.id)!; const hub = HUBS.find((h) => h.id === spec.hub)!; const load = sel.demandMw / sel.limitMw;
-  const col = load > 1 ? 'var(--red)' : load > 0.85 ? 'var(--amber)' : 'var(--green)';
-  const free = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => `<tr><td>${ASSETS[a].label}</td><td>${sel.freeSites[a]} of ${spec.sites[a]}</td><td>${(sel.freeSites[a] * ASSETS[a].mw).toFixed(1)}</td></tr>`).join('');
-  const held = s.companies.filter((c) => sel.mwByCompany[c.id] > 0).map((c) => `<tr><td><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)}</td><td>${sel.holdings[c.id].battery}</td><td>${sel.mwByCompany[c.id].toFixed(1)}</td></tr>`).join('');
-  $('panel').innerHTML = `<h2>${esc(spec.name)}</h2><div class="kv"><span>Price zone</span><b>${spec.zone}</b></div><div class="kv"><span>Fed from</span><b>${esc(hub.name)}</b></div>
-    <h3>Transformer</h3><div class="kv"><span>Load now</span><b>${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW</b></div><div class="bar"><i style="width:${Math.min(100, load * 100).toFixed(0)}%;background:${col}"></i></div>
-    <div class="note">${sel.activeNow ? 'Local flexibility is being called right now.' : load > 1 ? 'Overloaded.' : sel.marketOpen ? `Local market open this winter. The grid company wants ${sel.needMw.toFixed(1)} MW.` : 'No local market here at the moment.'}${sel.reinforceYear ? ` A new transformer is due in ${sel.reinforceYear}.` : ''}</div>
-    ${sel.goodwill > 0 ? `<div class="kv"><span>Grid company's goodwill</span><b class="pos">${Math.round(sel.goodwill * 100)}% · +${Math.round(sel.goodwill * 25)}% peak-shaving income</b></div>` : ''}<h3>Grid value</h3><div class="kv"><span>Helping the grid here pays</span><b class="gv${sel.gridValue < 0.4 ? 0 : sel.gridValue < 0.9 ? 1 : sel.gridValue < 1.5 ? 2 : 3}">${sel.gridValue < 0.4 ? 'low' : sel.gridValue < 0.9 ? 'medium' : sel.gridValue < 1.5 ? 'high' : 'very high'}</b></div>
-    <div class="kv"><span>Peak loading last year</span><b>${(sel.stress * 100).toFixed(0)}%</b></div><div class="note">Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.</div>
+  const peak = Math.min(1.25, sel.stress); const lv = gvLevel(sel.gridValue);
+  const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk">local market open · wants ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk">tender on 1 November · ${sel.needMw.toFixed(1)} MW</i>` : '';
+  const free = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => `<tr><td>${short(ASSETS[a].label)}</td><td>${sel.freeSites[a]} of ${spec.sites[a]}</td><td>${(sel.freeSites[a] * ASSETS[a].mw).toFixed(1)}</td></tr>`).join('');
+  const holders = s.companies.filter((c) => sel.mwByCompany[c.id] > 0); const total = holders.reduce((n, c) => n + sel.mwByCompany[c.id], 0) + sel.freeMw;
+  const share = `<div class="sharebar">${holders.map((c) => `<i style="width:${(sel.mwByCompany[c.id] / Math.max(0.1, total) * 100).toFixed(1)}%;background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}" title="${esc(c.id === 'player' ? 'You' : c.name)}: ${sel.mwByCompany[c.id].toFixed(1)} MW"></i>`).join('')}</div>
+    <div class="sharekey">${holders.map((c) => `<span><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)} <b>${sel.mwByCompany[c.id].toFixed(1)}</b></span>`).join('')}<span><i class="dot free"></i>Unsigned <b>${sel.freeMw.toFixed(1)}</b></span></div>`;
+  el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}</span></div><button class="x" data-act="home" title="Back to your company" aria-label="Back to your company">${icon('x')}</button></div>
+    <div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${speed === 0 ? `${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW now` : `${sel.limitMw.toFixed(0)} MW limit`}</b></div>
+      <div class="gauge" title="Highest loading last year, against the transformer limit"><i class="${peak > 1 ? 'over' : peak > 0.85 ? 'warn' : ''}" style="width:${(peak / 1.25 * 100).toFixed(0)}%"></i><u></u></div>
+      <div class="fine"><span>Peak last year ${(sel.stress * 100).toFixed(0)}% of limit</span>${sel.reinforceYear ? `<span class="warnc">new transformer ${sel.reinforceYear}</span>` : ''}</div>
+      <div class="meter-row gvrow" title="Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity."><span>Grid value</span>${pips(lv)}<b class="gv${lv}">${gvWord(sel.gridValue)}</b></div>
+      ${sel.goodwill > 0 ? `<div class="meter-row" title="Goodwill with the grid company lifts your peak-shaving income here"><span>Goodwill</span><span class="meter good"><i style="width:${Math.round(sel.goodwill * 100)}%"></i></span><b class="pos">+${Math.round(sel.goodwill * 25)}%</b></div>` : ''}</div>
     <h3>${s.player.manual ? 'Sign flexible customers' : 'Unsigned flexible customers'}</h3>${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
-    ${poachBlock(s, sel.id)}<h3>Contracted here</h3>${held ? `<table><tr><th>Company</th><th>Batteries</th><th>MW</th></tr>${held}</table>` : '<div class="note">Nobody yet.</div>'}
-    <p class="note">Click empty map to return to the league table.</p>`;
+    ${poachBlock(s, sel.id)}<h3>Flexibility here, MW</h3>${share}`;
+  el.scrollTop = key === panelKey ? top : 0; panelKey = key;
 }
+let panelKey = '';
 
 worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
-  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; renderPanel(snap); } }
-  map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap);
-  const now = performance.now(); if (snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
+  { const k = snap.year * 12 + snap.month; if (hist[hist.length - 1]?.k !== k) hist.push({ k, cash: snap.companies[0].cash }); }
+  let force = false;
+  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town); force = true; } }
+  map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap); renderHud(snap);
+  const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); rivals.update(snap); policy.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
   markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap);
 };
 buildChrome();
-map.onSelect = () => { if (snap) renderPanel(snap); };
+map.onSelect = () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } };
+/** Title card shown while the map is painted. Time stands still until the player presses Start. */
+function intro(): { ready(): void } {
+  const el = document.createElement('div'); el.id = 'intro';
+  const step = (ic: string, h: string, p: string) => `<li>${icon(ic)}<div><b>${h}</b><span>${p}</span></div></li>`;
+  el.innerHTML = `<div class="sheet"><div class="mark">${icon('brand')}</div><small>A flexibility tycoon</small><h1>Fjällmark</h1>
+    <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with ${money(FINANCE.startCash)} in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
+    <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
+    <button id="intro-go" disabled>Surveying Fjällmark…</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('button')!.addEventListener('click', () => { el.remove(); speed = 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
+  return { ready(): void { const b = el.querySelector('button'); if (b) { b.disabled = false; b.textContent = 'Start the company'; } } };
+}
+speed = 0; const title = intro();
 // Let the loading text paint before the terrain is generated, which blocks for a moment.
-requestAnimationFrame(() => setTimeout(() => map.init($('map')).then(() => { $('loading')?.remove(); start(); }), 30));
+requestAnimationFrame(() => setTimeout(() => map.init($('map')).then(() => { $('loading')?.remove(); paintButtons(); start(); title.ready(); }), 30));

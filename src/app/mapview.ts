@@ -79,7 +79,7 @@ export class MapView {
     this.fit(el); this.clampView(el); this.bind(el);
     window.addEventListener('resize', () => this.clampView(el));
     this.app.ticker.add((tk) => {
-      const dt = tk.deltaMS / 1000; this.t += dt; this.dt = dt; this.stepTilt(el, dt); this.draw();
+      const dt = tk.deltaMS / 1000; this.t += dt; this.dt = dt; this.stepTilt(el, dt); this.stepPan(el, dt); this.draw();
       this.ambient.update(this.snap, dt, { scale: this.world.scale.x, x: this.world.x, y: this.world.y, w: el.clientWidth, h: el.clientHeight, lens: this.lens });
       if (this.snap) { el.dataset.hour = String(this.snap.hourOfDay); el.dataset.ambientMs = this.ambient.frameMs.toFixed(2); el.dataset.dark = this.ambient.dark.toFixed(2); }
     });
@@ -119,6 +119,19 @@ export class MapView {
     }
   }
 
+  private panTo?: { x: number; y: number };
+  /** Glide the view so the town sits near the middle, unless it is already comfortably on screen. */
+  focus(id: string): void {
+    const t = TOWNS.find((x) => x.id === id); if (!t || !this.el) return; const w = this.el.clientWidth, h = this.el.clientHeight;
+    const sx = t.x * this.world.scale.x + this.world.x, sy = t.y * this.world.scale.y + this.world.y;
+    if (sx > w * 0.22 && sx < w * 0.78 && sy > h * 0.2 && sy < h * 0.75) { this.panTo = undefined; return; }
+    this.panTo = { x: w / 2 - t.x * this.world.scale.x, y: h * 0.46 - t.y * this.world.scale.y };
+  }
+  private stepPan(el: HTMLElement, dt: number): void {
+    const p = this.panTo; if (!p) return; const k = Math.min(1, dt * 7); const bx = this.world.x, by = this.world.y;
+    this.world.position.set(bx + (p.x - bx) * k, by + (p.y - by) * k); this.clampView(el);
+    if (Math.hypot(this.world.x - bx, this.world.y - by) < 0.3) this.panTo = undefined;
+  }
   private fit(el: HTMLElement): void {
     const s = Math.max(0.5, Math.min(el.clientWidth / 1010, el.clientHeight / 965));
     this.world.scale.set(s, s * this.tiltNow); this.world.position.set(el.clientWidth / 2 - 800 * s, el.clientHeight / 2 - 528 * s * this.tiltNow);
@@ -140,7 +153,7 @@ export class MapView {
   }
   private bind(el: HTMLElement): void {
     let down: { x: number; y: number; wx: number; wy: number } | undefined;
-    el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, wx: this.world.x, wy: this.world.y }; this.dragged = false; });
+    el.addEventListener('pointerdown', (e) => { this.panTo = undefined; down = { x: e.clientX, y: e.clientY, wx: this.world.x, wy: this.world.y }; this.dragged = false; });
     window.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (Math.hypot(dx, dy) > 4) this.dragged = true; if (this.dragged) { this.world.position.set(down.wx + dx, down.wy + dy); this.clampView(el); } });
     window.addEventListener('pointerup', (e) => {
       if (down && !this.dragged) {
@@ -152,7 +165,7 @@ export class MapView {
       down = undefined;
     });
     el.addEventListener('wheel', (e) => {
-      e.preventDefault(); const r = el.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
+      e.preventDefault(); this.panTo = undefined; const r = el.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
       const old = this.world.scale.x; const next = Math.min(2.6, Math.max(0.35, old * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
       this.world.position.set(mx - ((mx - this.world.x) / old) * next, my - ((my - this.world.y) / old) * next); this.world.scale.set(next, next * this.tiltNow); this.clampView(el);
     }, { passive: false });
@@ -182,9 +195,9 @@ export class MapView {
       z.rect(PAINT.x0, WORLD.zoneBorderY, PAINT.x1 - PAINT.x0, PAINT.y1 - WORLD.zoneBorderY).fill({ color: priceColor(s.price.FM4), alpha: 0.34 });
     }
     for (let x = PAINT.x0; x < PAINT.x1; x += 22) z.moveTo(x, WORLD.zoneBorderY).lineTo(x + 11, WORLD.zoneBorderY).stroke({ width: 2, color: 0x1a2526, alpha: lens === 'price' ? 0.8 : 0.3 });
-    this.zoneText.FM3.text = lens === 'price' ? `Zone FM3 · ${s.price.FM3.toFixed(0)} kr/MWh` : 'Zone FM3'; this.zoneText.FM4.text = lens === 'price' ? `Zone FM4 · ${s.price.FM4.toFixed(0)} kr/MWh` : 'Zone FM4';
+    this.zoneText.FM3.text = lens === 'price' ? `Zone FM3 · ${Math.round(s.price.FM3 / 10) * 10} kr/MWh` : 'Zone FM3'; this.zoneText.FM4.text = lens === 'price' ? `Zone FM4 · ${Math.round(s.price.FM4 / 10) * 10} kr/MWh` : 'Zone FM4';
     const zy = Math.min(H - 40, Math.max(40, sy(WORLD.zoneBorderY)));
-    plate(put(this.zoneText.FM3, 14, zy - 6, 0, 1), 0.7); plate(put(this.zoneText.FM4, 14, zy + 6, 0, 0), 0.7);
+    plate(put(this.zoneText.FM3, 62, zy - 6, 0, 1), 0.7); plate(put(this.zoneText.FM4, 62, zy + 6, 0, 0), 0.7);
 
     // Transmission backbone. Loading here is indicative: flows between hubs are not simulated yet.
     const total = s.towns.reduce((a, t) => a + t.demandMw, 0);
