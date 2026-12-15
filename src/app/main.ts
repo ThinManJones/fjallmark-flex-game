@@ -1,4 +1,5 @@
 // Page wiring: top bar, town list, map overlays, side panel and the link to the simulation worker.
+import { initSound, sound } from './sound.ts';
 import { ASSETS, POACH, RETENTION, ASSET_TYPES, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
@@ -52,13 +53,15 @@ function buildChrome(): void {
     <span class="stat cash" title="Your cash. Negative means you are using bank credit.">${navIcon('coin')}<span><small>Cash</small><b id="s-cash"></b></span></span><span class="stat mw" title="Flexibility you have operational">${navIcon('bolt')}<span><small>Portfolio</small><b id="s-mw"></b></span></span>
     <span class="spacer"></span>
     <span class="nav">${nav('portfolio-btn', 'assets', 'Assets', 'Every group of assets you hold, worst first')}${nav('markets-btn', 'markets', 'Markets', 'Choose which product each asset group serves, and set your bids')}<button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button>${nav('finance-btn', 'finance', 'Finances', 'Income, costs and cash year by year')}${nav('rivals-btn', 'rivals', 'Rivals', 'League table and takeovers')}${nav('policy-btn', 'policy', 'Policy', 'Reforms, lobbying and the fast reserve market')}</span>
-    <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
+    <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="sound-btn" class="icon-only" aria-pressed="${sound.isOn()}" title="Music and sound: ${sound.isOn() ? 'on' : 'off'}" aria-label="Music and sound">${navIcon(sound.isOn() ? 'soundOn' : 'soundOff')}</button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
   const menu = document.createElement('div'); menu.id = 'menu';
   menu.innerHTML = `<label>${navIcon('who')}<span>Company run by</span><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label>
     <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
   document.body.appendChild(menu);
   const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
   bell = createBell($('bell-btn'), drawer);
+  initSound(); $('sound-btn').addEventListener('click', () => { const v = sound.toggle(); const b = $('sound-btn'); b.innerHTML = navIcon(v ? 'soundOn' : 'soundOff'); b.title = `Music and sound: ${v ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(v)); b.classList.toggle('off', !v); if (v) sound.play('ok'); });
+  $('sound-btn').classList.toggle('off', !sound.isOn());
   towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
   const lenses = document.createElement('div'); lenses.id = 'lenses'; lenses.innerHTML = LENSES.map(([k, l]) => `<button data-l="${k}" data-label="${l}" aria-label="${l}">${icon(LENS_ICON[k])}</button>`).join(''); $('map').appendChild(lenses);
   const hud = document.createElement('div'); hud.id = 'hud'; $('map').appendChild(hud);
@@ -177,7 +180,7 @@ function postMortem(s: Snapshot): void {
 }
 let toastTimer = 0;
 function toast(text: string, bad = false, ms = 2600): void {
-  const t = $('toast'); t.textContent = text; t.className = bad ? 'show bad' : 'show';
+  const t = $('toast'); t.textContent = text; t.className = bad ? 'show bad' : 'show'; if (bad) sound.play('bad');
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.className = ''; }, ms);
 }
 /** Once every card that paused the game has been answered, time runs again at the speed it had. */
@@ -467,7 +470,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   { const k = snap.year * 12 + snap.month; if (hist[hist.length - 1]?.k !== k) hist.push({ k, cash: snap.companies[0].cash }); }
   let force = false;
-  if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
+  if (snap.autoPaused) { sound.play('alert'); resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap); lastStaff = snap.player.staff; renderHud(snap);
   const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); rivals.update(snap); policy.update(snap); team.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
   scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap);
