@@ -159,7 +159,8 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
     for (let k = 0; k < N; k++) AO[k] -= E[k]; }
 
   const w = Math.round((PAINT.x1 - PAINT.x0) * scale), h = Math.round((PAINT.y1 - PAINT.y0) * scale);
-  const make = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  // In a worker there is no document, so paint on an offscreen canvas there.
+  const make = (): HTMLCanvasElement => { if (typeof document === 'undefined') return new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement; const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const land = make(), snow = make();
   const lctx = land.getContext('2d')!, sctx = snow.getContext('2d')!;
   const L = lctx.createImageData(w, h), S = sctx.createImageData(w, h); const LD = L.data, SD = S.data;

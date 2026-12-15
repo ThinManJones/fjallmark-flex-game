@@ -464,7 +464,7 @@ function renderPanel(s: Snapshot): void {
 let panelKey = '';
 
 worker.onmessage = (e: MessageEvent<Snapshot>) => {
-  snap = e.data; if (mapReady) boot.done(); { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
+  snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   { const k = snap.year * 12 + snap.month; if (hist[hist.length - 1]?.k !== k) hist.push({ k, cash: snap.companies[0].cash }); }
   let force = false;
   if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
@@ -487,23 +487,30 @@ function intro(): void {
     <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with ${money(FINANCE.startCash)} in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
     <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
     <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
-    <button id="intro-go" ${mapReady ? '' : 'disabled'}>${mapReady ? 'Start the company' : 'Surveying Fjällmark…'}</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div>`;
+    ${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map of Fjällmark…</span></div>'}
+    <button id="intro-go">Start the company</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div>`;
   document.body.appendChild(el);
   const input = el.querySelector<HTMLInputElement>('#intro-name')!;
   const go = (): void => {
-    if (!mapReady) return; const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed);
+    if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed);
     el.remove(); started = true; seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   el.querySelector('#intro-go')!.addEventListener('click', go);
   input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
   el.querySelector('#intro-cancel')?.addEventListener('click', () => el.remove());
-  if (mapReady) input.focus();
+  introGo = go; input.focus();
 }
+let startWhenReady = false; let introGo: () => void = () => {};
 let started = false; let companyName = '';
 speed = 0; intro();
 // Let the loading text paint before the terrain is generated, which blocks for a moment.
 /** The startup screen in index.html: a status line per real stage, and gone once the first picture of the world has arrived. */
 const boot = { say(t: string): void { const e = document.getElementById('boot-status'); if (e) e.textContent = t; }, done(): void { const e = document.getElementById('boot'); if (!e) return; e.classList.add('done'); boot.say('Ready'); setTimeout(() => e.remove(), 650); } };
-boot.say('Painting the map of Fjällmark…');
-requestAnimationFrame(() => setTimeout(() => map.init($('map')).then(() => { $('loading')?.remove(); boot.say('Starting the simulation…'); paintButtons(); start(); mapReady = true; const b = document.getElementById('intro-go') as HTMLButtonElement | null; if (b) { b.disabled = false; b.textContent = 'Start the company'; } }), 30));
+// The title card is already up and usable; the map is painted behind it.
+boot.done();
+map.init($('map')).then(() => {
+  $('loading')?.remove(); paintButtons(); mapReady = true; if (!startWhenReady) start();
+  const l = document.getElementById('intro-load'); if (l) { l.classList.add('done'); setTimeout(() => l.remove(), 500); }
+  if (startWhenReady) { startWhenReady = false; introGo(); }
+});

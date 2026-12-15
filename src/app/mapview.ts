@@ -53,13 +53,20 @@ export class MapView {
   async init(el: HTMLElement): Promise<void> {
     // Paint the land at twice world resolution where the graphics card can hold a texture that wide.
     const maxTex = (() => { try { const gl = document.createElement('canvas').getContext('webgl'); return gl ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : 4096; } catch { return 4096; } })();
-    const t0 = performance.now(); const painted = paintTerrain(Math.min(2, (maxTex - 2) / (PAINT.x1 - PAINT.x0))); console.info(`terrain painted in ${(performance.now() - t0).toFixed(0)} ms`);
+    const t0 = performance.now(); const scale = Math.min(2, (maxTex - 2) / (PAINT.x1 - PAINT.x0));
+    // In a worker where the browser allows it, so the page stays responsive; otherwise here, which blocks for a few seconds.
+    const offPage = (): Promise<{ land: ImageBitmap; snow: ImageBitmap }> => new Promise((ok, fail) => {
+      const w = new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e) => { ok(e.data); w.terminate(); }; w.onerror = (e) => { fail(e); w.terminate(); }; w.postMessage({ scale });
+    });
+    const painted: { land: HTMLCanvasElement | ImageBitmap; snow: HTMLCanvasElement | ImageBitmap } = typeof OffscreenCanvas === 'undefined' ? paintTerrain(scale) : await offPage().catch(() => paintTerrain(scale));
+    console.info(`terrain painted in ${(performance.now() - t0).toFixed(0)} ms`);
     await this.app.init({ resizeTo: el, antialias: true, background: 0x2c4759, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
     el.appendChild(this.app.canvas); this.el = el;
     const { land, snow } = painted;
     const place = (sp: Sprite) => { sp.position.set(PAINT.x0, PAINT.y0); sp.width = PAINT.x1 - PAINT.x0; sp.height = PAINT.y1 - PAINT.y0; return sp; };
     // Mipmaps keep the fine texture smooth, not grainy, when the whole map is in view.
-    const smoothTex = (c: HTMLCanvasElement) => { const t = Texture.from(c); t.source.autoGenerateMipmaps = true; t.source.scaleMode = 'linear'; t.source.mipmapFilter = 'linear'; t.source.maxAnisotropy = 4; return t; };
+    const smoothTex = (c: HTMLCanvasElement | ImageBitmap) => { const t = Texture.from(c); t.source.autoGenerateMipmaps = true; t.source.scaleMode = 'linear'; t.source.mipmapFilter = 'linear'; t.source.maxAnisotropy = 4; return t; };
     const landSprite = place(new Sprite(smoothTex(land)));
     this.snowSprite = place(new Sprite(smoothTex(snow))); this.snowSprite.alpha = 0;
     this.drawSettlements();
