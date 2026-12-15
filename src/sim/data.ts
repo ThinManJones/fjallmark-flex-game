@@ -244,46 +244,124 @@ export const CLAWBACK = { chance: 0.4, share: [0.1, 0.3] as [number, number], mi
   reasons: ['the meters could not tell the response from the ordinary swings in load', 'the baseline was set from too few days', 'the rebound after each activation was counted against the delivery', 'two sites behind one meter were paid as if each had delivered'] };
 /** How much milder a delivery audit is for a company with verified baselines. */
 export const AUDIT_WITH_BASELINE = { costFactor: 0.35, luck: 0.85, outFactor: 0.33 };
-export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid';
-export interface IncidentOption { key: string; label: string; detail: string; cost?: number }
+export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid' | 'raise' | 'chance';
+/** odds: chance in 100 that an uncertain option goes well. needs: the team role that opened or improved the option. */
+export interface IncidentOption { key: string; label: string; detail: string; cost?: number; odds?: number; needs?: Role }
+/** Who brings the matter to the company: a kind of person, never a named one. */
+export interface Speaker { icon: string; label: string }
+/** What came of the last decision. */
+export interface Outcome { id: number; title: string; choice: string; text: string; tone: 'good' | 'bad' | 'plain'; who?: Speaker }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
-export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; /** Who speaks, what they say, and whether it is a threat, an opening or a staff matter. */ who?: Speaker; quote?: string; tone?: 'threat' | 'chance' | 'people'; /** The employee a raise request is about. */ member?: number; /** Points added to the odds because someone on the team helps. */ boost?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
 
 /** What one answer to a dilemma does. Costs are months of the company's average income, never below floor (kr). */
 export interface Effect { costMonths?: number; floor?: number; /** Customers of the affected group that leave for good. */ loseSites?: number;
   /** Days out of service for share (default all) of the affected group, or for exactly outCount sites. */ outDays?: number; outShare?: number; outCount?: number;
-  /** Days the whole portfolio is out of service. */ allOutDays?: number; /** Employees that leave. */ staffLost?: number; /** Extra activation hours' worth of wear on every customer type. */ fatigue?: number;
+  /** Days the whole portfolio is out of service. */ allOutDays?: number; /** Employees that leave. */ staffLost?: number; /** Money in: months of average income, never below gainFloor (kr). */ gainMonths?: number; gainFloor?: number; /** New customers of the affected type, signed at once. */ gainSites?: number; /** Goodwill with the grid company where the company is present (0 to 1, may be negative). */ goodwill?: number; /** A seasoned specialist joins the team. */ hire?: Role; /** Extra activation hours' worth of wear on every customer type. */ fatigue?: number;
   /** A gamble: with probability p the lucky effect applies, otherwise the unlucky one. */ chance?: { p: number; lucky: Effect; unlucky: Effect } }
 /** A choice between bad options. The first option carries no price up front, so it can always be taken, and is the default at the deadline. Texts may use {what}, {town} and {rival}. */
-export interface DilemmaSpec { key: string; /** The group it strikes: the largest of these asset types, or the whole company. */ target: AssetType[] | 'company'; title: string; text: string;
+export interface DilemmaSpec { key: string; who?: Speaker; quote?: string; /** A team role that lifts the odds of every gamble in it by this much. */ helper?: { role: Role; p: number }; /** The group it strikes: the largest of these asset types, or the whole company. */ target: AssetType[] | 'company'; title: string; text: string;
   options: { key: string; label: string; lead: string; effect: Effect }[] }
 export const DILEMMAS: DilemmaSpec[] = [
-  { key: 'share', target: ['industry'], title: 'A plant in {town} wants a bigger share', text: 'The owner of an industrial customer in {town} has seen what flexibility pays and wants a larger cut, or the plant stops taking your calls.', options: [
+  { key: 'share', who: { icon: 'industry', label: 'A plant owner in {town}' }, quote: 'You earn more from my furnaces than I do. That changes, or the phone stays on the hook.', helper: { role: 'bizdev', p: 0.2 }, target: ['industry'], title: 'A plant in {town} wants a bigger share', text: 'The owner of an industrial customer in {town} has seen what flexibility pays and wants a larger cut, or the plant stops taking your calls.', options: [
     { key: 'refuse', label: 'Refuse and hope they stay', lead: 'They may be bluffing.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { loseSites: 1 } } } },
     { key: 'pay', label: 'Pay a one-off bonus', lead: 'They stay.', effect: { costMonths: 1.2, floor: 120_000 } },
     { key: 'pause', label: 'Offer two months without calls', lead: 'They stay, but earn you nothing meanwhile.', effect: { outDays: 60, outCount: 1 } } ] },
-  { key: 'audit', target: ['industry', 'freezer', 'heatpump', 'ev'], title: 'Delivery audit in {town}', text: 'The grid company has audited {what} in {town} and claims you were paid for megawatts that never showed up.', options: [
+  { key: 'audit', who: { icon: 'gavel', label: 'The grid company auditor' }, quote: 'Your invoices say one thing and our meters another.', helper: { role: 'analyst', p: 0.2 }, target: ['industry', 'freezer', 'heatpump', 'ev'], title: 'Delivery audit in {town}', text: 'The grid company has audited {what} in {town} and claims you were paid for megawatts that never showed up.', options: [
     { key: 'contest', label: 'Contest the claim', lead: 'Your meter data might hold up.', effect: { chance: { p: 0.4, lucky: {}, unlucky: { costMonths: 2.4, floor: 200_000 } } } },
     { key: 'pay', label: 'Pay the claim', lead: 'The matter is closed.', effect: { costMonths: 1.2, floor: 100_000 } },
     { key: 'suspend', label: 'Accept a suspension instead', lead: 'No money changes hands.', effect: { outDays: 45 } } ] },
-  { key: 'cyber', target: 'company', title: 'Intruder in the dispatch system', text: 'Someone has been inside your dispatch system. Nothing has been switched yet, but nobody can say what they left behind.', options: [
+  { key: 'cyber', who: { icon: 'wrench', label: 'Your duty engineer' }, quote: 'The login came from an address none of us know. At three in the morning.', helper: { role: 'operator', p: 0.2 }, target: 'company', title: 'Intruder in the dispatch system', text: 'Someone has been inside your dispatch system. Nothing has been switched yet, but nobody can say what they left behind.', options: [
     { key: 'carry', label: 'Carry on and watch the logs', lead: 'It may have been nothing.', effect: { chance: { p: 0.45, lucky: {}, unlucky: { costMonths: 2, floor: 200_000, loseSites: 2 } } } },
     { key: 'shutdown', label: 'Shut everything down and rebuild', lead: 'Safe, and slow.', effect: { allOutDays: 14 } },
     { key: 'consultants', label: 'Fly in security consultants', lead: 'Cleaned up over a weekend.', effect: { costMonths: 1.5, floor: 150_000 } } ] },
-  { key: 'engineer', target: 'company', title: 'Your lead engineer has an offer', text: '{rival} has offered your lead engineer a job. Several customers deal with nobody else.', options: [
+  { key: 'engineer', who: { icon: 'team', label: 'Your lead engineer' }, quote: 'It is a good offer. I wanted you to hear it from me.', target: 'company', title: 'Your lead engineer has an offer', text: '{rival} has offered your lead engineer a job. Several customers deal with nobody else.', options: [
     { key: 'letgo', label: 'Wish them well', lead: 'The customers they looked after follow them out.', effect: { staffLost: 1, loseSites: 2 } },
     { key: 'counter', label: 'Make a counter-offer', lead: 'They stay.', effect: { costMonths: 1, floor: 100_000 } },
     { key: 'promise', label: 'Promise a stake in the company later', lead: 'Words are cheap, and sometimes they work.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { staffLost: 1, loseSites: 2, fatigue: 10 } } } } ] },
-  { key: 'supplier', target: ['freezer', 'heatpump', 'ev', 'industry'], title: 'Control box maker bankrupt', text: 'The maker of the control boxes at {what} in {town} has gone bankrupt, and half the boxes fail the new certification.', options: [
+  { key: 'supplier', who: { icon: 'gavel', label: 'A certification inspector' }, quote: 'Half of these would not pass today. I am sorry.', helper: { role: 'operator', p: 0.2 }, target: ['freezer', 'heatpump', 'ev', 'industry'], title: 'Control box maker bankrupt', text: 'The maker of the control boxes at {what} in {town} has gone bankrupt, and half the boxes fail the new certification.', options: [
     { key: 'limp', label: 'Run with what still passes', lead: 'The rest wait for a new supplier.', effect: { outDays: 60, outShare: 0.5 } },
     { key: 'replace', label: 'Replace every box now', lead: 'New hardware within the week.', effect: { costMonths: 1.5, floor: 120_000 } },
     { key: 'used', label: 'Buy second-hand boxes', lead: 'Cheaper, if they pass.', effect: { costMonths: 0.5, floor: 40_000, chance: { p: 0.6, lucky: {}, unlucky: { outDays: 60, outShare: 0.5 } } } } ] },
-  { key: 'union', target: ['industry', 'freezer'], title: 'Union objects in {town}', text: 'The union at one of your customers in {town} objects to night-time activations and threatens to stop the contract.', options: [
+  { key: 'union', who: { icon: 'team', label: 'The union representative' }, quote: 'Nobody asked the night shift.', target: ['industry', 'freezer'], title: 'Union objects in {town}', text: 'The union at one of your customers in {town} objects to night-time activations and threatens to stop the contract.', options: [
     { key: 'refuse', label: 'Hold to the contract', lead: 'The customer sides with its staff.', effect: { loseSites: 1 } },
     { key: 'compensate', label: 'Pay shift compensation', lead: 'Everyone keeps working.', effect: { costMonths: 0.8, floor: 80_000 } },
     { key: 'renegotiate', label: 'Stop calls while you renegotiate', lead: 'It takes a month and a half.', effect: { outDays: 45, outCount: 1 } } ] },
-  { key: 'rules', target: 'company', title: 'New data protection rules', text: 'New rules on metering data come into force: every customer contract must be signed again before you may control the site.', options: [
+  { key: 'rules', who: { icon: 'policy', label: 'Your lawyer' }, quote: 'Every contract. Yes, every single one.', helper: { role: 'bizdev', p: 0.2 }, target: 'company', title: 'New data protection rules', text: 'New rules on metering data come into force: every customer contract must be signed again before you may control the site.', options: [
     { key: 'slow', label: 'Re-sign them yourselves', lead: 'Nothing runs until the paperwork is done.', effect: { allOutDays: 10 } },
     { key: 'lawyers', label: 'Hire a law firm to do it in days', lead: 'No interruption.', effect: { costMonths: 1.2, floor: 120_000 } },
     { key: 'ignore', label: 'Carry on and sign as contracts come up', lead: 'The regulator may not look.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { costMonths: 2.5, floor: 250_000 } } } } ] },
+];
+
+/** The team. Founders and all-rounders are counted in Company.staff; specialists are listed one by one. Only a company run by a person hires specialists. */
+export type Role = 'operator' | 'sales' | 'analyst' | 'bizdev';
+export type Level = 'junior' | 'senior';
+export type Trait = 'loyal' | 'ambitious' | 'steady';
+export interface RoleSpec { label: string; icon: string; blurb: string; salary: number; /** Portfolio an employee can look after, in all-rounders. */ ops: [number, number]; /** Contracts signed per month. */ signs: [number, number]; /** Extra income from tenders, reserves and trading. */ market: [number, number]; /** Cut in signing fees and lobbying. */ fees: [number, number] }
+export const ROLES: Record<Role, RoleSpec> = {
+  operator: { label: 'Operations engineer', icon: 'wrench', blurb: 'Keeps sites delivering. Runs far more portfolio than an all-rounder and can repair faults with your own crew.', salary: 720_000, ops: [1.5, 2.5], signs: [0, 0], market: [0, 0], fees: [0, 0] },
+  sales: { label: 'Sales person', icon: 'handshake', blurb: 'Signs customers. More contracts a month, better odds when you poach or defend a customer.', salary: 560_000, ops: [0, 0], signs: [4, 6], market: [0, 0], fees: [0, 0] },
+  analyst: { label: 'Market expert', icon: 'chart', blurb: 'Reads prices and tenders. Lifts income from the winter reserve, fast reserve, local markets and trading.', salary: 700_000, ops: [0, 0], signs: [0, 0], market: [0.15, 0.25], fees: [0, 0] },
+  bizdev: { label: 'Business developer', icon: 'briefcase', blurb: 'Builds partnerships. Cuts signing fees and the cost of lobbying, and opens doors with grid companies.', salary: 680_000, ops: [0, 0], signs: [1, 1], market: [0, 0], fees: [0.15, 0.25] },
+};
+export const ROLE_IDS = Object.keys(ROLES) as Role[];
+export const TRAITS: Record<Trait, { label: string; blurb: string; power: number; quit: number; asks: number }> = {
+  loyal: { label: 'Loyal', blurb: 'Rarely asks for more and stays through hard times.', power: 1, quit: 0.4, asks: 0.4 },
+  ambitious: { label: 'Ambitious', blurb: 'Delivers more, asks for raises often and leaves quickly if let down.', power: 1.25, quit: 1.6, asks: 2 },
+  steady: { label: 'Steady', blurb: 'No surprises.', power: 1, quit: 1, asks: 1 },
+};
+export interface Member { id: number; role: Role; level: Level; trait: Trait; /** kr per year. */ salary: number; ops: number; signs: number; market: number; fees: number; sinceHour: number; /** Hour of the last raise, bonus or refusal. */ askedHour: number; /** Was refused a raise and stayed. */ sour?: boolean }
+export interface Candidate extends Omit<Member, 'sinceHour' | 'askedHour' | 'sour'> { /** One-off cost of hiring, kr. */ fee: number }
+export const TEAM = {
+  /** Candidates on offer at a time; the list is renewed every month. */
+  candidates: 3, seniorChance: 0.35, salarySpread: 0.1, juniorSalary: 0.8, seniorSalary: 1.3,
+  /** Hiring costs this share of a year's salary; a headhunter finds three of one kind at once for a flat fee. */
+  hireFeeShare: 1 / 12, headhuntFee: 60_000, severanceMonths: 2,
+  /** Ceilings however many specialists are hired. */
+  maxMarket: 0.4, maxFees: 0.45,
+  /** Sales people lift the odds of poaching and of talking a customer into staying, per person and at most. */
+  salesOdds: 0.12, salesOddsMax: 0.3,
+  /** Payroll freeze: allowed when cash is negative. Each month an employee may resign; after maxMonths the back pay falls due. */
+  freeze: { quitPerMonth: 0.1, quitStep: 0.05, maxMonths: 6 },
+  /** Raise requests. */
+  raise: { afterDays: 365, againDays: 600, cooldownDays: 200, chancePerDay: 1 / 120, raiseShare: 0.12, bonusMonths: 2, quitIfRefused: 0.35, sourQuitPerMonth: 0.04 },
+  /** Openings (good events). */
+  chance: { chancePerDay: 1 / 110, cooldownDays: 170, minSites: 2 },
+  /** A fault repaired by your own operations engineer: share of the contractor's price, and extra days. */
+  ownCrew: { costShare: 0.3, extraDays: 1 },
+  /** A market expert at the table when you ask the grid company for more. */
+  counterBoost: 0.25,
+};
+/** Openings: the same shape as dilemmas, but something can be won. The first option is to let it pass. */
+export const OPPORTUNITIES: DilemmaSpec[] = [
+  { key: 'referral', target: ['industry', 'freezer', 'heatpump', 'ev'], who: { icon: 'handshake', label: 'A customer in {town}' }, quote: 'My neighbour across the yard keeps asking what you pay us. Shall I send him over?', helper: { role: 'sales', p: 0.25 },
+    title: 'A customer in {town} recommends you', text: 'One of {what} in {town} is pleased with the arrangement and has talked about it. The neighbours are curious.', options: [
+    { key: 'later', label: 'Not now', lead: 'The moment passes.', effect: {} },
+    { key: 'sign', label: 'Sign the neighbour', lead: 'A quick contract on the usual terms.', effect: { costMonths: 0.25, floor: 40_000, gainSites: 1 } },
+    { key: 'pitch', label: 'Pitch the whole business park', lead: 'A week of meetings.', effect: { costMonths: 0.3, floor: 50_000, chance: { p: 0.45, lucky: { gainSites: 3 }, unlucky: {} } } } ] },
+  { key: 'pilot', target: 'company', who: { icon: 'bolt', label: 'The grid company' }, quote: 'We need someone who can show the board that flexibility works. Are you in?', helper: { role: 'bizdev', p: 0.25 },
+    title: 'The grid company invites you to a pilot', text: 'A grid company wants to try flexibility in its planning and is looking for a partner. A pilot costs time, but they remember who helped.', options: [
+    { key: 'decline', label: 'Decline politely', lead: 'Someone else takes the place.', effect: {} },
+    { key: 'join', label: 'Join the pilot', lead: 'Your people spend a few weeks on it.', effect: { costMonths: 0.4, floor: 60_000, goodwill: 0.35 } },
+    { key: 'lead', label: 'Offer to lead it, for a fee', lead: 'Bold.', effect: { chance: { p: 0.45, lucky: { gainMonths: 1.5, gainFloor: 200_000, goodwill: 0.5 }, unlucky: { goodwill: -0.15 } } } } ] },
+  { key: 'press', target: 'company', who: { icon: 'news', label: 'A reporter at Fjällmarks-Posten' }, quote: 'Our readers have never heard of flexibility. Give me something they will remember.', helper: { role: 'sales', p: 0.2 },
+    title: 'The newspaper wants a profile', text: 'Fjällmarks-Posten is writing about the new energy companies and wants to interview you.', options: [
+    { key: 'decline', label: 'No comment', lead: 'The article is about your rivals instead.', effect: {} },
+    { key: 'modest', label: 'Give a careful interview', lead: 'Dull, and safe.', effect: { goodwill: 0.12 } },
+    { key: 'bold', label: 'Promise the moon', lead: 'It makes the front page.', effect: { chance: { p: 0.5, lucky: { gainSites: 2, goodwill: 0.2 }, unlucky: { fatigue: 40, goodwill: -0.15 } } } } ] },
+  { key: 'grant', target: 'company', who: { icon: 'policy', label: 'The Energy Agency' }, quote: 'Applications close on Friday. Twelve pages, and a budget we can believe.', helper: { role: 'bizdev', p: 0.25 },
+    title: 'An innovation grant is announced', text: 'The Energy Agency funds projects that show how flexibility can relieve the grid. Writing a good application takes work, and most are turned down.', options: [
+    { key: 'skip', label: 'Skip it', lead: 'No time for paperwork.', effect: {} },
+    { key: 'apply', label: 'Write the application yourselves', lead: 'Late nights.', effect: { costMonths: 0.15, floor: 30_000, chance: { p: 0.3, lucky: { gainMonths: 2.5, gainFloor: 400_000 }, unlucky: {} } } },
+    { key: 'consult', label: 'Hire a grant writer', lead: 'They know what the agency wants.', effect: { costMonths: 0.5, floor: 110_000, chance: { p: 0.55, lucky: { gainMonths: 2.5, gainFloor: 400_000 }, unlucky: {} } } } ] },
+  { key: 'forward', target: 'company', who: { icon: 'chart', label: 'A power trader' }, quote: 'I think this winter gets ugly. Sell me your flexibility forward and we both win, or neither.', helper: { role: 'analyst', p: 0.2 },
+    title: 'A trader offers a forward deal', text: 'A trading house wants to buy an option on your portfolio for the coming months. If prices swing you are paid well; if they stay flat you owe the difference.', options: [
+    { key: 'pass', label: 'Pass', lead: 'You keep to what you know.', effect: {} },
+    { key: 'small', label: 'Take a small position', lead: 'A toe in the water.', effect: { chance: { p: 0.5, lucky: { gainMonths: 0.6, gainFloor: 80_000 }, unlucky: { costMonths: 0.4, floor: 50_000 } } } },
+    { key: 'large', label: 'Take a large position', lead: 'Real money either way.', effect: { chance: { p: 0.5, lucky: { gainMonths: 2, gainFloor: 250_000 }, unlucky: { costMonths: 1.4, floor: 180_000 } } } } ] },
+  { key: 'talent', target: 'company', who: { icon: 'team', label: 'A seasoned specialist' }, quote: 'I have had enough of {rival}. I would rather build something than defend it.',
+    title: 'A specialist wants to leave {rival}', text: 'An experienced hand at {rival} has let it be known that they are open to offers. They are loyal to those who treat them well, and they do not come cheap.', options: [
+    { key: 'pass', label: 'Let it be', lead: 'Someone else will call.', effect: {} },
+    { key: 'ops', label: 'Offer an operations job', lead: 'A senior operations engineer joins.', effect: { costMonths: 0.3, floor: 150_000, hire: 'operator' } },
+    { key: 'market', label: 'Offer a market job', lead: 'A senior market expert joins.', effect: { costMonths: 0.3, floor: 150_000, hire: 'analyst' } } ] },
 ];

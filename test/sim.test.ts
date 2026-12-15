@@ -114,7 +114,7 @@ test('contracts can be ended and batteries sold', () => {
 // ---------- value stacking, bidding and research ----------
 /** A world with companies that only do what the test tells them. */
 /** Companies run by hand, with operations incidents held off so that market tests are not disturbed by a random fault. */
-const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9 , bid: 1e9}; return sim; };
+const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 }; return sim; };
 const MONTH_START_DAY = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 /** Runs up to, but not into, the first hour of a month: the next step() does that month's start-of-month work. */
 const until = (sim: Simulation, year: number, month = 0) => { const h = (year - D.START_YEAR) * 8760 + MONTH_START_DAY[month] * 24; while (sim.hour < h) sim.step(); };
@@ -449,7 +449,7 @@ test('takeover: a healthy rival costs a hostile premium, and an unaffordable bid
   a.cash = 0; assert.equal(sim.act(a, { type: 'takeover', target: 'b' }), false);
 });
 test('takeover: a hand-run company deep in credit gets a bid; selling ends its run, selling a town buys time', () => {
-  const mk = () => { const sim = new Simulation({ seed: 6, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [], cash: 30_000_000 }] }); const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: -1e9 }; me.holdings.T05.freezer = 4; me.holdings.T04.industry = 2; me.cash = -D.FINANCE.creditLimit * 0.8; for (let i = 0; i < 24 * 40 && !me.incidents.length; i++) sim.step(); return { sim, me }; };
+  const mk = () => { const sim = new Simulation({ seed: 6, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [], cash: 30_000_000 }] }); const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: -1e9, raise: 1e9, chance: 1e9 }; me.holdings.T05.freezer = 4; me.holdings.T04.industry = 2; me.cash = -D.FINANCE.creditLimit * 0.8; for (let i = 0; i < 24 * 40 && !me.incidents.length; i++) sim.step(); return { sim, me }; };
   { const { sim, me } = mk(); const inc = me.incidents.find((i) => i.kind === 'bid')!; assert.ok(inc, 'a bid arrives');
     assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'sell' }));
     assert.equal(me.acquiredBy, 'Rival'); assert.equal(sim.sites(me), 0); assert.equal(sim.active(me), false); assert.ok(sim.sites(sim.companies[1]) >= 6); }
@@ -524,7 +524,7 @@ test('company value: cash plus what the assets would fetch, for every company', 
 });
 test('a rival that courts a hand-run company is not always the same one', () => {
   const sim = new Simulation({ seed: 4, companies: [{ id: 'player', name: 'You', cash: 50_000_000 }, { id: 'r1', name: 'R1', bot: () => [] }, { id: 'r2', name: 'R2', bot: () => [], cash: 1_000_000 }, { id: 'r3', name: 'R3', bot: () => [], aggression: 2.5 }] });
-  const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9 }; me.staff = 12;
+  const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 }; me.staff = 12;
   for (const t of D.TOWNS) me.holdings[t.id].freezer = 6;
   const seen = new Set<string>(); let y = 0;
   while (sim.year < 2016) { sim.step(); for (const n of me.negotiations) seen.add(n.rival); if (sim.year !== y) { y = sim.year; for (const t of D.TOWNS) me.holdings[t.id].freezer = 6; } }
@@ -608,4 +608,178 @@ test('conditional agreements shrink the local tender, or replace it', () => {
   const none = need(0); assert.equal(none.announced, true); assert.ok(Math.abs(none.need - none.raw) < 1e-6);
   const one = need(1); assert.ok(Math.abs(one.need - (one.raw - D.CONDITIONAL.relief * D.ASSETS.industry.mw)) < 1e-6, `${one.need}`);
   const many = need(4); assert.equal(many.need, 0); assert.equal(many.announced, false, 'no tender when conditional agreements cover the need');
+});
+
+// ---------- the team: specialists, hiring, payroll freeze, raises, openings ----------
+const quiet = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 };
+const sumLedger = (c: { ledger: Record<number, Record<string, number>> }, key: string) => Object.values(c.ledger).reduce((n, l) => n + (l[key] ?? 0), 0);
+test('team: candidates are renewed every month for a company run by hand, never for a script', () => {
+  const sim = new Simulation({ seed: 5, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [] }] }); const [me, r] = sim.companies; me.ops.last = { ...quiet };
+  until(sim, 2012, 1); sim.step();
+  assert.equal(me.candidates.length, D.TEAM.candidates); assert.equal(new Set(me.candidates.map((x) => x.role)).size, D.TEAM.candidates, 'three different roles');
+  const first = me.candidates.map((x) => x.id);
+  until(sim, 2012, 2); sim.step();
+  assert.ok(me.candidates.every((x) => !first.includes(x.id)), 'a new list the next month');
+  assert.equal(r.candidates.length, 0); assert.equal(r.team.length, 0);
+  for (const x of me.candidates) { assert.ok(x.salary > 300_000 && x.fee > 0); assert.ok(x.ops + x.signs + x.market + x.fees > 0, 'every candidate brings something'); }
+});
+test('team: hiring costs the fee and each role does what it says', () => {
+  const sim = bare('a'); const a = sim.companies[0]; sim.step();
+  const base = { ops: sim.opsCap(a), signs: sim.signCap(a), wages: sim.wageBill(a) };
+  assert.equal(base.ops, D.FINANCE.founders); assert.equal(sim.marketBonus(a), 0); assert.equal(sim.feeFactor(a), 1);
+  a.candidates = [sim.candidate('operator', 'junior', 'steady'), sim.candidate('sales', 'senior', 'steady'), sim.candidate('analyst', 'junior', 'steady'), sim.candidate('bizdev', 'senior', 'steady')];
+  const cash = a.cash; const fees = a.candidates.reduce((n, x) => n + x.fee, 0); const pay = a.candidates.reduce((n, x) => n + x.salary, 0);
+  for (const x of [...a.candidates]) assert.ok(sim.act(a, { type: 'hire', id: x.id }));
+  assert.equal(a.candidates.length, 0); assert.equal(a.team.length, 4); assert.equal(sim.headcount(a), D.FINANCE.founders + 4);
+  assert.ok(Math.abs(cash - a.cash - fees) < 1);
+  assert.equal(sim.opsCap(a), base.ops + D.ROLES.operator.ops[0]);
+  assert.equal(sim.signCap(a), base.signs + D.ROLES.sales.signs[1] + D.ROLES.bizdev.signs[1]);
+  assert.ok(Math.abs(sim.marketBonus(a) - D.ROLES.analyst.market[0]) < 1e-9);
+  assert.ok(Math.abs(sim.feeFactor(a) - (1 - D.ROLES.bizdev.fees[1])) < 1e-9);
+  assert.ok(Math.abs(sim.wageBill(a) - base.wages - pay / 12) < 1);
+  assert.equal(sim.act(a, { type: 'hire', id: 999 }), false);
+  // Ceilings hold however many are hired.
+  for (let i = 0; i < 8; i++) { sim.join(a, 'analyst', 'senior', 'ambitious'); sim.join(a, 'bizdev', 'senior', 'ambitious'); }
+  assert.equal(sim.marketBonus(a), D.TEAM.maxMarket); assert.ok(Math.abs(sim.feeFactor(a) - (1 - D.TEAM.maxFees)) < 1e-9);
+});
+test('team: a business developer lowers the signing fee that is charged', () => {
+  const sim = bare('a'); const a = sim.companies[0]; sim.step();
+  let cash = a.cash; assert.ok(sim.act(a, { type: 'recruit', town: 'T05', asset: 'freezer', count: 1 }));
+  assert.ok(Math.abs(cash - a.cash - D.ASSETS.freezer.recruitCost) < 1);
+  const m = sim.join(a, 'bizdev', 'junior', 'steady'); cash = a.cash;
+  assert.ok(sim.act(a, { type: 'recruit', town: 'T05', asset: 'freezer', count: 1 }));
+  assert.ok(Math.abs(cash - a.cash - D.ASSETS.freezer.recruitCost * (1 - m.fees)) < 1);
+  assert.ok(m.fees > 0.05);
+});
+test('team: a market expert lifts income from the winter reserve', () => {
+  const run = (expert: boolean) => {
+    const sim = bare('a'); const a = sim.companies[0]; a.holdings.T04.industry = 2; a.assign.T04.industry = 'winter'; a.bids.winter.FM3 = 0.4; a.bids.winter.FM4 = 0.4; a.staff = 4;
+    if (expert) sim.join(a, 'analyst', 'senior', 'steady');
+    until(sim, 2013, 4); return { winter: sumLedger(a, 'winter'), bonus: sim.marketBonus(a) };
+  };
+  const plain = run(false); const better = run(true);
+  assert.ok(plain.winter > 0, 'the reserve pays something');
+  assert.ok(Math.abs(better.winter / plain.winter - (1 + better.bonus)) < 0.001, `${better.winter} vs ${plain.winter}`);
+});
+test('team: letting a specialist go costs severance; founders cannot be dismissed this way', () => {
+  const sim = bare('a'); const a = sim.companies[0]; sim.step();
+  const m = sim.join(a, 'sales', 'senior'); const cash = a.cash;
+  assert.ok(sim.act(a, { type: 'dismiss', id: m.id }));
+  assert.equal(a.team.length, 0); assert.ok(Math.abs(cash - a.cash - (m.salary * D.TEAM.severanceMonths) / 12) < 1);
+  assert.equal(sim.act(a, { type: 'dismiss', id: m.id }), false);
+  assert.equal(a.staff, D.FINANCE.founders);
+});
+test('team: a headhunter finds three of one kind for a fee', () => {
+  const sim = bare('a'); const a = sim.companies[0]; sim.step(); const cash = a.cash;
+  assert.ok(sim.act(a, { type: 'headhunt', role: 'analyst' }));
+  assert.equal(a.candidates.length, 3); assert.ok(a.candidates.every((x) => x.role === 'analyst'));
+  assert.ok(a.candidates.some((x) => x.level === 'senior') && a.candidates.some((x) => x.level === 'junior'));
+  assert.equal(cash - a.cash, D.TEAM.headhuntFee);
+});
+test('payroll freeze: only with negative cash; wages are owed, people may resign, and the debt falls due', () => {
+  const sim = bare('a'); const a = sim.companies[0]; sim.step();
+  assert.equal(sim.act(a, { type: 'freezePay', on: true }), false, 'not with money in the bank');
+  a.cash = -1_000_000; for (let i = 0; i < 6; i++) sim.join(a, 'operator', 'junior', 'steady'); a.staff = 4;
+  assert.ok(sim.act(a, { type: 'freezePay', on: true })); assert.equal(a.payFrozen, true);
+  assert.equal(sim.act(a, { type: 'hire', id: 0 }), false);
+  const wages = sim.wageBill(a); const staffBefore = sumLedger(a, 'staff');
+  until(sim, 2012, 1); sim.step();
+  assert.equal(a.frozenMonths, 1);
+  // Nothing was paid except to those who walked out, and what is owed is the month's wages less their share.
+  const paidOut = staffBefore - sumLedger(a, 'staff');
+  assert.ok(Math.abs(a.backPay + paidOut - wages) < 1, `${a.backPay} + ${paidOut} vs ${wages}`);
+  until(sim, 2012, 7); sim.step();
+  assert.equal(a.payFrozen, false, 'after the limit the freeze ends'); assert.equal(a.backPay, 0);
+  assert.ok(sim.headcount(a) < 10, 'six months without pay cost people');
+  assert.ok(a.staff >= D.FINANCE.founders, 'founders stay');
+  assert.ok(sim.events.some((e) => /resigns/.test(e.text)));
+});
+test('payroll freeze: lifting it pays what is owed', () => {
+  const sim = bare('a'); const a = sim.companies[0]; sim.step(); a.cash = -500_000;
+  assert.ok(sim.act(a, { type: 'freezePay', on: true }));
+  until(sim, 2012, 2); sim.step();
+  const owed = a.backPay; assert.ok(owed > 0); const cash = a.cash; const value = sim.companyValue(a);
+  assert.ok(sim.act(a, { type: 'freezePay', on: false }));
+  assert.ok(Math.abs(cash - a.cash - owed) < 1); assert.equal(a.backPay, 0); assert.equal(a.payFrozen, false);
+  assert.ok(Math.abs(sim.companyValue(a) - value) < 1, 'back pay already counted against the value of the company');
+});
+test('raise request: granting lifts the salary, a bonus costs now, refusing can lose the employee', () => {
+  const mk = (seed: number) => { const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 10_000_000 }] }); const me = sim.companies[0]; me.ops.last = { ...quiet }; sim.step(); const m = sim.join(me, 'sales', 'junior', 'steady'); return { sim, me, m }; };
+  { const { sim, me, m } = mk(1); const inc = sim.raise(me, 'raise', undefined, String(m.id))!; assert.equal(inc.member, m.id); assert.equal(inc.tone, 'people'); assert.ok(inc.quote && inc.who);
+    assert.deepEqual(inc.options.map((o) => o.key), ['refuse', 'grant', 'bonus']); assert.equal(inc.options[0].cost, undefined);
+    const pay = m.salary; assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'grant' })); assert.ok(m.salary > pay * 1.08); assert.equal(me.outcome?.tone, 'good'); assert.equal(me.outcome?.id, inc.id); }
+  { const { sim, me, m } = mk(2); const inc = sim.raise(me, 'raise', undefined, String(m.id))!; const cash = me.cash; const pay = m.salary;
+    assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'bonus' })); assert.equal(m.salary, pay); assert.ok(Math.abs(cash - me.cash - inc.options[2].cost!) < 1); assert.ok(inc.options[2].cost! > pay / 12); }
+  let left = 0; let stayed = 0;
+  for (let seed = 1; seed <= 30; seed++) { const { sim, me, m } = mk(seed); const inc = sim.raise(me, 'raise', undefined, String(m.id))!; assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'refuse' }));
+    if (me.team.length) { stayed++; assert.equal(m.sour, true); } else { left++; assert.equal(me.outcome?.tone, 'bad'); } }
+  assert.ok(left >= 3 && stayed >= 10, `${left} left, ${stayed} stayed`);
+  // Nobody asks in the first year.
+  const { sim, me } = mk(3); assert.equal(sim.raise(me, 'raise'), undefined);
+});
+test('raise request: comes by itself after a year or so with specialists on the team', () => {
+  let asked = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 50_000_000 }] }); const me = sim.companies[0]; me.ops.last = { ...quiet, raise: 0 }; me.holdings.T05.freezer = 4; sim.step();
+    sim.join(me, 'sales'); sim.join(me, 'analyst', 'senior', 'ambitious');
+    until(sim, 2015, 0); if (sim.events.some((e) => /asks for a raise/.test(e.text))) asked++;
+  }
+  assert.ok(asked >= 3, `${asked} of 4 games saw a raise request within three years`);
+});
+test('openings: every one can be raised and every option answered, and the first option is free', () => {
+  assert.ok(D.OPPORTUNITIES.length >= 5);
+  for (const S of D.OPPORTUNITIES) {
+    assert.equal(S.options[0].effect.costMonths, undefined, S.key); assert.deepEqual(S.options[0].effect, {}, `${S.key}: the first option lets it pass`);
+    for (const o of S.options) for (const luck of [0, 1]) {
+      const sim = new Simulation({ seed: 21, companies: [{ id: 'player', name: 'You', cash: 3_000_000 }, { id: 'r', name: 'Rival', bot: () => [] }] }); const me = sim.companies[0]; me.ops.last = { ...quiet };
+      me.holdings.T05.industry = 1; me.holdings.T05.freezer = 4; me.holdings.T06.heatpump = 3; sim.step();
+      const inc = sim.raise(me, 'chance', undefined, S.key)!; assert.ok(inc, S.key); assert.equal(inc.kind, 'chance'); assert.equal(inc.tone, 'chance'); assert.ok(inc.who && inc.quote, S.key);
+      assert.ok(!/[{}]/.test(inc.title + inc.text + inc.quote + inc.who.label + inc.options.map((x) => x.detail).join('')), inc.text + inc.quote);
+      (sim.rng as unknown as { chance: (p: number) => boolean }).chance = () => luck === 1;
+      const before = { cash: me.cash, sites: sim.sites(me), team: me.team.length, good: Object.values(me.ops.goodwill).reduce((n, x) => n + x, 0) };
+      assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: o.key }), `${S.key}/${o.key}`);
+      assert.equal(me.incidents.length, 0); assert.equal(me.outcome?.id, inc.id); assert.ok(me.outcome!.text.length > 5, `${S.key}/${o.key}`);
+      const good = Object.values(me.ops.goodwill).reduce((n, x) => n + x, 0);
+      const better = me.cash > before.cash || sim.sites(me) > before.sites || me.team.length > before.team || good > before.good;
+      if (o === S.options[0]) { assert.equal(me.cash, before.cash); assert.equal(sim.sites(me), before.sites); }
+      else if (luck === 1 || !o.effect.chance) assert.ok(better, `${S.key}/${o.key} must be worth something when it goes well`);
+      if (o.effect.chance) { const opt = inc.options.find((x) => x.key === o.key)!; assert.equal(opt.odds, Math.round(o.effect.chance.p * 100)); assert.equal(me.outcome!.tone, luck ? 'good' : 'bad'); }
+    }
+  }
+});
+test('openings: the right specialist lifts the odds, and the option says so', () => {
+  const sim = new Simulation({ seed: 4, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0]; me.ops.last = { ...quiet }; me.holdings.T05.freezer = 4; sim.step();
+  const S = D.OPPORTUNITIES.find((x) => x.key === 'grant')!; sim.join(me, S.helper!.role);
+  const inc = sim.raise(me, 'chance', undefined, 'grant')!; const o = inc.options.find((x) => x.key === 'apply')!;
+  assert.equal(inc.boost, S.helper!.p); assert.equal(o.needs, S.helper!.role);
+  assert.equal(o.odds, Math.round((S.options.find((x) => x.key === 'apply')!.effect.chance!.p + S.helper!.p) * 100));
+});
+test('dilemmas: every answer leaves an outcome to show', () => {
+  for (const S of D.DILEMMAS) for (const o of S.options) {
+    const sim = new Simulation({ seed: 9, companies: [{ id: 'player', name: 'You', cash: 3_000_000 }, { id: 'r', name: 'Rival', bot: () => [] }] }); const me = sim.companies[0]; me.ops.last = { ...quiet };
+    me.holdings.T05.industry = 2; me.holdings.T05.freezer = 4; me.staff = 3; sim.step();
+    const inc = sim.raise(me, 'dilemma', undefined, S.key)!; assert.ok(inc.who && inc.quote, `${S.key} has a speaker`); assert.ok(!/[{}]/.test(inc.quote + inc.who.label));
+    assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: o.key }));
+    assert.equal(me.outcome?.id, inc.id); assert.equal(me.outcome?.choice, o.label); assert.ok(me.outcome!.text.length > 5);
+  }
+});
+test('faults: an operations engineer on the team can repair it, cheaper than the contractor and sooner than waiting', () => {
+  let seen = 0;
+  for (const F of D.FAULTS) {
+    const mk = () => { const sim = new Simulation({ seed: 8, companies: [{ id: 'player', name: 'You', cash: 20_000_000 }] }); const me = sim.companies[0]; me.ops.last = { ...quiet };
+      me.holdings.T05.industry = 2; me.holdings.T05.freezer = 4; me.holdings.T06.heatpump = 3; me.holdings.T06.ev = 3; me.holdings.T04.battery = 1; me.staff = 4; until(sim, 2021, 0); sim.step(); return { sim, me }; };
+    const plain = mk(); const p0 = plain.sim.raise(plain.me, 'fault', undefined, F.key)!; assert.ok(!p0.options.some((o) => o.key === 'crew'), 'no engineer, no own crew');
+    const { sim, me } = mk(); sim.join(me, 'operator');
+    const inc = sim.raise(me, 'fault', undefined, F.key)!; const crew = inc.options.find((o) => o.key === 'crew');
+    if (inc.fault !== F.key || !crew) continue;
+    seen++; assert.equal(crew.needs, 'operator'); const fix = inc.options.find((o) => o.key === 'fix')!; assert.ok(crew.cost! < fix.cost!);
+    const waitReady = me.pipeline.find((q) => q.repair)!.readyHour;
+    assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'crew' }));
+    assert.ok(me.pipeline.find((q) => q.repair)!.readyHour < waitReady, F.key); assert.equal(me.outcome?.tone, 'good');
+  }
+  assert.ok(seen >= 3, `${seen} fault types offered the own crew`);
+});
+test('team: scripted companies never have specialists, candidates or frozen pay', () => {
+  const sim = game(1, 'careful');
+  for (const c of sim.companies) { assert.equal(c.team.length, 0); assert.equal(c.candidates.length, 0); assert.equal(c.backPay, 0); assert.equal(c.outcome, undefined); assert.equal(sim.headcount(c), c.staff); }
 });

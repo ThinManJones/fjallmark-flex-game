@@ -1,8 +1,17 @@
-import type { AssetType, Incident, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
+import type { AssetType, Candidate, Incident, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation, ReformView } from '../sim/sim.ts';
 export type { ReformView } from '../sim/sim.ts';
-export interface PlayerSnap { manual: boolean; staff: number; staffRequired: number; recruitsLeft: number; /** Bank credit this year (kr), what the bank would grant at the next January review, and the yearly interest rate on the credit in use right now. */ creditLimit: number; creditNext: number; interestRate: number; /** Total clawed back by buyers so far, kr. */ clawbacks: number; /** Price of the player's next lobbying attempt, kr. */ lobbyCost: number; batteryPrice: number; /** Net kr earned per town and asset type, this year so far and last year. */
+export interface PlayerSnap { manual: boolean; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number;
+  /** Hired specialists and this month's candidates; everyone employed; portfolio the team can run (in all-rounders); contracts it can sign a month; salaries per month, kr. */
+  team: Member[]; candidates: Candidate[]; headcount: number; opsCap: number; signCap: number; wages: number;
+  /** Share of the list price paid for signing and lobbying (1 = full price), and extra market income (0.08 = 8%). */
+  feeFactor: number; marketBonus: number;
+  /** Salaries are withheld; kr owed to the team; months the freeze has lasted. */
+  payFrozen: boolean; backPay: number; frozenMonths: number;
+  /** What came of the latest decision. */
+  outcome?: Outcome;
+  /** Bank credit this year (kr), what the bank would grant at the next January review, and the yearly interest rate on the credit in use right now. */ creditLimit: number; creditNext: number; interestRate: number; /** Total clawed back by buyers so far, kr. */ clawbacks: number; /** Price of the player's next lobbying attempt, kr. */ lobbyCost: number; batteryPrice: number; /** Net kr earned per town and asset type, this year so far and last year. */
   perf: Record<string, Record<AssetType, { thisYear: number; lastYear: number }>>; batteryResale: number; releaseFeeShare: number;
   /** Signed or ordered, not yet earning. readyHour is on the same clock as Snapshot.hour. */
   /** The product chosen for each group (town, asset type), including a change that waits for the next month start. */
@@ -57,4 +66,4 @@ export interface Snapshot {
   result?: { ok: boolean; action: Action };
   events: { date: string; kind: string; text: string }[];
 }
-export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action };
+export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };

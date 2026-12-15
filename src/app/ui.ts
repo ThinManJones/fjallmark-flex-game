@@ -33,6 +33,12 @@ export const ICONS: Record<string, string> = {
   bolt: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
   gavel: '<path d="M13 4l6 6M10 7l6 6M8.5 8.500l6 6M12 12l-8 8M14 21h7"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.770-3.770a6 6 0 01-7.940 7.940l-6.910 6.910a2.120 2.120 0 01-3-3l6.910-6.910a6 6 0 017.940-7.940z"/>',
+  handshake: '<path d="M2 8l4-2 5 2-3 3.500a1.5 1.5 0 002.200 2L12 12"/><path d="M22 8l-4-2-4 1.500-2.500 2.500"/><path d="M12 12l4.500 4.500a1.4 1.4 0 01-2 2L13 17M14.500 18.500a1.4 1.4 0 01-2 2L10 18M2 8v7l3 1 4.500 4a1.4 1.4 0 002-2M22 8v7l-3.500 1.500"/>',
+  chart: '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/><path d="M7 8l4-3 4 2 4-3"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 12.500h18M11 12v2h2v-2"/>',
+  news: '<path d="M4 5h13v14a1 1 0 001 1H6a2 2 0 01-2-2z"/><path d="M17 9h3v9a1.500 1.500 0 01-3 0M7 9h7M7 12.500h7M7 16h4"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   industry: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
   freezer: '<path d="M12 3v18M4.2 7.500l15.6 9M19.8 7.500l-15.6 9"/><path d="M9.5 4.500L12 7l2.5-2.500M9.5 19.500L12 17l2.5 2.5"/>',
   heatpump: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="9" cy="12" r="3.2"/><path d="M15.5 10h2.500M15.5 14h2.5"/>',
@@ -44,3 +50,18 @@ export const icon = (k: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 
 export const pips = (level: number, n = 4) => `<span class="pips lv${level}">${Array.from({ length: n }, (_, i) => `<i class="${i <= level ? 'on' : ''}"></i>`).join('')}</span>`;
 export const gvLevel = (v: number) => (v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3);
 export const gvWord = (v: number) => ['low', 'medium', 'high', 'very high'][gvLevel(v)];
+
+import { ROLES, TRAITS, type Role } from '../sim/data.ts';
+/** A team role as a round badge: its own icon and its own colour, so neither carries the meaning alone. */
+export const roleBadge = (role: Role | 'all' | 'founder', cls = '') => `<span class="rb r-${role} ${cls}" title="${role === 'all' ? 'All-rounder' : role === 'founder' ? 'Founder' : ROLES[role].label}">${icon(role === 'all' || role === 'founder' ? 'who' : ROLES[role].icon)}</span>`;
+/** What a specialist adds, in plain numbers. */
+export function brings(m: { ops: number; signs: number; market: number; fees: number }): string[] {
+  const out: string[] = [];
+  if (m.ops) out.push(`Runs as much portfolio as ${m.ops} all-rounders`);
+  if (m.signs) out.push(`Signs ${m.signs} ${m.signs === 1 ? 'contract' : 'contracts'} a month`);
+  if (m.market) out.push(`+${Math.round(m.market * 100)}% income from reserves, local markets and trading`);
+  if (m.fees) out.push(`−${Math.round(m.fees * 100)}% on signing fees and lobbying`);
+  return out;
+}
+export const memberTitle = (m: { role: Role; level: string }) => `${m.level === 'senior' ? 'Senior' : 'Junior'} ${ROLES[m.role].label.toLowerCase()}`;
+export const traitChip = (t: keyof typeof TRAITS) => (t === 'steady' ? '' : `<i class="trait t-${t}" title="${TRAITS[t].blurb}">${TRAITS[t].label}</i>`);
