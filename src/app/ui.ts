@@ -1,0 +1,46 @@
+// Small helpers shared by the page modules: element lookup, escaping, money and the line-icon set.
+export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+export const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
+export const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
+
+/** Line icons (24 x 24, stroke only), in the same style as the research tree. */
+export const ICONS: Record<string, string> = {
+  guide: '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M9 8h6M9 12h4"/>',
+  brand: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.5h6M9 9.5v5.5M9 12.3h4.5"/>',
+  assets: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
+  markets: '<path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 2 5-6"/><path d="M16 7h3v3"/>',
+  research: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  who: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  restart: '<path d="M4 12a8 8 0 108-8H7"/><path d="M10 1L7 4l3 3"/>',
+  bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+  rivals: '<path d="M7 4h10v4a5 5 0 01-10 0z"/><path d="M7 5H4v1a3 3 0 003 3M17 5h3v1a3 3 0 01-3 3M12 13v4M8 20h8M9 17h6"/>',
+  policy: '<path d="M3 9l9-5 9 5z"/><path d="M5 9v8M9.5 9v8M14.5 9v8M19 9v8M3 20h18M4 17h16"/>',
+  company: '<path d="M4 21V6l8-3v18M12 9h8v12M3 21h18"/><path d="M7 8v0M7 12v0M7 16v0M16 13v0M16 17v0"/>',
+  town: '<path d="M3 21V11l5-4 5 4v10M13 21V8l4-3 4 3v13M2 21h20"/><path d="M7 21v-4h2v4"/>',
+  team: '<circle cx="9" cy="8" r="3"/><path d="M3 20c.6-3.6 3-5.5 6-5.5s5.4 1.9 6 5.5"/><circle cx="17" cy="9" r="2.3"/><path d="M16.5 14.200c2.5.300 4 1.9 4.5 4.8"/>',
+  pipeline: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  lensLoading: '<path d="M4 16a8 8 0 0116 0"/><path d="M12 16l4-6"/><path d="M3 20h18"/>',
+  lensPrice: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="8" cy="9" r="1.5"/>',
+  lensPotential: '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="2 3"/>',
+  lensValue: '<path d="M12 21s-7-5.5-7-11a7 7 0 0114 0c0 5.5-7 11-7 11z"/><path d="M12 7v6M9.5 9h4a1.5 1.5 0 010 3h-3"/>',
+  lensContracts: '<path d="M5 21V4M5 5h11l-2 3.5 2 3.500H5"/>',
+  temp: '<path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z"/><path d="M12 11v5"/>',
+  wind: '<path d="M3 9h10a3 3 0 10-3-3M3 14h15a3 3 0 11-3 3M3 19h6"/>',
+  bolt: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  gavel: '<path d="M13 4l6 6M10 7l6 6M8.5 8.500l6 6M12 12l-8 8M14 21h7"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  industry: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
+  freezer: '<path d="M12 3v18M4.2 7.500l15.6 9M19.8 7.500l-15.6 9"/><path d="M9.5 4.500L12 7l2.5-2.500M9.5 19.500L12 17l2.5 2.5"/>',
+  heatpump: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="9" cy="12" r="3.2"/><path d="M15.5 10h2.500M15.5 14h2.5"/>',
+  ev: '<path d="M4 16v-4l2-5h9l3 5h1a1 1 0 011 1v3h-2M4 16h2M10 16h5"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="17" cy="16.5" r="1.8"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.500v3M10 9.500L8 12h3l-2 2.5"/>',
+};
+export const icon = (k: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] ?? ''}</svg>`;
+/** Four pips for a 0 to 3 level, such as grid value. */
+export const pips = (level: number, n = 4) => `<span class="pips lv${level}">${Array.from({ length: n }, (_, i) => `<i class="${i <= level ? 'on' : ''}"></i>`).join('')}</span>`;
+export const gvLevel = (v: number) => (v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3);
+export const gvWord = (v: number) => ['low', 'medium', 'high', 'very high'][gvLevel(v)];

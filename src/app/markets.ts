@@ -129,7 +129,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
 
   function autopilot(s: Snapshot): string {
     const ap = s.player.autopilot; if (!s.player.manual) return '';
-    if (!ap?.has) return '<div class="note autop">Tired of moving groups by hand? The <b>Market autopilot</b> research (from 2017) does it for you every month.</div>';
+    if (!ap?.has) return '<div class="note">Tired of moving groups by hand? The <b>Market autopilot</b> research (from 2017) does it for you every month.</div>';
     return `<div class="note autop ${ap.on ? 'on' : ''}"><span><b>Market autopilot is ${ap.on ? 'on' : 'off'}.</b> ${ap.on ? 'Each month it moves every free group to the product that pays best, and into the tenders in October. A choice you make by hand lasts until its next pass. Bids are still yours to set.' : 'You assign every group yourself.'}</span><button data-auto="${ap.on ? 'off' : 'on'}">${ap.on ? 'Switch off' : 'Switch on'}</button></div>`;
   }
   function render(): void {
