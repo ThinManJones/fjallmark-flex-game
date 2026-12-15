@@ -45,7 +45,7 @@ export function createRivals(send: (m: ToWorker) => void): Sheet {
       const take = canBuy && !you && c.active ? `<div class="take"><small>${c.distressed ? 'Short of cash, so it is for sale at asset value.' : 'Healthy, so its owners want a hostile premium.'}</small>
         <button data-confirm="${c.id}" class="${isArmed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. Its cash or debt is counted in the price.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : isArmed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></div>` : '';
       return `<div class="rival${gone ? ' gone' : ''}${you ? ' you' : ''}"><span class="rank">${gone ? '–' : i + 1}</span><div class="rbody">
-        <div class="rhead"><b><i class="dot" style="background:${col}"></i>${esc(you ? 'Your company' : c.name)}</b><span class="rval">${c.acquiredBy ? `bought by ${esc(c.acquiredBy)}` : c.bankrupt ? 'bankrupt' : money(c.value)}</span></div>
+        <div class="rhead"><b><i class="dot" style="background:${col}"></i>${esc(c.name)}${you ? ' <small>(you)</small>' : ''}</b><span class="rval">${c.acquiredBy ? `bought by ${esc(c.acquiredBy)}` : c.bankrupt ? 'bankrupt' : money(c.value)}</span></div>
         ${gone ? '' : `<div class="vbar" title="Cash ${money(c.cash)} · contracts, batteries and orders ${money(c.assetValue)}"><i style="width:${cashW.toFixed(1)}%;background:${col}"></i><i class="as" style="width:${assetW.toFixed(1)}%;background:${col}"></i></div>
         <div class="rstats"><span><small>Cash</small><b class="${c.cash < 0 ? 'neg' : ''}">${money(c.cash)}</b></span><span><small>Portfolio</small><b>${c.mw.toFixed(1)} MW</b></span><span><small>Sites</small><b>${c.sites}</b></span><span><small>Batteries</small><b>${c.batteries}</b></span><span><small>Staff</small><b>${c.staff}</b></span><span><small>Income, 12 mo</small><b>${money(c.income12)}</b></span></div>${take}`}</div></div>`;
     }).join('');
@@ -72,5 +72,5 @@ export function createPolicy(send: (m: ToWorker) => void): Sheet {
     return `<h2>${icon('policy')}Policy and markets</h2><h3>Reforms</h3>${reforms}
       ${open ? `<div class="note">The ministry has not fixed the dates, and rivals lobby too.${canAct ? ` Your next attempt costs ${money(p.lobbyCost)}${poor ? ' (no credit)' : ''}, and each one costs more.` : ''}</div>` : ''}
       <h3>Fast frequency reserve</h3>${fast}`;
-  }, (id) => { const [reform, direction] = id.split(':') as ['fast' | 'local', 'faster' | 'slower']; send({ type: 'act', action: { type: 'lobby', reform, direction } }); });
+  }, (id) => { const [reform, direction] = id.split(':') as ['fast' | 'local' | 'conditional', 'faster' | 'slower']; send({ type: 'act', action: { type: 'lobby', reform, direction } }); });
 }

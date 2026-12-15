@@ -28,6 +28,8 @@ export interface TownSnap { id: string; demandMw: number; limitMw: number; marke
   localCeiling: number;
   /** The grid company has announced a tender here for 1 November (set during October); needMw is then the MW it will buy. */
   localAnnounced: boolean;
+  /** The grid company offers conditional agreements here now, and the MW all companies have under one. */
+  conditionalOffered: boolean; conditionalMw: number;
   /** The player's sites and batteries here that are signed or ordered but not yet earning. */
   pendingMine: Record<AssetType, number> }
 export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number; /** Cash plus what contracts, batteries and orders would fetch, kr: the league table ranks by it. */ value: number; /** What the contracts, batteries and orders alone would fetch, kr. */ assetValue: number; startYear: number;
@@ -55,4 +57,4 @@ export interface Snapshot {
   result?: { ok: boolean; action: Action };
   events: { date: string; kind: string; text: string }[];
 }
-export type ToWorker = { type: 'start'; seed: number; strategy: string } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action };
+export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action };

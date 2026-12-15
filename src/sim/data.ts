@@ -28,9 +28,9 @@ export const ASSETS: Record<AssetType, AssetSpec> = {
 };
 
 /** A group of sites (one town, one asset type) serves exactly one product at a time. */
-export type Product = 'tariff' | 'winter' | 'fast' | 'local' | 'trade';
-export const PRODUCTS: Product[] = ['tariff', 'winter', 'fast', 'local', 'trade'];
-export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Fast frequency reserve', local: 'Local flexibility market', trade: 'Price trading' };
+export type Product = 'tariff' | 'winter' | 'fast' | 'local' | 'conditional' | 'trade';
+export const PRODUCTS: Product[] = ['tariff', 'winter', 'fast', 'local', 'conditional', 'trade'];
+export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Fast frequency reserve', local: 'Local flexibility market', conditional: 'Conditional agreement', trade: 'Price trading' };
 export type ResearchId = string;
 export interface ResearchSpec { name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; requires?: ResearchId[] }
 /** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
@@ -66,12 +66,19 @@ export const RELEASE_FEE_SHARE = 0.2;
 export const fastReserveBase = byYear({ 2017: 1_500_000, 2018: 1_800_000, 2019: 2_200_000, 2020: 2_800_000, 2021: 3_500_000, 2026: 3_500_000 });
 /** Year the fast reserve opens in a game without regulatory uncertainty; each game draws its own date around it (see REFORMS). */
 export const FAST_RESERVE_OPENS = 2017;
-export type ReformId = 'fast' | 'local';
+export type ReformId = 'fast' | 'local' | 'conditional';
 /** Market reforms. Each game draws the real date within spreadMonths of the base year; companies only ever see the nearest year. */
 export const REFORMS: Record<ReformId, { name: string; short: string; baseYear: number; opened: string }> = {
   fast: { name: 'Fast reserve opens to batteries and loads', short: 'the fast reserve', baseYear: 2017, opened: 'Riksnätet opens the fast frequency reserve to batteries, and to aggregated loads that pass prequalification.' },
   local: { name: 'Local flexibility markets', short: 'local flexibility markets', baseYear: 2019, opened: 'Grid companies may now buy local flexibility where transformers run hot.' },
+  conditional: { name: 'Conditional connection agreements', short: 'conditional agreements', baseYear: 2022, opened: 'Grid companies may now sign conditional agreements (villkorade avtal) where transformers are strained: a fixed fee for accepting curtailment on their signal, and a smaller need to buy on the local market.' },
 };
+/**
+ * Conditional agreements (villkorade avtal, flexible connection agreements). WIKI: the customer pre-commits to curtailment on the grid company's
+ * signal in return for a cheaper or larger connection; the local market is used first and the agreement is the unpaid backstop; missing a call is fined.
+ * krPerMwYear is the fixed fee shared with the customer. relief is the share of conditional MW the grid company deducts from what it tenders locally.
+ */
+export const CONDITIONAL = { krPerMwYear: 160_000, relief: 0.7, minLoading: 0.85, penaltyKrPerMwh: 25_000, maxCallHoursPerDay: 3, minTenderMw: 0.5 };
 export const REFORM_IDS = Object.keys(REFORMS) as ReformId[];
 /** Lobbying moves a reform that has not opened yet. Each attempt by the same company costs more; nobody can push a date further than maxShiftMonths from its base year. */
 export const LOBBY = { spreadMonths: 12, firstCost: 600_000, costStep: 200_000, shiftMonths: [3, 9] as [number, number], maxShiftMonths: 24 };
@@ -154,6 +161,7 @@ export function eligible(asset: AssetType, product: Product, year: number, open?
   if (product === 'winter') return asset === 'industry';
   if (product === 'fast') return A.fastFactor > 0 && (open ? open.fast && (asset === 'battery' || year >= A.fastFromYear) : year >= Math.max(FAST_RESERVE_OPENS, A.fastFromYear));
   if (product === 'local') return open ? open.local : year >= LOCAL_MARKET.opens;
+  if (product === 'conditional') return asset !== 'battery' && (open ? !!open.conditional : year >= REFORMS.conditional.baseYear);
   if (product === 'tariff') return A.tariffService;
   return asset === 'battery';
 }

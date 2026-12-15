@@ -88,7 +88,7 @@ test('site performance adds up to the ledger', () => {
   const sim = newGame(1, PLAYER_BOTS.careful.bot); const me = sim.company('player');
   while (sim.year < 2023) sim.step();
   let sum = 0; for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) sum += me.perf[t.id][a].lastYear;
-  const l = me.ledger[2022]; const ledger = l.winter + l.tariff + l.fast + l.local + l.arbitrage + l.penalties + l.upkeep;
+  const l = me.ledger[2022]; const ledger = l.winter + l.tariff + l.fast + l.local + l.conditional + l.arbitrage + l.penalties + l.upkeep;
   assert.ok(Math.abs(ledger) > 1_000_000); assert.ok(Math.abs(sum - ledger) < 1, `${sum} vs ${ledger}`);
 });
 test('contracts can be ended and batteries sold', () => {
@@ -468,7 +468,7 @@ test('reforms: each game draws its own dates within a year of the plan, and only
   }
   assert.ok(years.size >= 3, 'seeds give different expectations');
   // A simulation built without the game setup keeps the plan exactly.
-  assert.deepEqual(bare('a').reformList().map((x) => x.expectedYear), [2017, 2019]);
+  assert.deepEqual(bare('a').reformList().map((x) => x.expectedYear), [2017, 2019, 2022]);
 });
 for (const seed of [1, 2, 3]) test(`seed ${seed}: both reforms open within two years of the plan, and the markets follow them`, () => {
   const sim = game(seed, 'careful');
@@ -579,4 +579,33 @@ test('baseline research: on the list from 2015, needs metering, and makes a deli
   const cost = (x: typeof hard) => x.inc.options.find((o) => o.key === 'pay')!.cost!;
   assert.ok(cost(soft) < 0.5 * cost(hard), `${cost(soft)} vs ${cost(hard)}`); assert.ok(/verified baselines/.test(soft.inc.text) && !/verified baselines/.test(hard.inc.text));
   const cash = soft.a.cash; assert.ok(soft.sim.act(soft.a, { type: 'respond', id: soft.inc.id, choice: 'pay' })); assert.equal(cash - soft.a.cash, cost(soft), 'the mild price is the one charged');
+});
+
+// ---------- conditional agreements (villkorade avtal) ----------
+test('conditional agreements: closed before the reform, then a fixed fee only where the grid is strained', () => {
+  const sim = bare('a'); const a = sim.company('a'); sim.step();
+  a.holdings.T05.industry = 1; a.holdings.T10.industry = 1;
+  assert.equal(sim.act(a, { type: 'assign', town: 'T05', asset: 'industry', product: 'conditional' }), false, 'not before the reform');
+  until(sim, 2022, 1);
+  sim.town('T05').stress = 1; sim.town('T10').stress = 0.5;
+  assert.equal(sim.act(a, { type: 'assign', town: 'T10', asset: 'industry', product: 'conditional' }), false, 'not where the transformer has room');
+  assert.equal(sim.act(a, { type: 'assign', town: 'T05', asset: 'industry', product: 'conditional' }), true);
+  assert.equal(sim.act(a, { type: 'assign', town: 'T05', asset: 'battery', product: 'conditional' }), false, 'loads only');
+  const perSiteYear = D.ASSETS.industry.mw * D.ASSETS.industry.share * D.CONDITIONAL.krPerMwYear;
+  assert.equal(sim.estimateByProduct('T10', 'industry', a).conditional, null);
+  assert.ok(Math.abs(sim.estimateByProduct('T05', 'industry', a).conditional! - (perSiteYear - D.SERVICE_COST.industry)) < 1);
+  a.assign.T05.industry = 'conditional'; until(sim, 2022, 6);
+  const got = a.ledger[2022].conditional; assert.ok(got >= 3 * perSiteYear / 12 - 1, `fee paid monthly: ${got}`);
+  assert.ok(Math.abs(got / (perSiteYear / 12) - Math.round(got / (perSiteYear / 12))) < 1e-6, 'a whole number of monthly fees');
+});
+test('conditional agreements shrink the local tender, or replace it', () => {
+  const need = (sites: number) => {
+    const sim = bare('a'); const a = sim.company('a'); until(sim, 2022, 9);
+    const t = sim.town('T05'); t.stress = 1; t.seasonMaxLoading = 1.05; a.holdings.T05.industry = sites; a.assign.T05.industry = 'conditional';
+    for (const o of sim.towns) if (o !== t) o.seasonMaxLoading = 0;
+    sim.step(); return { need: t.needMw, announced: !!t.announced, raw: (1.05 - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2 };
+  };
+  const none = need(0); assert.equal(none.announced, true); assert.ok(Math.abs(none.need - none.raw) < 1e-6);
+  const one = need(1); assert.ok(Math.abs(one.need - (one.raw - D.CONDITIONAL.relief * D.ASSETS.industry.mw)) < 1e-6, `${one.need}`);
+  const many = need(4); assert.equal(many.need, 0); assert.equal(many.announced, false, 'no tender when conditional agreements cover the need');
 });

@@ -27,7 +27,7 @@ export interface Negotiation { id: number; town: string; asset: Exclude<AssetTyp
 
 export type Bot = (sim: Simulation, me: Company) => Action[];
 
-export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying'] as const;
+export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying'] as const;
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
 export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
@@ -84,7 +84,7 @@ export interface ReformView { id: D.ReformId; name: string; expectedYear: number
 export interface TownState {
   spec: D.TownSpec; limitMw: number; demandMw: number; seasonMaxLoading: number;
   marketOpen: boolean; needMw: number; /** Highest loading today so far, and over the whole of yesterday. */ dayMax: number; prevDayMax: number; alloc: Record<string, number>; /** kr per MW per season each winner is paid (pay-as-bid). */ paid: Record<string, number>; budgetMwh: Record<string, number>;
-  callsToday: number; activeNow: boolean; /** Highest loading last year and so far this year. */ stress: number; yearMax: number; everOpen?: boolean; /** The grid company has announced a tender for the coming winter. */ announced?: boolean; warnedYear?: number; unservedHoursYear: number; overloadHoursYear: number; reinforceYear?: number;
+  callsToday: number; /** Hours the conditional agreements have been called today. */ condCallsToday?: number; activeNow: boolean; /** Highest loading last year and so far this year. */ stress: number; yearMax: number; everOpen?: boolean; /** The grid company has announced a tender for the coming winter. */ announced?: boolean; warnedYear?: number; unservedHoursYear: number; overloadHoursYear: number; reinforceYear?: number;
 }
 export interface YearStats {
   year: number; fastKrPerMwYear: number; fastSupplyMw: number; priceFM3: number; priceFM4: number;
@@ -138,7 +138,8 @@ export class Simulation {
   /** varyReforms: draw each reform's date around its base year (a real game); otherwise the base years apply exactly. */
   constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean }) {
     this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13);
-    this.reformMonth = Object.fromEntries(D.REFORM_IDS.map((id) => [id, D.REFORMS[id].baseYear * 12 + (opts.varyReforms ? Math.round((this.policyRng.next() * 2 - 1) * D.LOBBY.spreadMonths) : 0)])) as Record<D.ReformId, number>;
+    // Reforms added after the first two draw from their own generators, so earlier games keep their dates and their luck.
+    this.reformMonth = Object.fromEntries(D.REFORM_IDS.map((id, i) => [id, D.REFORMS[id].baseYear * 12 + (opts.varyReforms ? Math.round(((i < 2 ? this.policyRng : new Rng(opts.seed * 15485863 + 29 + i)).next() * 2 - 1) * D.LOBBY.spreadMonths) : 0)])) as Record<D.ReformId, number>;
     this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, dayMax: 0, prevDayMax: 0, alloc: {}, paid: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
     for (const c of opts.companies) {
       this.companies.push({
@@ -210,7 +211,7 @@ export class Simulation {
   leadMonthsFor(c: Company, asset: AssetType): number { const m = D.leadMonths(asset, this.year); return asset !== 'battery' && this.has(c, 'onboarding') ? Math.max(1, Math.round(m * 0.6)) : m; }
   /** Whether this company may put this asset type in this product now. Loads need prequalification research for the fast reserve. */
   canServe(c: Company | undefined, asset: AssetType, product: Product): boolean {
-    if (!D.eligible(asset, product, this.year, { fast: this.reformOpen('fast'), local: this.reformOpen('local') })) return false;
+    if (!D.eligible(asset, product, this.year, { fast: this.reformOpen('fast'), local: this.reformOpen('local'), conditional: this.reformOpen('conditional') })) return false;
     return !(product === 'fast' && asset !== 'battery' && c && !this.has(c, 'fastPrequal'));
   }
   /** A group that won MW in a seasonal tender is committed until the season ends. */
@@ -238,12 +239,20 @@ export class Simulation {
   }
   /** Sites signed or batteries ordered that are not earning yet. */
   pending(c: Company, asset?: AssetType, townId?: string): number { return c.pipeline.reduce((n, p) => n + ((!asset || p.asset === asset) && (!townId || p.town === townId) ? p.count : 0), 0); }
+  /** The grid company offers conditional agreements only behind transformers that ran close to their limit last year. */
+  conditionalOffered(townId: string): boolean { return this.reformOpen('conditional') && this.town(townId).stress >= D.CONDITIONAL.minLoading; }
+  /** MW under conditional agreement behind one transformer: one company's, or everybody's. */
+  conditionalMw(townId: string, only?: Company): number {
+    let mw = 0;
+    for (const c of only ? [only] : this.companies) { if (!this.active(c)) continue; for (const a of D.ASSET_TYPES) if (c.assign[townId][a] === 'conditional') mw += c.holdings[townId][a] * D.ASSETS[a].mw; }
+    return mw;
+  }
   gridValue(townId: string): number { return D.gridValue(this.town(townId).stress); }
   /** Net kr per site per year in each product at today's prices; null where the asset cannot serve the product now. Pass a company to respect its research. */
   estimateByProduct(townId: string, asset: AssetType, c?: Company): Record<Product, number | null> {
     const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone;
     const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP : 0);
-    const out = { tariff: null, winter: null, fast: null, local: null, trade: null } as Record<Product, number | null>;
+    const out = { tariff: null, winter: null, fast: null, local: null, conditional: null, trade: null } as Record<Product, number | null>;
     const tariff = A.tariffService ? A.mw * A.share * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId) : 0;
     const side = c && this.has(c, 'optimizer') ? 0.5 * tariff : 0;
     const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
@@ -263,6 +272,7 @@ export class Simulation {
       if (t.marketOpen || t.announced) { const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.localCapacity(o, t).mw : 0), 0); kr = A.mw * A.share * D.LOCAL_MARKET.krPerMwSeason * 0.85 * Math.min(1, t.needMw / (offered + A.mw)); }
       out.local = kr + side - cost;
     }
+    if (this.canServe(c, asset, 'conditional') && this.conditionalOffered(townId)) out.conditional = A.mw * A.share * D.CONDITIONAL.krPerMwYear + side - cost;
     if (this.canServe(c, asset, 'trade')) out.trade = trade - cost;
     return out;
   }
@@ -295,6 +305,7 @@ export class Simulation {
     if (a.type === 'setStaff') { c.staff = Math.max(D.FINANCE.founders, Math.round(a.staff)); return true; }
     if (a.type === 'assign') {
       if (!c.assign[a.town] || !this.canServe(c, a.asset, a.product) || this.locked(c, a.town, a.asset)) return false;
+      if (a.product === 'conditional' && !this.conditionalOffered(a.town)) return false;
       c.assigned[a.town][a.asset] = true;
       // Nothing is operating in the group yet, so the change needs no notice period.
       if (!c.holdings[a.town][a.asset]) { c.assign[a.town][a.asset] = a.product; delete c.assignNext[a.town][a.asset]; }
@@ -747,7 +758,7 @@ export class Simulation {
     for (const t of this.towns) { t.prevDayMax = t.dayMax; t.dayMax = 0; }
     this.operations();
     for (const t of this.towns) {
-      t.callsToday = 0;
+      t.callsToday = 0; t.condCallsToday = 0;
       if (!t.marketOpen) continue;
       for (const c of this.companies) {
         const alloc = t.alloc[c.id] ?? 0; if (!alloc) continue;
@@ -900,6 +911,13 @@ export class Simulation {
     for (const t of this.towns) {
       t.announced = this.reformOpen('local') && t.seasonMaxLoading > D.LOCAL_MARKET.openAboveLoading;
       t.needMw = t.announced ? Math.max(1, (t.seasonMaxLoading - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2) : 0;
+      // Conditional agreements are a free backstop, so the grid company tenders less, or nothing at all.
+      const cond = t.announced ? this.conditionalMw(t.spec.id) : 0;
+      if (cond > 0) {
+        const before = t.needMw; t.needMw = Math.max(0, before - D.CONDITIONAL.relief * cond);
+        if (t.needMw < D.CONDITIONAL.minTenderMw) { t.needMw = 0; t.announced = false; this.say('market', `No local tender in ${t.spec.name} this winter: the grid company relies on ${cond.toFixed(1)} MW of conditional agreements.`); }
+        else this.say('market', `Conditional agreements cut the local tender in ${t.spec.name} from ${before.toFixed(1)} to ${t.needMw.toFixed(1)} MW.`);
+      }
       if (t.announced) this.say('market', `The grid company will tender ${t.needMw.toFixed(1)} MW of local flexibility in ${t.spec.name} on 1 November.`);
       t.seasonMaxLoading = 0;
     }
@@ -923,7 +941,7 @@ export class Simulation {
         t.overloadHoursYear++; this.cur.overloadHours++;
         if (t.warnedYear !== this.year) { t.warnedYear = this.year; this.say('grid', `The transformer in ${t.spec.name} is overloaded at ${this.temp.toFixed(0)} °C.`); }
       }
-      if (!t.marketOpen) { if (overload > 0) { t.unservedHoursYear++; this.cur.unservedHours++; } continue; }
+      if (!t.marketOpen) { if (overload > 0 && overload - this.callConditional(t, overload) > 0.05) { t.unservedHoursYear++; this.cur.unservedHours++; } continue; }
       const parts = this.companies.filter((c) => this.active(c) && (t.alloc[c.id] ?? 0) > 0)
         .map((c) => { const cap = this.localCapacity(c, t); return { c, cap, alloc: Math.min(t.alloc[c.id], cap.mw) }; }).filter((p) => p.alloc > 0);
       const totalAlloc = parts.reduce((n, p) => n + p.alloc, 0);
@@ -946,8 +964,28 @@ export class Simulation {
           for (const a of D.ASSET_TYPES) if (p.c.holdings[t.spec.id][a] && p.c.assign[t.spec.id][a] === 'local') p.c.fatigue[a] += (this.has(p.c, 'forecasting') ? 0.5 : 1) * this.opsFatigue(p.c);
         }
       }
+      // The market goes first; conditional agreements cover what it could not.
+      if (overload - delivered > 0.05) delivered += this.callConditional(t, overload - delivered);
       if (overload - delivered > 0.05) { t.unservedHoursYear++; this.cur.unservedHours++; }
     }
+  }
+  /** The grid company's signal to conditional customers: unpaid curtailment, with a fine for every MWh that does not respond. Returns MW delivered. */
+  private callConditional(t: TownState, needMw: number): number {
+    const C = D.CONDITIONAL; const id = t.spec.id;
+    if (!this.reformOpen('conditional') || (t.condCallsToday ?? 0) >= C.maxCallHoursPerDay) return 0;
+    const parts = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.conditionalMw(id, c) })).filter((p) => p.mw > 0);
+    const total = parts.reduce((n, p) => n + p.mw, 0); if (total <= 0) return 0;
+    t.condCallsToday = (t.condCallsToday ?? 0) + 1; t.activeNow = true;
+    const called = Math.min(needMw, total); let delivered = 0;
+    for (const p of parts) {
+      const want = (called * p.mw) / total; let rel = 0;
+      for (const a of D.ASSET_TYPES) if (p.c.assign[id][a] === 'conditional') rel += p.c.holdings[id][a] * D.ASSETS[a].mw * this.reliability(p.c, a);
+      const miss = clamp((1 - rel / p.mw) * this.rng.next() * 2 * (this.has(p.c, 'forecasting') ? 0.5 : 1) * this.opsMiss(p.c), 0, 1);
+      const got = want * (1 - miss); delivered += got;
+      const fine = (want - got) * C.penaltyKrPerMwh; this.pay(p.c, 'penalties', -fine);
+      for (const a of D.ASSET_TYPES) { const n = p.c.holdings[id][a]; if (n && p.c.assign[id][a] === 'conditional') { this.attr(p.c, id, a, (-fine * n * D.ASSETS[a].mw) / p.mw); p.c.fatigue[a] += (this.has(p.c, 'forecasting') ? 0.5 : 1) * this.opsFatigue(p.c); } }
+    }
+    return delivered;
   }
 
   private dayEnd(): void {
@@ -970,18 +1008,20 @@ export class Simulation {
     const F = D.FINANCE;
     for (const c of this.companies) {
       if (!this.active(c)) continue;
-      let tariffMw = 0, service = 0;
+      let tariffMw = 0, service = 0, conditional = 0;
       for (const t of this.towns) for (const a of D.ASSET_TYPES) {
         const n = c.holdings[t.spec.id][a]; if (!n) continue;
         service += n * D.SERVICE_COST[a];
         let net = -(n * D.SERVICE_COST[a]) / 12;
         if (a === 'battery') net -= (n * D.BATTERY_UPKEEP) / 12;
         const p = c.assign[t.spec.id][a];
-        const part = !D.ASSETS[a].tariffService ? 0 : p === 'tariff' ? 1 : (p === 'fast' || p === 'local') && this.has(c, 'optimizer') ? 0.5 : 0;
+        const part = !D.ASSETS[a].tariffService ? 0 : p === 'tariff' ? 1 : (p === 'fast' || p === 'local' || p === 'conditional') && this.has(c, 'optimizer') ? 0.5 : 0;
+        if (p === 'conditional' && this.conditionalOffered(t.spec.id)) { const kr = (n * D.ASSETS[a].mw * D.ASSETS[a].share * D.CONDITIONAL.krPerMwYear) / 12; conditional += kr; net += kr; }
         if (part) { const mw = part * n * D.ASSETS[a].mw * D.ASSETS[a].share * D.gridValue(t.stress) * (1 + D.OPS.request.tariffBonusAtFullGoodwill * (c.ops.goodwill[t.spec.id] ?? 0)); tariffMw += mw; net += (mw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12; }
         this.attr(c, t.spec.id, a, net);
       }
       this.pay(c, 'tariff', (tariffMw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12);
+      if (conditional) this.pay(c, 'conditional', conditional);
       this.pay(c, 'upkeep', -service / 12);
       this.pay(c, 'staff', (-c.staff * F.staffCostPerYear * c.wageFactor) / 12);
       this.pay(c, 'overhead', -F.overheadPerYear / 12);

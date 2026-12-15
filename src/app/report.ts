@@ -4,7 +4,7 @@ import type { Snapshot } from './protocol.ts';
 type Ev = Snapshot['events'][number];
 type Company = Snapshot['companies'][number];
 
-const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility'], ['arbitrage', 'Price trading']];
+const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Price trading']];
 const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['penalties', 'Penalties and incidents'], ['staff', 'Staff'], ['overhead', 'Office and systems'], ['upkeep', 'Service and upkeep'], ['interest', 'Interest'], ['recruit', 'Signing customers'], ['capex', 'Investments'], ['research', 'Research']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
