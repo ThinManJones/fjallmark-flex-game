@@ -26,7 +26,8 @@ const label = (text: string, size: number, fill: number, italic = false) => new 
 const LABEL_SIDE: Record<string, 'above' | 'below'> = { T04: 'above', T07: 'above' };
 type Rect = { x: number; y: number; w: number; h: number };
 const overlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-const ROOFS = [0xa9614a, 0xcfc5ad, 0x8c9292, 0xb9ad94, 0x9a5a48, 0xddd4c0, 0x77807f];
+/** Falu red, brick, ochre, slate and a few pale roofs: a Nordic village palette. */
+const ROOFS = [0xb4503c, 0xa8463a, 0xc7563f, 0xc98f4e, 0x6f7d84, 0x8c9a92, 0xd6c7a2, 0xb4503c];
 function seeded(seed: number): () => number { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export class MapView {
@@ -86,36 +87,86 @@ export class MapView {
   }
   setSnapshot(s: Snapshot): void { this.snap = s; }
   private radius(peak: number): number { return 5 + Math.sqrt(peak) * 0.95; }
-  /** Rooftops and a few streets around each town, drawn once. Bigger towns get more of them. */
+  /** Small villages drawn once: streets from the centre, gabled houses along them, a church, gardens and trees. Bigger towns get more of everything. */
   private drawSettlements(): void {
     const g = this.settlements;
+    const quad = (pts: number[], color: number, alpha = 1) => g.poly(pts).fill({ color, alpha });
+    const shade = (c: number, f: number) => { const A = hex(c); const m = (v: number) => Math.max(0, Math.min(255, Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)))); return (m(A[0]) << 16) | (m(A[1]) << 8) | m(A[2]); };
+    /** A rotated box as a flat polygon: centre, half sizes and the long-axis direction. */
+    const box = (x: number, y: number, hw: number, hh: number, ux: number, uy: number) => { const vx = -uy, vy = ux; return [x - ux * hw - vx * hh, y - uy * hw - vy * hh, x + ux * hw - vx * hh, y + uy * hw - vy * hh, x + ux * hw + vx * hh, y + uy * hw + vy * hh, x - ux * hw + vx * hh, y - uy * hw + vy * hh]; };
+    const trees: [number, number, number][] = [];
     for (const t of TOWNS) {
-      const rnd = seeded(t.x * 31 + t.y * 17); const R = 16 + Math.sqrt(t.peakMw) * 4.2; const count = Math.round(14 + t.peakMw * 0.75);
-      g.ellipse(t.x, t.y, R * 1.2, R * 0.92).fill({ color: 0xb8b09a, alpha: 0.28 });
-      const a0 = rnd() * Math.PI;
-      for (const a of [a0, a0 + Math.PI / 2 + (rnd() - 0.5) * 0.5]) g.moveTo(t.x - Math.cos(a) * R * 1.05, t.y - Math.sin(a) * R * 0.8).lineTo(t.x + Math.cos(a) * R * 1.05, t.y + Math.sin(a) * R * 0.8).stroke({ width: 1.4, color: 0xe2dac6, alpha: 0.6 });
-      for (let i = 0; i < count; i++) {
-        const a = rnd() * Math.PI * 2; const d = (0.25 + 0.75 * rnd()) * R; const w = 3 + rnd() * 3.5, h = 2.6 + rnd() * 2.6;
-        const x = t.x + Math.cos(a) * d * 1.15 - w / 2, y = t.y + Math.sin(a) * d * 0.85 - h / 2;
-        this.roofs.push({ x: x + w / 2, y: y + h / 2, town: t.id });
-        g.rect(x + 1, y + 1.2, w, h).fill({ color: 0x10181a, alpha: 0.35 });
-        g.rect(x, y, w, h).fill({ color: ROOFS[Math.floor(rnd() * ROOFS.length)] }).stroke({ width: 0.6, color: 0x2a2320, alpha: 0.8 });
+      const rnd = seeded(t.x * 31 + t.y * 17); const R = 16 + Math.sqrt(t.peakMw) * 4.2; const node = this.radius(t.peakMw);
+      // Soft built-up ground: overlapping pale blobs so the edge of town is irregular.
+      for (let i = 0; i < 9; i++) { const a = rnd() * Math.PI * 2, d = rnd() * R * 0.55; g.ellipse(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d * 0.8, R * (0.45 + rnd() * 0.3), R * (0.35 + rnd() * 0.25)).fill({ color: 0xe4dac0, alpha: 0.07 }); }
+      // Streets: three to five gently curving roads leaving the centre.
+      const nStreets = 3 + Math.min(2, Math.floor(t.peakMw / 50)); const a0 = rnd() * Math.PI * 2; const streets: { ax: number; ay: number; cx: number; cy: number; bx: number; by: number }[] = [];
+      for (let s = 0; s < nStreets; s++) {
+        const a = a0 + (s / nStreets) * Math.PI * 2 + (rnd() - 0.5) * 0.6; const L = R * (1.15 + rnd() * 0.4); const bend = (rnd() - 0.5) * 0.7;
+        const st = { ax: t.x, ay: t.y, cx: t.x + Math.cos(a + bend) * L * 0.55, cy: t.y + Math.sin(a + bend) * L * 0.55 * 0.85, bx: t.x + Math.cos(a) * L, by: t.y + Math.sin(a) * L * 0.85 };
+        streets.push(st);
+        g.moveTo(st.ax, st.ay).quadraticCurveTo(st.cx, st.cy, st.bx, st.by).stroke({ width: 3.4, color: 0x6b6150, alpha: 0.35, cap: 'round' });
+        g.moveTo(st.ax, st.ay).quadraticCurveTo(st.cx, st.cy, st.bx, st.by).stroke({ width: 2.1, color: 0xf2ead6, alpha: 0.9, cap: 'round' });
       }
+      // Houses on both sides of each street, denser near the centre, each with a lit and a shaded roof slope.
+      const houses: number[][] = [];
+      for (const st of streets) {
+        const len = Math.hypot(st.bx - st.ax, st.by - st.ay);
+        for (let u = 0.1; u < 0.98; u += (7 + rnd() * 3) / len) {
+          const q = 1 - u; const x = q * q * st.ax + 2 * q * u * st.cx + u * u * st.bx, y = q * q * st.ay + 2 * q * u * st.cy + u * u * st.by;
+          let tx = 2 * q * (st.cx - st.ax) + 2 * u * (st.bx - st.cx), ty = 2 * q * (st.cy - st.ay) + 2 * u * (st.by - st.cy); const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+          for (const side of [-1, 1]) {
+            if (rnd() > 1.25 - u * 0.55) continue;
+            const off = 5.6 + rnd() * 1.4; const hx = x - ty * off * side, hy = y + tx * off * side;
+            if (Math.hypot(hx - t.x, hy - t.y) < node + 5) continue;
+            const hw = 2.7 + rnd() * 1.5, hh = 1.9 + rnd() * 0.7; houses.push([hx, hy, hw, hh, tx, ty, rnd()]);
+            if (rnd() < 0.55) trees.push([hx - ty * side * (hh + 3.2) + tx * (rnd() - 0.5) * 4, hy + tx * side * (hh + 3.2) + ty * (rnd() - 0.5) * 4, 1.8 + rnd() * 1.1]);
+          }
+        }
+      }
+      for (const [hx, hy, hw, hh, ux, uy] of houses) quad(box(hx + 0.9, hy + 1.1, hw + 0.2, hh + 0.2, ux, uy), 0x1d2421, 0.3); // shadows first
+      for (const [hx, hy, hw, hh, ux, uy, c] of houses) {
+        const base = ROOFS[Math.floor(c * ROOFS.length)]; const vx = -uy, vy = ux;
+        // The slope facing the north-west light is lighter.
+        const litFirst = vx * -0.7 + vy * -0.7 < 0;
+        quad([hx - ux * hw - vx * hh, hy - uy * hw - vy * hh, hx + ux * hw - vx * hh, hy + uy * hw - vy * hh, hx + ux * hw, hy + uy * hw, hx - ux * hw, hy - uy * hw], shade(base, litFirst ? -0.22 : 0.18));
+        quad([hx - ux * hw, hy - uy * hw, hx + ux * hw, hy + uy * hw, hx + ux * hw + vx * hh, hy + uy * hw + vy * hh, hx - ux * hw + vx * hh, hy - uy * hw + vy * hh], shade(base, litFirst ? 0.18 : -0.22));
+        g.moveTo(hx - ux * hw, hy - uy * hw).lineTo(hx + ux * hw, hy + uy * hw).stroke({ width: 0.45, color: shade(base, 0.45), alpha: 0.9 });
+        g.poly(box(hx, hy, hw, hh, ux, uy)).stroke({ width: 0.4, color: 0x2a2320, alpha: 0.55 });
+        this.roofs.push({ x: hx, y: hy, town: t.id });
+      }
+      // A white church with a red roof and a square tower, a little off the centre.
+      { const a = rnd() * Math.PI * 2; const cx = t.x + Math.cos(a) * (node + 12), cy = t.y + Math.sin(a) * (node + 12) * 0.85; const ux = Math.cos(a + 1.3), uy = Math.sin(a + 1.3);
+        quad(box(cx + 1.2, cy + 1.5, 6.2, 3.1, ux, uy), 0x1d2421, 0.32);
+        const vx = -uy, vy = ux;
+        quad([cx - ux * 5.6 - vx * 2.8, cy - uy * 5.6 - vy * 2.8, cx + ux * 5.6 - vx * 2.8, cy + uy * 5.6 - vy * 2.8, cx + ux * 5.6, cy + uy * 5.6, cx - ux * 5.6, cy - uy * 5.6], 0xc06a52);
+        quad([cx - ux * 5.6, cy - uy * 5.6, cx + ux * 5.6, cy + uy * 5.6, cx + ux * 5.6 + vx * 2.8, cy + uy * 5.6 + vy * 2.8, cx - ux * 5.6 + vx * 2.8, cy - uy * 5.6 + vy * 2.8], 0x8e4436);
+        const tx = cx - ux * 7.8, ty = cy - uy * 7.8; quad(box(tx + 0.8, ty + 1, 2.6, 2.6, ux, uy), 0x1d2421, 0.35);
+        quad(box(tx, ty, 2.5, 2.5, ux, uy), 0xf3eee0); g.poly(box(tx, ty, 2.5, 2.5, ux, uy)).stroke({ width: 0.4, color: 0x2a2320, alpha: 0.7 });
+        g.circle(tx, ty, 1.2).fill({ color: 0x4a6d68 });
+        this.roofs.push({ x: cx, y: cy, town: t.id }); }
+      // Gardens and copses on the outskirts.
+      for (let i = 0; i < 7 + t.peakMw * 0.1; i++) { const a = rnd() * Math.PI * 2, d = R * (0.7 + rnd() * 0.6); const x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d * 0.85; for (let j = 0; j < 3; j++) trees.push([x + (rnd() - 0.5) * 8, y + (rnd() - 0.5) * 7, 2 + rnd() * 1.6]); }
     }
+    // Round, friendly tree crowns: a soft shadow, the crown and a sunlit highlight.
+    for (const [x, y, r] of trees) g.circle(x + r * 0.45, y + r * 0.55, r).fill({ color: 0x1d2a1f, alpha: 0.3 });
+    for (const [x, y, r] of trees) { g.circle(x, y, r).fill({ color: 0x5f8a4a }); g.circle(x - r * 0.3, y - r * 0.32, r * 0.55).fill({ color: 0x8fb569, alpha: 0.9 }); }
   }
   /** A line with a dark casing and pylons at regular steps. */
   private powerLine(a: { x: number; y: number }, b: { x: number; y: number }, color: number, alpha: number, width: number, double: boolean): void {
     const g = this.lines; const len = Math.hypot(b.x - a.x, b.y - a.y); const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len; const nx = -uy, ny = ux;
-    const off = double ? width * 0.9 : 0;
+    const off = double ? width * 1.1 : 0;
     for (const o of double ? [-off, off] : [0]) {
-      g.moveTo(a.x + nx * o, a.y + ny * o).lineTo(b.x + nx * o, b.y + ny * o).stroke({ width: width + 2.4, color: 0x10181a, alpha: 0.8 });
-      g.moveTo(a.x + nx * o, a.y + ny * o).lineTo(b.x + nx * o, b.y + ny * o).stroke({ width, color, alpha });
+      g.moveTo(a.x + nx * o, a.y + ny * o).lineTo(b.x + nx * o, b.y + ny * o).stroke({ width: width + 1.6, color: 0x10181a, alpha: 0.6, cap: 'round' });
+      g.moveTo(a.x + nx * o, a.y + ny * o).lineTo(b.x + nx * o, b.y + ny * o).stroke({ width, color, alpha, cap: 'round' });
     }
-    const step = double ? 46 : 38; const arm = off + width + 3.5;
+    const step = double ? 46 : 38; const arm = off + width + 2.5;
     for (let d = step / 2; d < len - 8; d += step) {
       const x = a.x + ux * d, y = a.y + uy * d;
-      g.moveTo(x - nx * arm, y - ny * arm).lineTo(x + nx * arm, y + ny * arm).stroke({ width: 2, color: 0x10181a, alpha: 0.9 });
-      g.circle(x, y, double ? 2.6 : 2).fill({ color: 0xe9e2cf }).stroke({ width: 1, color: 0x10181a });
+      // A slim pylon: a cross-arm with a small mast and a soft shadow on the ground.
+      g.moveTo(x - nx * arm + 1, y - ny * arm + 1.3).lineTo(x + nx * arm + 1, y + ny * arm + 1.3).stroke({ width: 1.6, color: 0x10181a, alpha: 0.25 });
+      g.moveTo(x - nx * arm, y - ny * arm).lineTo(x + nx * arm, y + ny * arm).stroke({ width: 1.3, color: 0x2a3333, alpha: 0.85, cap: 'round' });
+      g.circle(x, y, double ? 1.8 : 1.4).fill({ color: 0xf1ebdc }).stroke({ width: 0.8, color: 0x2a3333 });
     }
   }
 
@@ -205,13 +256,13 @@ export class MapView {
     const h3 = s.towns.filter((t) => TOWNS.find((x) => x.id === t.id)!.hub === 'H3').reduce((a, t) => a + t.demandMw, 0);
     [total, fm4, h3].forEach((mw, i) => {
       const a = POS[BACKBONE.path[i]], b = POS[BACKBONE.path[i + 1]]; const r = this.smooth('b' + i, mw / BACKBONE.limitsMw[i]).m; const c = lens === 'loading' ? loadingColor(r) : neutral;
-      this.powerLine(a, b, c, lens === 'loading' ? 1 : 0.75, 3, true);
-      if (lens === 'loading') this.flow(a, b, r, 0xfff6dd, 3);
+      this.powerLine(a, b, c, lens === 'loading' ? 1 : 0.75, 2.2, true);
+      if (lens === 'loading') this.flow(a, b, r, 0xfff6dd, 2.4);
     });
     // Regional lines.
     for (const t of TOWNS) {
       const a = POS[t.hub], b = POS[t.id]; const r = this.smooth(t.id, byId[t.id].demandMw / byId[t.id].limitMw).m; const c = lens === 'loading' ? loadingColor(r) : neutral;
-      this.powerLine(a, b, c, lens === 'loading' ? 1 : 0.75, 2.6, false);
+      this.powerLine(a, b, c, lens === 'loading' ? 1 : 0.75, 2, false);
       if (lens === 'loading') this.flow(a, b, r, 0xfff6dd, 2);
     }
     // Source and hubs.
@@ -243,6 +294,7 @@ export class MapView {
       if (lens === 'value') { const c = valueColor(d.gridValue); n.circle(t.x, t.y, r + 4 + d.gridValue * 14).fill({ color: c, alpha: 0.38 }).stroke({ width: 2, color: c, alpha: 0.95 }); value = `peak ${(d.stress * 100).toFixed(0)}% · value ${valueWord(d.gridValue)}`; }
       if (active || sm.p > 1) n.circle(t.x, t.y, r + 6 + pulse * 7).stroke({ width: 2.5, color: active ? 0xe2a94b : 0xff6a4a, alpha: 0.9 - pulse * 0.6 });
       const ring = lens === 'loading' ? loadingColor(loading) : lens === 'price' ? priceColor(s.price[t.zone]) : lens === 'value' ? valueColor(d.gridValue) : 0x2b3a37;
+      n.circle(t.x + 1.2, t.y + 1.8, r + 1).fill({ color: 0x10181a, alpha: 0.3 });
       n.circle(t.x, t.y, r).fill({ color: 0xf1ead8 }).stroke({ width: lens === 'loading' || lens === 'value' ? 4 : 2.5, color: ring });
       n.circle(t.x, t.y, r * 0.38).fill({ color: 0x2b3a37 });
       if (this.selected === t.id) n.circle(t.x, t.y, r + 5).stroke({ width: 2, color: 0xffffff });
