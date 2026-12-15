@@ -26,7 +26,7 @@ export function landValue(x0: number, y0: number): number {
   // The island of Skärö, plus skerries scattered along the coast.
   const dx = x0 - 772, dy = y0 - 915; const island = 54 + 18 * fbm(Math.atan2(dy, dx) * 1.3 + 9, 0.5, 31, 3) - Math.hypot(dx * 0.8, dy * 1.1);
   v = Math.max(v, island);
-  if (v < -8 && v > -170) { const sk = fbm(x0 / 34, y0 / 34, 111, 3) - 0.69 - Math.abs(v) / 1500; if (sk > 0) v = Math.max(v, sk * 160); }
+  if (v < -8 && v > -170) { const sk = fbm(x0 / 34, y0 / 34, 111, 3) - 0.72 - Math.abs(v) / 1200; if (sk > 0) v = Math.max(v, sk * 160); }
   // Every town and hub stands on solid ground.
   for (const s of SITES) v = Math.max(v, 46 - Math.hypot(s.x - x0, s.y - y0));
   return v;
@@ -67,14 +67,14 @@ function riverSegments(): Float32Array {
   RIVER_COURSES.forEach((pts, r) => {
     const n = pts.length; const P = (i: number) => pts[Math.max(0, Math.min(n - 1, i))];
     let prev: [number, number, number] | undefined;
-    for (let i = 0; i < n - 1; i++) for (let s = 0; s < 8; s++) {
-      const t = s / 8; const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2);
+    for (let i = 0; i < n - 1; i++) for (let s = 0; s < 20; s++) {
+      const t = s / 20; const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2);
       const cr = (k: 0 | 1) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t);
       const u = (i + t) / (n - 1); const x = cr(0), y = cr(1);
       const tx = c[0] - b[0], ty = c[1] - b[1], tl = Math.hypot(tx, ty) || 1;
       const amp = r < 4 ? 1 : r < 10 ? 0.55 * Math.sin(Math.PI * Math.min(1, u * 1.15)) : 0.3 * Math.sin(Math.PI * u); // tributaries straighten out where they join
       const wob = amp * (13 * Math.sin(u * 37 + r * 2.1) + 7 * Math.sin(u * 83 + r)); // meanders
-      let wd = r >= 10 ? 1.5 : r >= 4 ? 0.7 + 0.9 * u : (r === 3 || r === 2 ? 1.3 : 1.6) + 2.4 * u;
+      let wd = r >= 10 ? 2 : r >= 4 ? 1.1 + 1.1 * u : (r === 3 || r === 2 ? 1.8 : 2.2) + 2.8 * u;
       if (r === 0) wd += 7 * Math.exp(-(((x - 1205) ** 2 + (y - 22) ** 2) / 1500)); // the reservoir behind the hydro dam
       const cur: [number, number, number] = [x - (ty / tl) * wob, y + (tx / tl) * wob, wd];
       if (prev) out.push(prev[0], prev[1], cur[0], cur[1], prev[2], cur[2]);
@@ -97,14 +97,14 @@ function tn(x: number, y: number, s: number): number {
 // Palette. One warm, slightly muted family so the whole sheet reads as a single painting.
 const SEA_TURQ = [124, 194, 182], SEA_TEAL = [70, 146, 160], SEA_BLUE = [36, 92, 126], SEA_NAVY = [20, 50, 84], FOAM = [232, 240, 234], FLAT = [150, 152, 124];
 const SAND = [214, 198, 150], SAND_WET = [176, 164, 124], CLIFF = [96, 90, 84], CLIFF_LIT = [168, 158, 142];
-const LAKE_REED = [128, 172, 150], LAKE_MID = [70, 132, 160], LAKE_DEEP = [30, 70, 108], REED = [134, 142, 76], RIVER = [74, 130, 154], RIVER_DEEP = [48, 98, 134];
+const LAKE_REED = [128, 172, 150], LAKE_MID = [70, 132, 160], LAKE_DEEP = [40, 92, 134], REED = [134, 142, 76], RIVER = [92, 156, 182], RIVER_DEEP = [58, 116, 156];
 const MEADOW = [144, 170, 92], MEADOW_DRY = [172, 176, 106], LUSH = [122, 166, 86], CLEARCUT = [164, 170, 110];
 const CONIFER = [46, 88, 64], CONIFER_LIT = [98, 138, 82], BROADLEAF = [86, 130, 64], BROADLEAF_LIT = [146, 178, 92], BIRCH = [168, 182, 98];
 const BOG = [142, 146, 94], HEATH = [172, 160, 116], POOL = [74, 96, 104], SEDGE = [168, 160, 100];
-const FELL = [152, 150, 100], FELL_HIGH = [150, 138, 110], ROCK = [132, 122, 110], ROCK_HIGH = [178, 172, 162], SCREE = [176, 170, 158];
+const FELL = [152, 150, 100], FELL_HIGH = [150, 138, 110], ROCK = [140, 134, 128], ROCK_HIGH = [190, 186, 178], SCREE = [176, 170, 158];
 const SNOW_LIT = [252, 251, 246], SNOW_SHADE = [186, 204, 232], GLACIER = [204, 226, 236], CREVASSE = [140, 180, 212];
 const SILT = [126, 180, 164], SHORE_DARK = [46, 62, 60], FOREST_FLOOR = [104, 130, 80]; const SHALLOW = [178, 222, 206], LAKE_RIM = [158, 204, 196];
-const HEDGE = [70, 100, 58], TRACK = [190, 174, 134], ROOF = [150, 72, 58], ROOF_GREY = [92, 96, 100], YARD = [184, 168, 128];
+const HEDGE = [92, 124, 70], MARGIN = [158, 184, 104], TRACK = [190, 174, 134], ROOF = [150, 72, 58], ROOF_GREY = [92, 96, 100], YARD = [184, 168, 128];
 /** Crops: pasture, young green, wheat, pale stubble, ochre, ploughed fallow, deep clover. */
 const FIELD_TONES = [[146, 174, 94], [168, 188, 106], [216, 202, 132], [224, 212, 160], [206, 186, 124], [182, 158, 120], [124, 162, 90], [188, 192, 122]];
 
@@ -174,10 +174,10 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
   /** Exact river distance near a river, from the segments around the ones the four surrounding grid corners found. */
   const riverNear = (x: number, y: number): number => {
     let best = 1e9; let last = -99;
-    for (let q = 0; q < 4; q++) { const s = NS[k + (q & 1) + (q >> 1) * gw]; if (s < 0 || Math.abs(s - last) < 3) continue; last = s; const d = riverAt(x, y, Math.max(0, s - 5), Math.min(ns, s + 6)); if (d < best) best = d; }
+    for (let q = 0; q < 4; q++) { const s = NS[k + (q & 1) + (q >> 1) * gw]; if (s < 0 || Math.abs(s - last) < 6) continue; last = s; const d = riverAt(x, y, Math.max(0, s - 13), Math.min(ns, s + 14)); if (d < best) best = d; }
     return best;
   };
-  const cx = WORLD.width / 2, cy = WORLD.height / 2; const cosA = Math.cos(0.32), sinA = Math.sin(0.32); const FA = 23, FB = 14;
+  const cx = WORLD.width / 2, cy = WORLD.height / 2; const cosA = Math.cos(0.32), sinA = Math.sin(0.32); const FA = 29, FB = 17;
   const DAMX = 1135, DAMY = 95;
   for (let py = 0; py < h; py++) {
     const y = PAINT.y0 + (py + 0.5) / scale; const gy = (y - PAINT.y0) / G; const j = Math.floor(gy); const fy = gy - j;
@@ -209,7 +209,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
         const lk = at(K); const rd = at(R); const rv = lk > 0 ? 99 : rd < 15 ? riverNear(x, y) : rd;
         if (lk > 0) {
           // ---- Lakes: reed-green shallows, a quick fall to deep blue, reeds along the shore.
-          if (lk < 0.02) blend(LAKE_REED, LAKE_MID, lk / 0.02); else blend(LAKE_MID, LAKE_DEEP, (lk - 0.02) / 0.1);
+          if (lk < 0.02) blend(LAKE_REED, LAKE_MID, lk / 0.02); else blend(LAKE_MID, LAKE_DEEP, (lk - 0.02) / 0.22);
           add((tn(x / 60, y / 60, 62) - 0.5) * 10);
           if (tn(x / 22, y / 5, 32) > 0.74) add(5); // wind streaks
           if (lk < 0.011 && tn(x / 11, y / 11, 31) > 0.5 && fine > 0.42) { set(REED); add((fine - 0.5) * 30); }
@@ -219,7 +219,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
         } else if (rv < 0) {
           // ---- Rivers: a deeper channel in the middle, pale gravel bars, white water below the dam.
           blend(RIVER, RIVER_DEEP, -rv / 3.5); add((fine - 0.5) * 8);
-          if (rv > -1.5 && tn(x / 9, y / 9, 35) > 0.62) { set(SAND); add((fine - 0.5) * 16); } // sandbars
+          if (rv > -1.2 && tn(x / 9, y / 9, 35) > 0.83) { set(SAND); add((fine - 0.5) * 16); } // sandbars
           else if (rv > -0.7) into(SHORE_DARK, 0.5);
           const dam = Math.hypot(x - DAMX, y - DAMY);
           if (dam < 85 && y > DAMY - 4 && tn(x / 2.2, y / 5, 36) > 0.5 + dam / 260) into(FOAM, 0.8); // rapids
@@ -280,7 +280,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
                 const pick = (idh * 97) % 1; const bh = hash(ci + ci2, cj + cj2, 17 + ci * ci2 + cj * cj2); // one value per shared boundary
                 if (pick > 0.9) { set(MEADOW); dens = 0.95; kind = 1; } // woodlot
                 else if (bh > 0.62 && ed < 1.5) { set(MEADOW); dens = 0.9; kind = 1; } // tree line
-                else if (ed < 0.55) { if (bh < 0.22) { set(TRACK); snowBase = 0.9; } else { set(HEDGE); add((fine - 0.5) * 22); snowBase = 0.55; } }
+                else if (ed < 0.6) { if (bh < 0.22) { set(TRACK); snowBase = 0.9; } else if (ed < 0.22) { set(HEDGE); add((fine - 0.5) * 14); snowBase = 0.6; } else { set(MARGIN); add((fine - 0.5) * 8); snowBase = 0.9; } }
                 else {
                   const tone = FIELD_TONES[Math.floor(pick * 8.88) % 8]; set(tone);
                   const along = idh > 0.5 ? a * FA : b * FB; const plough = tone === FIELD_TONES[5] ? 5 : 2.2;
@@ -303,7 +303,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
             if (riparian) { set(LUSH); dens = 0.62; kind = 1; }
             else if (bg > 0.64 && e < 0.4) {
               blend(BOG, HEATH, (bg - 0.64) / 0.09); add((fine - 0.5) * 11 + broad * 10);
-              const pool = tn(x / 7, y / 7, 16) + (fine - 0.5) * 0.1; if (pool > 0.82) { set(POOL); snowBase = 0.9; } else if (pool > 0.77) into(SEDGE, 0.7); else if (tn(x / 9, y / 3, 17) > 0.72) add(-9);
+              const pool = tn(x / 7, y / 7, 16) + (fine - 0.5) * 0.1; if (pool > 0.86) { set(POOL); snowBase = 0.9; } else if (pool > 0.77) into(SEDGE, 0.7); else if (tn(x / 9, y / 3, 17) > 0.72) add(-9);
               dens = 0.16; kind = 2;
             } else {
               const cv = at(C) + jit; const tl = 1 - (eh - 0.4) / 0.1; // the treeline follows the relief
@@ -318,16 +318,30 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
           }
           let treeAt = false;
           if (dens > 0.02) {
-            // Individual crowns: lit on the north-west side, shadowed on the far side, with dark gaps between.
-            const cs = kind === 2 ? 1.55 : 2.25; const cr = tn(x / cs, y / cs, 73), cn = tn((x - 0.95) / cs, (y - 0.95) / cs, 73);
-            const thr = 0.8 - 0.62 * (dens > 1 ? 1 : dens);
-            if (cr > thr) {
-              treeAt = true; const grove = tn(x / 12, y / 12, 74) - 0.5; const hgt = cr - thr; const sun = (cr - cn) * 5.5 + 0.42 + grove * 0.5;
-              if (kind === 2) blend(CONIFER, CONIFER_LIT, sun); else { blend(BROADLEAF, BROADLEAF_LIT, sun); if (grove > 0.14) into(BIRCH, (grove - 0.14) * 3.2); }
-              if (hgt < 0.045) add(-11); // the crown's shadowed rim
-              add(broad * 10 - Math.min(18, Math.max(0, ao) * 150));
-              snowBase = kind === 2 ? 0.42 + (cr - cn) * 2.2 : 0.74; relief = 0.85;
-            } else if (cn > thr) { c0 *= 0.8; c1 *= 0.84; c2 *= 0.9; } // shadow cast on the ground
+            // Individual round crowns on a jittered grid: each tree is present or not, lit from the north-west, with a soft shadow to the south-east.
+            const cs = kind === 2 ? 2.5 : 3.3; const gx = x / cs, gy = y / cs; const ix = Math.floor(gx), iy = Math.floor(gy);
+            const keep = (dens > 1 ? 1 : dens) * 0.97;
+            let best = -1, bnx = 0, bny = 0, bh = 0, shadow = 0;
+            for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+              const qx = ix + di, qy = iy + dj; const r0 = (qy & 255) << 8, qxi = qx & 255;
+              const h1 = TB[r0 | ((qxi + 11) & 255)]; if (h1 > keep) continue;
+              const h2 = TB[r0 | ((qxi + 53) & 255)], h3 = TB[(((qy + 29) & 255) << 8) | qxi], h4 = TB[(((qy + 71) & 255) << 8) | ((qxi + 3) & 255)];
+              const ccx = (qx + 0.18 + 0.64 * h2) * cs, ccy = (qy + 0.18 + 0.64 * h3) * cs; const rr = cs * (kind === 2 ? 0.46 + 0.2 * h4 : 0.5 + 0.24 * h4);
+              const dx = x - ccx, dy = y - ccy; const q = (dx * dx + dy * dy) / (rr * rr);
+              // Of overlapping crowns, the one further south (nearer the viewer's light-side bottom) sits on top.
+              if (q < 1) { const top = ccy + (1 - q) * 0.5; if (best < 0 || top > bh) { best = q; bh = top; bnx = dx / rr; bny = dy / rr; } }
+              else { const sx = dx - rr * 0.42, sy = dy - rr * 0.52; if (sx * sx + sy * sy < rr * rr) shadow = 1; }
+            }
+            if (best >= 0) {
+              treeAt = true; const grove = tn(x / 14, y / 14, 74) - 0.5; const lightK = -(bnx * 0.62 + bny * 0.78); // 1 facing the light, -1 away
+              let sun = 0.5 + 0.5 * lightK * Math.sqrt(1 - best * 0.6) + grove * 0.25;
+              if (kind === 2) blend(CONIFER, CONIFER_LIT, sun); else { blend(BROADLEAF, BROADLEAF_LIT, sun); if (grove > 0.12) into(BIRCH, (grove - 0.12) * 2.6); }
+              if (best > 0.78) { const e2 = (best - 0.78) / 0.22; c0 *= 1 - 0.22 * e2; c1 *= 1 - 0.18 * e2; c2 *= 1 - 0.12 * e2; } // a soft dark rim
+              if (lightK > 0.45 && best < 0.35) add(14 * (lightK - 0.45)); // a small sunlit highlight
+              add(broad * 6); sun = sun < 0 ? 0 : sun > 1 ? 1 : sun;
+              snowBase = kind === 2 ? 0.25 + sun * 0.55 : 0.6 + sun * 0.25; relief = 0.35;
+            } else if (shadow) { c0 *= 0.74; c1 *= 0.79; c2 *= 0.86; snowBase *= 0.85; }
+            else if (dens > 0.6) { c0 *= 0.9; c1 *= 0.93; c2 *= 0.95; } // forest floor
           }
           // Shore: sandy beaches in the bays, dark cliffs on the headlands, shingle between.
           const coast = v < 13 ? tn(x / 75, y / 75, 80) : 0;
