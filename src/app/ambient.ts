@@ -196,13 +196,14 @@ export class Ambient {
     const soft = [cloudTex(1, false), cloudTex(2, false), cloudTex(3, false)]; const wisp = [cloudTex(8, true), cloudTex(9, true)]; const rnd = seeded(91);
     const shadowLayer = new Container(); const cloudLayer = new Container();
     for (let i = 0; i < 9; i++) {
-      const w = 420 + rnd() * 460, h = w * (0.55 + rnd() * 0.3); const sp = new Sprite(soft[i % 3]); sp.anchor.set(0.5); sp.width = w; sp.height = h; sp.tint = 0x0a1422; sp.rotation = (rnd() - 0.5) * 0.8;
+      const w = 420 + rnd() * 460, h = w * (0.55 + rnd() * 0.3); const sp = new Sprite(soft[i % 3]); sp.anchor.set(0.5); sp.width = w; sp.height = h; sp.tint = 0x1a2a46; sp.rotation = (rnd() - 0.5) * 0.8;
       const s: Shadow = { sp, x: PAINT.x0 + rnd() * (PAINT.x1 - PAINT.x0), y: PAINT.y0 + rnd() * (PAINT.y1 - PAINT.y0), w, h, k: 0.8 + rnd() * 0.4 }; shadowLayer.addChild(sp);
       if (i % 3 === 0) { const c = new Sprite(wisp[i % 2]); c.anchor.set(0.5); c.width = w * 1.15; c.height = h * 0.9; c.rotation = sp.rotation; s.cloud = c; cloudLayer.addChild(c); }
       this.shadows.push(s);
     }
-    this.night = this.place(new Sprite(Texture.WHITE)); this.night.tint = 0x081230; this.night.alpha = 0;
-    this.dusk = this.place(new Sprite(Texture.WHITE)); this.dusk.tint = 0xff8a3c; this.dusk.alpha = 0;
+    // Night and golden hour multiply the land with a colour instead of veiling it, so it keeps its contrast and never turns grey.
+    this.night = this.place(new Sprite(Texture.WHITE)); this.night.tint = 0xffffff; this.night.alpha = 0; this.night.blendMode = 'multiply';
+    this.dusk = this.place(new Sprite(Texture.WHITE)); this.dusk.tint = 0xffa24e; this.dusk.alpha = 0; this.dusk.blendMode = 'add';
     this.mid.addChild(shadowLayer, this.night, this.dusk); this.top.addChild(cloudLayer);
     // A small flock that crosses the map now and then.
     const bird = tex(24, 12, (c) => { c.strokeStyle = 'rgba(20,26,28,0.95)'; c.lineWidth = 2.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(2, 9); c.quadraticCurveTo(8, 1, 12, 7); c.quadraticCurveTo(16, 1, 22, 9); c.stroke(); });
@@ -280,9 +281,13 @@ export class Ambient {
     const dayLen = 12 + 6.5 * season; const sun = Math.cos(clamp(((snap.hourOfDay - 12) / dayLen) * Math.PI, -Math.PI, Math.PI));
     const darkNow = sstep(0.14, -0.3, sun) * mix(0.5, 1, winter); const glowNow = Math.exp(-(((sun - 0.04) / 0.2) ** 2));
     // At speed the cycle is replaced by a steady seasonal mood: a touch of blue dusk in midwinter, clear in summer.
-    const darkTarget = mix(0.2 * winter, darkNow, this.cycle); this.dark += (darkTarget - this.dark) * ease(0.22); this.warm += (glowNow * this.cycle - this.warm) * ease(0.22);
+    const darkTarget = mix(0.12 * winter, darkNow, this.cycle); this.dark += (darkTarget - this.dark) * ease(0.22); this.warm += (glowNow * this.cycle - this.warm) * ease(0.22);
     const dark = this.dark;
-    this.night.alpha = dark * 0.56 * (0.25 + 0.75 * L); this.dusk.alpha = this.warm * 0.09 * L * (1 - dark * 0.6); this.night.visible = this.night.alpha > 0.004; this.dusk.visible = this.dusk.alpha > 0.004;
+    // Moonlit blue that deepens with the dark (at most about 45% brightness), warmed towards amber at sunrise and sunset; a crisp cool cast on winter days.
+    const nk = dark * (0.3 + 0.7 * L); const golden = this.warm * L * (1 - dark * 0.5);
+    let shade = mixColor(0xffffff, 0x8796c4, sstep(0, 0.35, nk)); shade = mixColor(shade, 0x56649a, sstep(0.35, 1, nk));
+    shade = mixColor(shade, 0xffc68a, golden * 0.55); shade = mixColor(shade, 0xeef3ff, winter * (1 - nk) * 0.6);
+    this.night.tint = shade; this.night.alpha = 1; this.dusk.alpha = golden * 0.07; this.night.visible = shade !== 0xffffff; this.dusk.visible = this.dusk.alpha > 0.004;
 
     // Weather follows the wind: a windy day is a grey one.
     const cloudTarget = clamp(0.1 + 1.05 * snap.wind); this.cloudiness += (cloudTarget - this.cloudiness) * ease(1.4); const cloud = this.cloudiness;
@@ -302,18 +307,18 @@ export class Ambient {
     for (const s of this.shadows) {
       s.x += wx * s.k * dt; s.y += wy * s.k * dt;
       if (s.x > PAINT.x1 + 450) s.x -= spanX; if (s.x < PAINT.x0 - 450) s.x += spanX; if (s.y > PAINT.y1 + 350) s.y -= spanY; if (s.y < PAINT.y0 - 350) s.y += spanY;
-      s.sp.position.set(s.x, s.y); s.sp.alpha = (0.13 + 0.3 * cloud) * (0.3 + 0.7 * L) * (1 - dark * 0.5);
-      if (s.cloud) { s.cloud.position.set(s.x - 70, s.y - 95); s.cloud.alpha = (0.1 + 0.3 * cloud) * L; s.cloud.tint = mixColor(0xffffff, 0x8f9fc0, dark); }
+      s.sp.position.set(s.x, s.y); s.sp.alpha = (0.07 + 0.17 * cloud) * (0.3 + 0.7 * L) * (1 - dark * 0.7);
+      if (s.cloud) { s.cloud.position.set(s.x - 70, s.y - 95); s.cloud.alpha = (0.1 + 0.3 * cloud) * L; s.cloud.tint = mixColor(0xffffff, 0x9fb0d8, dark); }
     }
 
     // Towns: lights, smoke, markers.
     const byId: Record<string, Snapshot['towns'][number]> = {}; for (const d of snap.towns) byId[d.id] = d;
-    const h = snap.hourOfDay; const awake = mix(0.75, h >= 6 && h < 23 ? 1 : h >= 23 ? 0.55 : 0.28, this.cycle);
+    const h = snap.hourOfDay; const awake = mix(0.75, h >= 6 && h < 23 ? 1 : h >= 23 ? 0.6 : 0.4, this.cycle);
     const lit: Record<string, number> = {};
     for (const tw of TOWNS) {
       const d = byId[tw.id]; const f = this.fx[tw.id]; if (!d) continue; const load = clamp(d.demandMw / d.limitMw, 0, 1.2); const r = nodeRadius(tw.peakMw);
       lit[tw.id] = sstep(0.1, 0.55, dark) * awake * (0.35 + 0.65 * load);
-      f.glow.alpha = dark * (0.12 + 0.3 * load) * awake * (0.3 + 0.7 * L);
+      f.glow.alpha = dark * (0.2 + 0.36 * load) * awake * (0.3 + 0.7 * L);
       // Smoke from the works, more of it when the town draws more power.
       f.smokeDebt += f.chimneys.length ? dt * (1.6 + 3.2 * load) : 0;
       while (f.smokeDebt > 1) { f.smokeDebt -= 1; const c = f.chimneys[Math.floor(Math.random() * f.chimneys.length)]; const p = this.puffs.find((q) => q.age >= q.life); if (!p) break; p.x = c[0]; p.y = c[1]; p.vx = wx * 0.42 + (Math.random() - 0.5) * 3; p.vy = wy * 0.42 - 3.5 + (Math.random() - 0.5) * 2; p.age = 0; p.life = 3.5 + Math.random() * 2.5; p.size = 4 + Math.random() * 3; p.sp.visible = true; }
