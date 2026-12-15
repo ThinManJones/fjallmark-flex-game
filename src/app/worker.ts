@@ -4,7 +4,7 @@ import * as D from '../sim/data.ts';
 import type { Action, Simulation } from '../sim/sim.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
-let sim: Simulation | undefined; let seenIncident = 0; let seenOffer = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
+let sim: Simulation | undefined; let seenIncident = 0; let seenOffer = 0; let seenOutcome = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
 const MONTH_START = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
 function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snapshot {
@@ -32,9 +32,9 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
     companies: s.companies.map((c) => {
       const l = c.ledger[s.year] ?? c.ledger[s.year - 1];
       const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0;
-      return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: c.staff, bankrupt: c.bankrupt, active: s.active(c), income12, value: s.companyValue(c), assetValue: s.assetValue(c), startYear: c.startYear, distressed: c !== me && s.distressed(c), takeoverPrice: c !== me && s.active(c) ? s.takeoverPrice(c) - c.cash : 0, acquiredBy: c.acquiredBy };
+      return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: s.headcount(c), bankrupt: c.bankrupt, active: s.active(c), income12, value: s.companyValue(c), assetValue: s.assetValue(c), startYear: c.startYear, distressed: c !== me && s.distressed(c), takeoverPrice: c !== me && s.active(c) ? s.takeoverPrice(c) - c.cash : 0, acquiredBy: c.acquiredBy };
     }),
-    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, me.staff * D.FINANCE.recruitsPerStaffPerMonth - me.recruitsThisMonth), creditLimit: s.creditLimit(me), creditNext: s.ratedCredit(me), interestRate: s.interestRate(me), clawbacks: me.stats.clawbacks, lobbyCost: s.lobbyCost(me), batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations, incidents: manual ? me.incidents : [], stats: { ...me.stats, peakMw: Math.max(me.stats.peakMw, s.totalMw(me)) }, autopilot: { has: s.has(me, 'autopilot'), on: !!me.autoAssign }, readyUntil: me.ops.readyUntil, pushUntil: me.ops.pushUntil,
+    player: { manual, staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.max(0, s.signCap(me) - me.recruitsThisMonth), team: me.team, candidates: me.candidates, headcount: s.headcount(me), opsCap: s.opsCap(me), signCap: s.signCap(me), wages: s.wageBill(me), feeFactor: s.feeFactor(me), marketBonus: s.marketBonus(me), payFrozen: me.payFrozen, backPay: me.backPay, frozenMonths: me.frozenMonths, outcome: manual ? me.outcome : undefined, creditLimit: s.creditLimit(me), creditNext: s.ratedCredit(me), interestRate: s.interestRate(me), clawbacks: me.stats.clawbacks, lobbyCost: s.lobbyCost(me), batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations, incidents: manual ? me.incidents : [], stats: { ...me.stats, peakMw: Math.max(me.stats.peakMw, s.totalMw(me)) }, autopilot: { has: s.has(me, 'autopilot'), on: !!me.autoAssign }, readyUntil: me.ops.readyUntil, pushUntil: me.ops.pushUntil,
       assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { ...me.assign[t.id], ...me.assignNext[t.id] }])) as Record<string, Record<D.AssetType, D.Product>>,
       assignNow: me.assign, bids: me.bids,
       locked: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.locked(me, t.id, a)]))])) as Record<string, Record<D.AssetType, boolean>>,
@@ -47,8 +47,9 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined); sent = 0; carry = 0; seenIncident = 0; seenOffer = 0; sim.step(); postMessage(snapshot(sim)); }
-  else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); postMessage(snapshot(sim, { ok, action: m.action })); } }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined); sent = 0; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
+  else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); seenOutcome = sim.companies[0].outcome?.id ?? seenOutcome; postMessage(snapshot(sim, { ok, action: m.action })); } }
+  else if (m.type === 'dev') { if (import.meta.env.DEV && sim) { new Function('sim', 'D', m.fn)(sim, D); postMessage(snapshot(sim)); } }
   else speed = m.hoursPerSecond;
 };
 
@@ -65,7 +66,9 @@ setInterval(() => {
     const inc = sim.companies[0].incidents; const newest = inc.length ? inc[inc.length - 1].id : 0;
     // A rival's offer to one of the player's customers stops the clock too.
     const offer = sim.companies[0].negotiations.reduce((m, x) => Math.max(m, x.id), 0);
-    if (manual && (newest > seenIncident || offer > seenOffer)) { seenIncident = Math.max(seenIncident, newest); seenOffer = Math.max(seenOffer, offer); stopped = true; speed = 0; carry = 0; break; }
+    // So does a decision that the deadline took for the player.
+    const out = sim.companies[0].outcome?.id ?? 0;
+    if (manual && (newest > seenIncident || offer > seenOffer || out !== seenOutcome)) { seenIncident = Math.max(seenIncident, newest); seenOffer = Math.max(seenOffer, offer); seenOutcome = out; stopped = true; speed = 0; carry = 0; break; }
   }
   const snap = snapshot(sim); if (stopped) snap.autoPaused = true; postMessage(snap);
 }, 50);

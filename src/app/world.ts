@@ -1,13 +1,13 @@
 // Two menus that used to crowd the side panel: the rivals (league table and takeovers) and policy (reforms, lobbying, the fast reserve market).
-import { END_YEAR, FAST_RESERVE_NEED_MW, START_YEAR } from '../sim/data.ts';
+import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TEAM, TRAITS, type Role } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
-import { css, esc, icon, money } from './ui.ts';
+import { brings, css, esc, icon, memberTitle, money, roleBadge, traitChip } from './ui.ts';
 
 interface Sheet { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void }
 
 /** A centred sheet that redraws while open and confirms costly buttons with a second press. */
-function sheet(id: string, render: (s: Snapshot, armed: string) => string, act: (key: string) => void): Sheet {
+function sheet(id: string, render: (s: Snapshot, armed: string) => string, act: (key: string) => void, seen?: (s: Snapshot) => void): Sheet {
   const root = document.createElement('div'); root.id = id; root.className = 'modal'; document.body.appendChild(root);
   let isOpen = false; let armed = ''; let snap: Snapshot | undefined; let last = '';
   const paint = (): void => {
@@ -20,13 +20,15 @@ function sheet(id: string, render: (s: Snapshot, armed: string) => string, act: 
     if (t === root || t.closest('[data-close]')) { api.close(); return; }
     const b = t.closest<HTMLButtonElement>('button[data-confirm]');
     if (b && !b.disabled) { const k = b.dataset.confirm!; if (armed === k) { armed = ''; act(k); } else armed = k; paint(); return; }
+    const d = t.closest<HTMLButtonElement>('button[data-do]');
+    if (d && !d.disabled) { armed = ''; act(d.dataset.do!); paint(); return; }
     if (armed) { armed = ''; paint(); }
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) api.close(); });
   const api: Sheet = {
     open(): void { isOpen = true; last = ''; paint(); }, close(): void { isOpen = false; armed = ''; paint(); },
     toggle(): void { if (isOpen) api.close(); else api.open(); }, isOpen: () => isOpen,
-    update(s: Snapshot): void { snap = s; if (isOpen) paint(); },
+    update(s: Snapshot): void { snap = s; seen?.(s); if (isOpen) paint(); },
   };
   return api;
 }
@@ -74,3 +76,46 @@ export function createPolicy(send: (m: ToWorker) => void): Sheet {
       <h3>Fast frequency reserve</h3>${fast}`;
   }, (id) => { const [reform, direction] = id.split(':') as ['fast' | 'local' | 'conditional', 'faster' | 'slower']; send({ type: 'act', action: { type: 'lobby', reform, direction } }); });
 }
+
+/** The team: who works here, who could be hired this month, the headhunter and the payroll freeze. */
+export function createTeam(send: (m: ToWorker) => void): Sheet {
+  return sheet('team', (s, armed) => {
+    const p = s.player; const me = s.companies[0]; const can = p.manual && !me.bankrupt && !s.ending;
+    const room = (kr: number) => me.cash - kr >= -p.creditLimit; const yr = (kr: number) => `${money(kr)} a year`;
+    const confirm = (key: string, label: string, sure: string, off = '', tip = '') => `<button data-confirm="${key}" class="${armed === key ? 'risk' : ''}" ${off ? 'disabled' : ''} title="${esc(off || tip)}">${armed === key ? sure : label}</button>`;
+    const stat = (ic: string, label: string, value: string, cls = '') => `<div class="tstat ${cls}">${icon(ic)}<span><small>${label}</small><b>${value}</b></span></div>`;
+    const short = p.opsCap < p.staffRequired;
+    const stats = `<div class="tstats">${stat('wrench', 'Operations', `${p.opsCap} of ${p.staffRequired} needed`, short ? 'bad' : '')}${stat('handshake', 'Signings a month', String(p.signCap))}${stat('chart', 'Market income', p.marketBonus ? `+${Math.round(p.marketBonus * 100)}%` : 'no bonus')}${stat('briefcase', 'Signing fees', p.feeFactor < 1 ? `−${Math.round((1 - p.feeFactor) * 100)}%` : 'list price')}</div>`;
+    const extra = p.staff - FINANCE.founders;
+    const rows = `<div class="trow">${roleBadge('founder')}<div class="tb"><b>${FINANCE.founders} founders</b><small>All-rounders: each runs a share of the portfolio and signs ${FINANCE.recruitsPerStaffPerMonth} contracts a month. They never leave.</small></div><span class="tsal">${yr(FINANCE.staffCostPerYear)} each</span><span></span></div>`
+      + (extra > 0 ? `<div class="trow">${roleBadge('all')}<div class="tb"><b>${extra} ${extra === 1 ? 'all-rounder' : 'all-rounders'}</b><small>Like the founders: a share of the portfolio and ${FINANCE.recruitsPerStaffPerMonth} contracts a month each.</small></div><span class="tsal">${yr(FINANCE.staffCostPerYear)} each</span>${can ? '<button data-do="staff:-1" title="No severance for all-rounders">Let one go</button>' : '<span></span>'}</div>` : '')
+      + p.team.map((m) => { const sev = (m.salary * TEAM.severanceMonths) / 12;
+        return `<div class="trow">${roleBadge(m.role)}<div class="tb"><b>${memberTitle(m)}${traitChip(m.trait)}${m.sour ? '<i class="trait t-sour" title="Was refused a raise and may leave">Unhappy</i>' : ''}</b><small>${brings(m).join(' · ')}</small></div><span class="tsal">${yr(m.salary)}</span>${can ? confirm(`dismiss:${m.id}`, 'Dismiss', `Confirm · ${money(sev)} severance`, room(sev) ? '' : 'No credit for the severance', `Costs ${TEAM.severanceMonths} months of pay`) : '<span></span>'}</div>`; }).join('');
+    const block = p.payFrozen ? 'Not while salaries are frozen' : '';
+    const cands = p.candidates.map((c) => { const off = !can ? 'Not available' : block || (room(c.fee) ? '' : 'No credit'); const R = ROLES[c.role];
+      return `<div class="cand r-${c.role}"><div class="ch">${roleBadge(c.role, 'big')}<div><b>${R.label}</b><span>${c.level === 'senior' ? 'Senior' : 'Junior'}${traitChip(c.trait)}</span></div></div>
+        <ul>${brings(c).map((x) => `<li>${x}</li>`).join('')}</ul>${c.trait !== 'steady' ? `<small class="tr">${TRAITS[c.trait].blurb}</small>` : ''}
+        <div class="cf"><span><small>Salary</small><b>${yr(c.salary)}</b></span><button data-do="hire:${c.id}" ${off ? 'disabled' : ''} title="${esc(off)}">${off ? esc(off) : `<b>Hire</b><small>${money(c.fee)} fee</small>`}</button></div></div>`; }).join('');
+    const all = `<div class="cand r-all"><div class="ch">${roleBadge('all', 'big')}<div><b>All-rounder</b><span>Always available</span></div></div>
+        <ul><li>Runs as much portfolio as one founder</li><li>Signs ${FINANCE.recruitsPerStaffPerMonth} contracts a month</li></ul>
+        <div class="cf"><span><small>Salary</small><b>${yr(FINANCE.staffCostPerYear)}</b></span><button data-do="staff:1" ${can && !p.payFrozen ? '' : 'disabled'} title="${esc(block)}">${p.payFrozen ? esc(block) : '<b>Hire</b><small>no fee</small>'}</button></div></div>`;
+    const hunt = ROLE_IDS.map((r: Role) => `<div class="hunt">${roleBadge(r)}<div><b>${ROLES[r].label}</b><small>${ROLES[r].blurb}</small></div>${confirm(`headhunt:${r}`, `Find three · ${money(TEAM.headhuntFee)}`, `Confirm · ${money(TEAM.headhuntFee)}`, !can ? 'Not available' : block || (room(TEAM.headhuntFee) ? '' : 'No credit'), 'Replaces this month\'s candidates with three of this kind')}</div>`).join('');
+    const F = TEAM.freeze;
+    const freeze = p.payFrozen
+      ? `<div class="freeze on"><div><b>Salaries are frozen</b><small>Month ${p.frozenMonths} of at most ${F.maxMonths}. You owe the team ${money(p.backPay)}. Each month someone may resign, and whoever leaves must be paid at once. After ${F.maxMonths} months everything falls due.</small></div>${confirm('freeze:off', 'Pay what is owed', `Confirm · ${money(p.backPay)}`, room(p.backPay) ? '' : 'No credit to pay the back pay')}</div>`
+      : `<div class="freeze"><div><b>Payroll freeze</b><small>${me.cash < 0 ? `With the account overdrawn you can stop paying salaries for up to ${F.maxMonths} months. The pay is still owed. Each month every employee may resign (about ${Math.round(F.quitPerMonth * 100)} in 100 at first, rising), and after ${F.maxMonths} months the whole sum falls due at once.` : 'Only possible when your cash is negative. The team accepts late pay from a company in trouble, not from one with money in the bank.'}</small></div>${confirm('freeze:on', 'Freeze salaries', 'Confirm the freeze', !can ? 'Not available' : me.cash < 0 ? '' : 'Cash is not negative')}</div>`;
+    return `<h2>${icon('team')}Team</h2><div class="note">${p.headcount} people, ${money(p.wages)} a month in salaries. Specialists do one thing far better than an all-rounder.</div>${stats}
+      ${short ? '<div class="note warn">Understaffed for operations: customers fail to deliver more often, which costs penalties. Hire an operations engineer or an all-rounder.</div>' : ''}
+      <h3>Who works here</h3>${rows}
+      ${p.manual ? `<h3>This month's candidates</h3><div class="cands">${cands}${all}</div><div class="note">The list is renewed on the first of every month.</div>
+      <h3>Headhunter</h3>${hunt}<h3>Payroll</h3>${freeze}` : ''}`;
+  }, (key) => {
+    const [kind, a] = key.split(':');
+    if (kind === 'staff') send({ type: 'act', action: { type: 'setStaff', staff: (last?.player.staff ?? FINANCE.founders) + Number(a) } });
+    else if (kind === 'hire') send({ type: 'act', action: { type: 'hire', id: Number(a) } });
+    else if (kind === 'dismiss') send({ type: 'act', action: { type: 'dismiss', id: Number(a) } });
+    else if (kind === 'headhunt') send({ type: 'act', action: { type: 'headhunt', role: a as Role } });
+    else if (kind === 'freeze') send({ type: 'act', action: { type: 'freezePay', on: a === 'on' } });
+  }, (s) => { last = s; });
+}
+let last: Snapshot | undefined;
