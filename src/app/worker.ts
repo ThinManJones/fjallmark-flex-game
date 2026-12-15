@@ -25,7 +25,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
         stress: t.stress, gridValue: s.gridValue(t.spec.id), goodwill: me.ops.goodwill[t.spec.id] ?? 0,
         estimate: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateYearly(t.spec.id, a, me)])) as Record<D.AssetType, number>,
         estimateByProduct: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateByProduct(t.spec.id, a, me)])) as Record<D.AssetType, Record<D.Product, number | null>>,
-        localCeiling: D.LOCAL_MARKET.krPerMwSeason, localAnnounced: !!t.announced,
+        localCeiling: D.LOCAL_MARKET.krPerMwSeason, localAnnounced: !!t.announced, conditionalOffered: s.conditionalOffered(t.spec.id), conditionalMw: s.conditionalMw(t.spec.id),
         pendingMine: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.pending(me, a, t.spec.id)])) as Record<D.AssetType, number>,
       };
     }),
@@ -47,7 +47,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot); sent = 0; carry = 0; seenIncident = 0; seenOffer = 0; sim.step(); postMessage(snapshot(sim)); }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined); sent = 0; carry = 0; seenIncident = 0; seenOffer = 0; sim.step(); postMessage(snapshot(sim)); }
   else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); postMessage(snapshot(sim, { ok, action: m.action })); } }
   else speed = m.hoursPerSecond;
 };

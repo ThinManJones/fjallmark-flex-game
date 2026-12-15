@@ -12,7 +12,7 @@ const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} M
 const signed = (kr: number) => `${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}`;
 const short = (label: string) => label.replace(/ \(.*/, '');
 const pct = (f: number) => `${Math.round(f * 100)}%`;
-const CHIP_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter reserve', fast: 'Fast reserve', local: 'Local market', trade: 'Price trading' };
+const CHIP_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter reserve', fast: 'Fast reserve', local: 'Local market', conditional: 'Conditional', trade: 'Price trading' };
 
 /** Why a product cannot be chosen for this asset right now. */
 function reason(asset: AssetType, product: Product, s: Snapshot): string {
@@ -23,6 +23,7 @@ function reason(asset: AssetType, product: Product, s: Snapshot): string {
   if (product === 'tariff') return A.tariffService ? 'not available' : 'no tariff to cut';
   if (product === 'fast') return !A.fastFactor ? 'too slow' : !s.fastOpen ? `expected ${Math.max(expected('fast'), asset === 'battery' ? 0 : A.fastFromYear)}` : asset !== 'battery' && year < A.fastFromYear ? `from ${A.fastFromYear}` : 'not qualified yet';
   if (product === 'local' && !s.localOpen) return `expected ${expected('local')}`;
+  if (product === 'conditional') { const r = s.reforms.find((x) => x.id === 'conditional'); return asset === 'battery' ? 'loads only' : r && !r.opened ? `expected ${r.expectedYear}` : 'grid not strained'; }
   return 'not available';
 }
 
@@ -76,7 +77,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
     }).join('');
     return `<div class="lead"><div>${left > 500 ? `You are leaving about <b class="neg">${money(left)}</b> a year on the table.` : '<b class="pos">Every group serves its best product at today\'s prices.</b>'}</div>
       <button data-best ${movable ? '' : 'disabled'}>Assign all to best${movable ? ` (${movable})` : ''}</button></div>
-      <div class="note">Each group serves one product at a time. A change takes effect at the start of next month. Groups that won a seasonal tender stay committed until the season ends.</div>
+      <div class="note">Each group serves one product at a time. A change takes effect at the start of next month. Groups that won a seasonal tender stay committed until the season ends.${s.reforms.find((r) => r.id === 'conditional')?.opened ? ' A conditional agreement pays a fixed fee with no tender, but its calls are unpaid, a missed call is fined, and every megawatt under one shrinks the local tender in that town.' : ''}</div>
       <table><tr><th class="l">Town</th><th class="l">Asset</th><th>Sites</th><th>MW</th><th class="l">Product, expected result per site per year</th><th>Left on table / yr</th></tr>${rows}</table>`;
   }
 

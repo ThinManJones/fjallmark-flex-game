@@ -10,7 +10,7 @@ import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 import { $, css, esc, gvLevel, gvWord, icon, money, pips } from './ui.ts';
-import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, ranked } from './world.ts';
+import { createScores, lastName, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, ranked } from './world.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -20,7 +20,7 @@ const map = new MapView();
 const markets = createMarkets(send); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
 const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSecond: v }); paintButtons(); }, () => speed);
 const guide = createGuide();
-const rivals = createRivals(send); const policy = createPolicy(send);
+const scores = createScores(); const rivals = createRivals(send); const policy = createPolicy(send);
 let towns: ReturnType<typeof createTowns>; let bell: ReturnType<typeof createBell>;
 /** Cash at each month start, for the sparkline in the company view. */
 let hist: { k: number; cash: number }[] = [];
@@ -38,7 +38,7 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
 const TOWN_PANEL_W = 336;
 const LENS_ICON: Record<Lens, string> = { loading: 'lensLoading', price: 'lensPrice', potential: 'lensPotential', value: 'lensValue', contracts: 'lensContracts' };
 const navIcon = icon;
-const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space)', 24: 'One day per second', 168: 'One week per second', 720: 'One month per second', 4380: 'Half a year per second' };
+const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space or 1)', 24: 'One day per second (2)', 168: 'One week per second (3)', 720: 'One month per second (4)', 4380: 'Half a year per second (5)' };
 /** Pause bars, then one to four play chevrons as time runs faster. */
 function speedIcon(v: number): string {
   const n = v === 0 ? 0 : v <= 24 ? 1 : v <= 168 ? 2 : v <= 720 ? 3 : 4; const w = n ? 7 + n * 5 : 12;
@@ -55,12 +55,12 @@ function buildChrome(): void {
     <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
   const menu = document.createElement('div'); menu.id = 'menu';
   menu.innerHTML = `<label>${navIcon('who')}<span>Company run by</span><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label>
-    <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
+    <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
   document.body.appendChild(menu);
   const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
   bell = createBell($('bell-btn'), drawer);
   towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
-  const lenses = document.createElement('div'); lenses.id = 'lenses'; lenses.innerHTML = LENSES.map(([k, l]) => `<button data-l="${k}" data-label="${l} (${LENSES.findIndex((x) => x[0] === k) + 1})" aria-label="${l}">${icon(LENS_ICON[k])}</button>`).join(''); $('map').appendChild(lenses);
+  const lenses = document.createElement('div'); lenses.id = 'lenses'; lenses.innerHTML = LENSES.map(([k, l]) => `<button data-l="${k}" data-label="${l}" aria-label="${l}">${icon(LENS_ICON[k])}</button>`).join(''); $('map').appendChild(lenses);
   const hud = document.createElement('div'); hud.id = 'hud'; $('map').appendChild(hud);
   const townPanel = document.createElement('div'); townPanel.id = 'townpanel'; townPanel.className = 'side'; $('map').appendChild(townPanel); $('panel').classList.add('side');
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
@@ -76,10 +76,11 @@ function buildChrome(): void {
   lenses.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; map.lens = b.dataset.l as Lens; paintButtons(); });
   ($('strategy') as HTMLSelectElement).value = strategy;
   $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; menu.className = ''; start(); });
-  $('restart').addEventListener('click', () => { menu.className = ''; seed = 1 + Math.floor(Math.random() * 9999); start(); });
+  $('restart').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); if (speed) { speed = 0; send({ type: 'speed', hoursPerSecond: 0 }); paintButtons(); } intro(); });
+  $('scores-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); scores.open(); });
   $('menu-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('open'); $('menu-btn').classList.toggle('on', menu.classList.contains('open')); });
   window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu, #menu-btn')) { menu.className = ''; $('menu-btn').classList.remove('on'); } });
-  window.addEventListener('keydown', (e) => { const t = e.target as HTMLElement; if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (document.getElementById('intro')) return; const n = Number(e.key); if (n >= 1 && n <= LENSES.length) { map.lens = LENSES[n - 1][0]; paintButtons(); return; } if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
+  window.addEventListener('keydown', (e) => { const t = e.target as HTMLElement; if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (document.getElementById('intro')) return; const n = Number(e.key); if (n >= 1 && n <= SPEEDS.length && !e.ctrlKey && !e.metaKey && !e.altKey) { speed = SPEEDS[n - 1][1]; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); return; } if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
   $('guide-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); guide.toggle(); });
   $('finance-btn').addEventListener('click', () => { financeOpen = !financeOpen; renderFinance(); });
   $('markets-btn').addEventListener('click', () => { markets.toggle(); if (snap) markets.update(snap); });
@@ -112,7 +113,7 @@ function buildChrome(): void {
   };
   $('postmortem').addEventListener('pointerdown', (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest('[data-restart]')) { $('postmortem').className = ''; seed = 1 + Math.floor(Math.random() * 9999); start(); }
+    if (t.closest('[data-restart]')) { $('postmortem').className = ''; $('restart').click(); }
     else if (t === $('postmortem') || t.closest('[data-close]')) $('postmortem').className = '';
   });
   $('panel').addEventListener('pointerdown', onAct);
@@ -134,7 +135,7 @@ const MONTH_FIRST = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 const readyLabel = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
 const perYear = (kr: number) => `<span class="${kr < 0 ? 'neg' : 'pos'}">≈ ${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}/yr</span>`;
 let armed = ''; let armTimer = 0; let wasBankrupt = false;
-const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
+const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
 /** The company's result per month over roughly the last twelve months, without one-off signing and battery purchases. */
 function monthlyNet(s: Snapshot): number {
   const sum = (y: number) => RECURRING.reduce((n, k) => n + (s.player.ledgers[y]?.[k] ?? 0), 0);
@@ -151,9 +152,9 @@ function orderRisk(s: Snapshot, cost: number, months: number): string {
 function postMortem(s: Snapshot): void {
   const p = s.player; const years = Object.keys(p.ledgers).map(Number).sort((a, b) => a - b);
   const total = (k: LedgerKey) => years.reduce((n, y) => n + (p.ledgers[y][k] ?? 0), 0);
-  const income = (['winter', 'tariff', 'fast', 'local', 'arbitrage'] as LedgerKey[]).reduce((n, k) => n + total(k), 0);
+  const income = (['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage'] as LedgerKey[]).reduce((n, k) => n + total(k), 0);
   const bought = -years.reduce((n, y) => n + Math.min(0, p.ledgers[y].capex), 0);
-  const costs = LEDGER_ROWS.slice(5).map(([k, l]) => ({ l, kr: k === 'capex' ? bought : -total(k) })).filter((c) => c.kr > 500).sort((a, b) => b.kr - a.kr);
+  const costs = LEDGER_ROWS.slice(6).map(([k, l]) => ({ l, kr: k === 'capex' ? bought : -total(k) })).filter((c) => c.kr > 500).sort((a, b) => b.kr - a.kr);
   const spent = costs.reduce((n, c) => n + c.kr, 0);
   const why: string[] = [];
   if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The fast reserve and price trading brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the fast reserve opens (${fastYear(s)}).`);
@@ -197,7 +198,7 @@ function announce(s: Snapshot): void {
   else toast(r.ok ? `Grid battery ordered for ${town}, delivery ~${leadMonths('battery', s.year)} months.` : 'The battery could not be bought.', !r.ok);
 }
 
-const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['arbitrage', 'Battery price trading'],
+const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
   ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['capex', 'Batteries bought']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 function renderFinance(): void {
@@ -209,8 +210,8 @@ function renderFinance(): void {
   el.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Finances of your company</h2>
     <div class="note">Million kronor per year. ${snap.year} is the year so far.</div>
     <table><tr><th></th>${shown.map((y) => `<th>${y}</th>`).join('')}</tr>
-    <tr class="group"><td colspan="${shown.length + 1}">Income</td></tr>${LEDGER_ROWS.slice(0, 5).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
-    <tr class="group"><td colspan="${shown.length + 1}">Costs</td></tr>${LEDGER_ROWS.slice(5).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
+    <tr class="group"><td colspan="${shown.length + 1}">Income</td></tr>${LEDGER_ROWS.slice(0, 6).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
+    <tr class="group"><td colspan="${shown.length + 1}">Costs</td></tr>${LEDGER_ROWS.slice(6).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
     ${row('Result', net, 'total')}${row('Cash at year end', (y) => p.cashAtYearEnd[y] ?? (y === snap!.year ? snap!.companies[0].cash : 0), 'total')}</table>
     <div class="note">The bank lends up to ${money(p.creditLimit)} this year, more as your contracts and batteries grow, at ${(FINANCE.interestBase * 100).toFixed(0)} to ${((FINANCE.interestBase + FINANCE.interestSlope) * 100).toFixed(0)}% interest depending on how much of it you use. Three months beyond the limit means bankruptcy.</div></div>`;
 }
@@ -257,7 +258,7 @@ function paintButtons(): void {
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
-function start(): void { bell.clear(); hist = []; send({ type: 'start', seed, strategy }); send({ type: 'speed', hoursPerSecond: speed }); }
+function start(): void { bell.clear(); hist = []; scores.reset(); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName }); send({ type: 'speed', hoursPerSecond: speed }); }
 
 function renderTop(s: Snapshot): void {
   const me = s.companies[0];
@@ -328,7 +329,7 @@ const person = (cls: string) => `<svg class="pp ${cls}" viewBox="0 0 12 16" aria
 function companyBlock(s: Snapshot): string {
   const p = s.player; const me = s.companies[0];
   const order = ranked(s).filter((c) => c.active); const rank = order.findIndex((c) => c.id === 'player') + 1;
-  const head = `<div class="phead"><div><h2>${icon('company')}Your company</h2><span class="chips">${me.bankrupt ? '<i class="bad">bankrupt</i>' : rank && order.length > 1 ? `<i>${['1st', '2nd', '3rd', '4th'][rank - 1] ?? rank + 'th'} of ${order.length} by value</i>` : rank ? '<i>no rivals trading</i>' : ''}${p.manual ? '' : '<i>run by script</i>'}</span></div></div>`;
+  const head = `<div class="phead"><div><h2>${icon('company')}${esc(me.name)}</h2><span class="chips">${me.bankrupt ? '<i class="bad">bankrupt</i>' : rank && order.length > 1 ? `<i>${['1st', '2nd', '3rd', '4th'][rank - 1] ?? rank + 'th'} of ${order.length} by value</i>` : rank ? '<i>no rivals trading</i>' : ''}${p.manual ? '' : '<i>run by script</i>'}</span></div></div>`;
   if (me.bankrupt) return head + '<div class="card"><div class="note warn">Bankrupt. Open the game menu and start a new game to try again.</div></div>';
   const net = monthlyNet(s); const used = Math.max(0, -me.cash); const usedShare = Math.min(1, used / Math.max(1, p.creditLimit)); const left = me.cash + p.creditLimit;
   const months = net < 0 ? Math.floor(left / -net) : 999;
@@ -351,7 +352,7 @@ function companyBlock(s: Snapshot): string {
   const max = Math.max(1e6, ...order.map((c) => c.value));
   const standing = `<div class="card"><div class="ctitle"><span>${icon('rivals')}Standing</span><button class="link" data-act="rivals">Rivals</button></div>${order.map((c) => `<div class="stand${c.id === 'player' ? ' you' : ''}"><span>${esc(c.id === 'player' ? 'You' : c.name)}</span><span class="vb"><i style="width:${(Math.max(0, c.value) / max * 100).toFixed(1)}%;background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i></span><b>${money(c.value)}</b></div>`).join('')}</div>`;
   const m = (s.hour % 8760) / 730; const last12 = (k: LedgerKey) => (p.ledgers[s.year - 1]?.[k] ?? 0) * (p.ledgers[s.year - 1] ? (12 - m) / 12 : 0) + (p.ledgers[s.year]?.[k] ?? 0);
-  const mix: [LedgerKey, string, string][] = [['winter', 'Winter reserve', ''], ['tariff', 'Tariff savings', ''], ['local', 'Local markets', s.localOpen ? '' : `from ~${s.reforms.find((r) => r.id === 'local')?.expectedYear ?? ''}`], ['fast', 'Fast reserve', s.fastOpen ? '' : `from ~${fastYear(s)}`], ['arbitrage', 'Price trading', '']];
+  const mix: [LedgerKey, string, string][] = [['winter', 'Winter reserve', ''], ['tariff', 'Tariff savings', ''], ['local', 'Local markets', s.localOpen ? '' : `from ~${s.reforms.find((r) => r.id === 'local')?.expectedYear ?? ''}`], ['fast', 'Fast reserve', s.fastOpen ? '' : `from ~${fastYear(s)}`], ['conditional', 'Conditional', s.reforms.find((r) => r.id === 'conditional')?.opened ? '' : `from ~${s.reforms.find((r) => r.id === 'conditional')?.expectedYear ?? ''}`], ['arbitrage', 'Price trading', '']];
   const top = Math.max(1, ...mix.map(([k]) => last12(k)));
   const income = `<div class="card"><div class="ctitle"><span>${icon('markets')}Income, last 12 months</span><button class="link" data-act="markets">Markets</button></div>${mix.map(([k, l, closed]) => { const v = last12(k); return `<div class="stand${closed ? ' off' : ''}"><span>${l}</span>${closed ? `<span class="soon">${closed}</span>` : `<span class="vb"><i style="width:${(Math.max(0, v) / top * 100).toFixed(1)}%"></i></span>`}<b>${closed ? '' : Math.abs(v) < 500 ? '–' : money(v)}</b></div>`; }).join('')}</div>`;
   return head + cash + team + income + pipeline + (order.length > 1 ? standing : '');
@@ -418,12 +419,13 @@ function renderPanel(s: Snapshot): void {
   if (!sel) { panelKey = ''; return; }
   const spec = TOWNS.find((t) => t.id === sel.id)!; const hub = HUBS.find((h) => h.id === spec.hub)!; const load = sel.demandMw / sel.limitMw;
   const peak = Math.min(1.25, sel.stress); const lv = gvLevel(sel.gridValue);
-  const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk">local market open · wants ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk">tender on 1 November · ${sel.needMw.toFixed(1)} MW</i>` : '';
+  const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk">local market open · wants ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk">tender on 1 November · ${sel.needMw.toFixed(1)} MW</i>` : ''
+  const cond = sel.conditionalOffered ? `<i class="mk" title="The grid company offers conditional agreements here. Assign a group to one in Markets.">conditional agreements${sel.conditionalMw > 0.05 ? ` · ${sel.conditionalMw.toFixed(1)} MW` : ''}</i>` : '';
   const free = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => `<tr><td>${short(ASSETS[a].label)}</td><td>${sel.freeSites[a]} of ${spec.sites[a]}</td><td>${(sel.freeSites[a] * ASSETS[a].mw).toFixed(1)}</td></tr>`).join('');
   const holders = s.companies.filter((c) => sel.mwByCompany[c.id] > 0); const total = holders.reduce((n, c) => n + sel.mwByCompany[c.id], 0) + sel.freeMw;
   const share = `<div class="sharebar">${holders.map((c) => `<i style="width:${(sel.mwByCompany[c.id] / Math.max(0.1, total) * 100).toFixed(1)}%;background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}" title="${esc(c.id === 'player' ? 'You' : c.name)}: ${sel.mwByCompany[c.id].toFixed(1)} MW"></i>`).join('')}</div>
     <div class="sharekey">${holders.map((c) => `<span><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)} <b>${sel.mwByCompany[c.id].toFixed(1)}</b></span>`).join('')}<span><i class="dot free"></i>Unsigned <b>${sel.freeMw.toFixed(1)}</b></span></div>`;
-  el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}</span></div><button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button></div>
+  el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}${cond}</span></div><button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button></div>
     <div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${speed === 0 ? `${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW now` : `${sel.limitMw.toFixed(0)} MW limit`}</b></div>
       <div class="gauge" title="Highest loading last year, against the transformer limit"><i class="${peak > 1 ? 'over' : peak > 0.85 ? 'warn' : ''}" style="width:${(peak / 1.25 * 100).toFixed(0)}%"></i><u></u></div>
       <div class="fine"><span>Peak last year ${(sel.stress * 100).toFixed(0)}% of limit</span>${sel.reinforceYear ? `<span class="warnc">new transformer ${sel.reinforceYear}</span>` : ''}</div>
@@ -442,22 +444,36 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
   if (snap.autoPaused) { resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
   map.setSnapshot(snap); renderTop(snap); addEvents(snap); announce(snap); renderHud(snap);
   const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); rivals.update(snap); policy.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); }
-  markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap);
+  scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap);
 };
 buildChrome();
 map.onSelect = () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } };
-/** Title card shown while the map is painted. Time stands still until the player presses Start. */
-function intro(): { ready(): void } {
-  const el = document.createElement('div'); el.id = 'intro';
+const NAME_IDEAS = ['Nordflex', 'Älvkraft Flex', 'Fjällflex', 'Stålvik Effekt', 'Lagom Megawatt', 'Norrsken Flex', 'Tallkraft', 'Isfjärd Energi'];
+let mapReady = false;
+/** Title card: shown while the map is painted and before every new run. The player names the company, and time stands still until Start. */
+function intro(): void {
+  document.getElementById('intro')?.remove();
+  const el = document.createElement('div'); el.id = 'intro'; const again = !!snap && mapReady && started;
   const step = (ic: string, h: string, p: string) => `<li>${icon(ic)}<div><b>${h}</b><span>${p}</span></div></li>`;
+  const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   el.innerHTML = `<div class="sheet"><div class="mark">${icon('brand')}</div><small>A flexibility tycoon</small><h1>Fjällmark</h1>
     <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with ${money(FINANCE.startCash)} in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
     <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
-    <button id="intro-go" disabled>Surveying Fjällmark…</button></div>`;
+    <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
+    <button id="intro-go" ${mapReady ? '' : 'disabled'}>${mapReady ? 'Start the company' : 'Surveying Fjällmark…'}</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div>`;
   document.body.appendChild(el);
-  el.querySelector('button')!.addEventListener('click', () => { el.remove(); speed = 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
-  return { ready(): void { const b = el.querySelector('button'); if (b) { b.disabled = false; b.textContent = 'Start the company'; } } };
+  const input = el.querySelector<HTMLInputElement>('#intro-name')!;
+  const go = (): void => {
+    if (!mapReady) return; const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed);
+    el.remove(); started = true; seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
+    toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
+  };
+  el.querySelector('#intro-go')!.addEventListener('click', go);
+  input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+  el.querySelector('#intro-cancel')?.addEventListener('click', () => el.remove());
+  if (mapReady) input.focus();
 }
-speed = 0; const title = intro();
+let started = false; let companyName = '';
+speed = 0; intro();
 // Let the loading text paint before the terrain is generated, which blocks for a moment.
-requestAnimationFrame(() => setTimeout(() => map.init($('map')).then(() => { $('loading')?.remove(); paintButtons(); start(); title.ready(); }), 30));
+requestAnimationFrame(() => setTimeout(() => map.init($('map')).then(() => { $('loading')?.remove(); paintButtons(); start(); mapReady = true; const b = document.getElementById('intro-go') as HTMLButtonElement | null; if (b) { b.disabled = false; b.textContent = 'Start the company'; } }), 30));

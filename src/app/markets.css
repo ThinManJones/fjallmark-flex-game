@@ -11,7 +11,7 @@
 #markets td.neg { color: #e89a86; } #markets td.zero { color: #56675f; } #markets td.pos { color: var(--green); }
 #markets td small { color: var(--muted); font-size: 10px; }
 #markets .chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
-#markets .chip { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; padding: 3px 8px; min-width: 104px; font-size: 11.5px; text-align: left; }
+#markets .chip { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; padding: 3px 7px; min-width: 96px; font-size: 11.5px; text-align: left; }
 #markets .chip small { font-size: 10px; color: var(--muted); }
 #markets .chip .v { font-variant-numeric: tabular-nums; }
 #markets .chip .v.neg { color: #e89a86; } #markets .chip .v.pos { color: var(--green); }
