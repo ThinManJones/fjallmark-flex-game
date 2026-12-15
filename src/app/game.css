@@ -76,9 +76,9 @@ button.x { display: grid; place-items: center; width: 26px; height: 26px; paddin
 .stand { display: grid; grid-template-columns: 84px 1fr 58px; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; } .stand span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); } .stand.you span:first-child { color: var(--paper); font-weight: 600; } .stand b { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 .vb { height: 8px; background: #0d1514; border-radius: 4px; overflow: hidden; } .vb i { display: block; height: 100%; border-radius: 4px; }
 .gauge { position: relative; height: 12px; background: #0d1514; border-radius: 6px; box-shadow: inset 0 0 0 1px #2a3b37; } .gauge i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #4f8db3, var(--blue)); } .gauge i.warn { background: linear-gradient(90deg, #b98532, var(--amber)); } .gauge i.over { background: linear-gradient(90deg, #a8402b, var(--red)); } .gauge u { position: absolute; left: 80%; top: -3px; bottom: -3px; width: 2px; background: var(--paper); border-radius: 1px; }
-#panel h3 { margin: 14px 2px 6px; }
-#panel .offer { align-items: flex-start; gap: 9px; padding: 9px 10px; margin-bottom: 6px; background: var(--card); border: 1px solid var(--card-line); border-radius: 7px; } #panel .offer .aico { width: 22px; height: 22px; flex: none; color: var(--amber); margin-top: 1px; }
-#panel .offer > button { align-self: center; min-width: 0; padding: 5px 9px; font-size: 12px; background: linear-gradient(#34463f, #27362f); } #panel .offer > button:not(:disabled):hover { background: linear-gradient(#4a4424, #3a3320); } #panel .offer > button:disabled { background: none; font-size: 11px; }
+.side h3 { margin: 14px 2px 6px; }
+.side .offer { align-items: flex-start; gap: 9px; padding: 9px 10px; margin-bottom: 6px; background: var(--card); border: 1px solid var(--card-line); border-radius: 7px; } .side .offer .aico { width: 22px; height: 22px; flex: none; color: var(--amber); margin-top: 1px; }
+.side .offer > button { align-self: center; min-width: 0; padding: 5px 9px; font-size: 12px; background: linear-gradient(#34463f, #27362f); } .side .offer > button:not(:disabled):hover { background: linear-gradient(#4a4424, #3a3320); } .side .offer > button:disabled { background: none; font-size: 11px; }
 .sharebar { display: flex; height: 12px; background: #25d6e830; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px #2a3b37; } .sharebar i { display: block; height: 100%; box-shadow: inset -1px 0 0 #0f1716; }
 .sharekey { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 7px; font-size: 11.5px; color: var(--muted); } .sharekey b { color: var(--paper); font-weight: 600; } .dot.free { background: #25d6e870; }
 
@@ -120,17 +120,17 @@ button.x { display: grid; place-items: center; width: 26px; height: 26px; paddin
 .town-row.on, .town-row.on .tn { color: var(--paper); font-weight: 400; }
 #bell, #menu { background: #141d1b; }
 .stand .vb i { background: var(--amber); } .stand.off { opacity: .6; } .stand .soon { font-size: 11px; color: var(--muted); font-style: italic; }
-#panel .offer .ob { flex: 1; min-width: 0; }
+.side .offer .ob { flex: 1; min-width: 0; }
 .ot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .ot b { font-weight: 600; font-size: 13px; display: inline !important; } .ot span { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .os { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 1px; } .os .est { font-family: Georgia, serif; font-size: 15px; font-variant-numeric: tabular-nums; } .os span:last-child { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .oa { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 5px; color: var(--muted); font-size: 11px; } .oa .dot { margin-right: 4px; }
 .sites { display: inline-flex; flex-wrap: wrap; gap: 2px; max-width: 96px; } .sites i { width: 6px; height: 6px; border-radius: 1.5px; } .sites .me { background: #ffb020; } .sites .pd { box-shadow: inset 0 0 0 1.5px #ffb020; } .sites .rv { background: #5d6f6a; } .sites .fr { background: #25d6e8; opacity: .7; }
-#panel .offer > button { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; min-height: 44px; padding: 4px 4px; line-height: 1.2; white-space: normal; flex: none; } #panel .offer > button b { font-weight: 600; font-size: 12.5px; display: block; } #panel .offer > button small { color: var(--muted); font-size: 10.5px; display: block; white-space: nowrap; } #panel .offer > button:not(:disabled):hover small { color: var(--paper); }
-#panel .offer > button:disabled { color: var(--muted); border-style: dashed; opacity: .8; } #panel .offer .pbar { margin-top: 7px; }
+.side .offer > button { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; min-height: 44px; padding: 4px 4px; line-height: 1.2; white-space: normal; flex: none; } .side .offer > button b { font-weight: 600; font-size: 12.5px; display: block; } .side .offer > button small { color: var(--muted); font-size: 10.5px; display: block; white-space: nowrap; } .side .offer > button:not(:disabled):hover small { color: var(--paper); }
+.side .offer > button:disabled { color: var(--muted); border-style: dashed; opacity: .8; } .side .offer .pbar { margin-top: 7px; }
 @media (max-width: 1500px) { #topbar .stat.mw { display: flex; } } @media (max-width: 1380px) { #topbar .stat.mw { display: none; } }
-#panel .offer.locked { align-items: center; padding: 6px 10px; opacity: .6; border-style: dashed; } #panel .offer.locked .aico { width: 17px; height: 17px; color: var(--muted); margin: 0; } #panel .offer.locked b { flex: 1; font-weight: 400; display: inline; } #panel .offer.locked span { color: var(--muted); font-size: 11px; }
+.side .offer.locked { align-items: center; padding: 6px 10px; opacity: .6; border-style: dashed; } .side .offer.locked .aico { width: 17px; height: 17px; color: var(--muted); margin: 0; } .side .offer.locked b { flex: 1; font-weight: 400; display: inline; } .side .offer.locked span { color: var(--muted); font-size: 11px; }
 #topbar #bell-btn em { top: 1px; right: 1px; min-width: 14px; height: 14px; line-height: 14px; font-size: 9.5px; padding: 0 3px; box-shadow: none; }
-#panel .offer { flex-wrap: wrap; } #panel .offer .ox { flex: 0 0 100%; padding-top: 2px; border-top: 1px solid #263632; } #panel .offer .ox .pmeta { white-space: nowrap; margin-bottom: 2px; }
+.side .offer { flex-wrap: wrap; } .side .offer .ox { flex: 0 0 100%; padding-top: 2px; border-top: 1px solid #263632; } .side .offer .ox .pmeta { white-space: nowrap; margin-bottom: 2px; }
 .oa { flex-wrap: wrap; } .oa > span:last-child { white-space: nowrap; margin-left: auto; }
 @media (max-width: 1380px) { #topbar .nav .lbl { display: inline; } #topbar #research-btn:not(.busy) .rlabel { display: flex; } #topbar .nav button { padding: 0 8px; } }
 @media (max-width: 1320px) { #topbar .nav .lbl { display: none; } #topbar #research-btn:not(.busy) .rlabel { display: none; } #topbar .nav button { padding: 0 9px; } }
@@ -152,3 +152,8 @@ button.x { display: grid; place-items: center; width: 26px; height: 26px; paddin
 #intro li { display: flex; gap: 12px; align-items: flex-start; } #intro li .ico { width: 20px; height: 20px; color: var(--amber); margin-top: 2px; } #intro li b { display: block; font-weight: 600; } #intro li span { color: var(--muted); font-size: 12.5px; }
 #intro button { min-width: 220px; height: 40px; font-size: 14.5px; font-weight: 600; border-radius: 6px; background: var(--amber); color: #1b1608; border-color: var(--amber); } #intro button:hover:not(:disabled) { background: #f0bd62; } #intro button:disabled { background: none; color: var(--muted); border-color: var(--card-line); font-weight: 400; font-style: italic; opacity: 1; }
 .town-row .tm .bd { margin-right: 5px; } .town-row .tn { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Town panel: slides over the left edge of the map, so the right pane can stay on the company ---- */
+#townpanel { position: absolute; left: 0; top: 0; bottom: 0; width: 336px; z-index: 3; padding: 12px 12px 18px; overflow-y: auto; background: linear-gradient(90deg, #1b2725f7, #18221ff7); border-right: 1px solid var(--gold-dim); box-shadow: 10px 0 30px #000a; transform: translateX(-105%); transition: transform .18s ease-out; visibility: hidden; }
+#map.town-open #townpanel { transform: none; visibility: visible; }
+#hud, #lenses, #legend { transition: transform .18s ease-out; } #map.town-open #hud, #map.town-open #lenses, #map.town-open #legend { transform: translateX(336px); }

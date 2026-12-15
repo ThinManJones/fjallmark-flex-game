@@ -121,11 +121,11 @@ export class MapView {
 
   private panTo?: { x: number; y: number };
   /** Glide the view so the town sits near the middle, unless it is already comfortably on screen. */
-  focus(id: string): void {
-    const t = TOWNS.find((x) => x.id === id); if (!t || !this.el) return; const w = this.el.clientWidth, h = this.el.clientHeight;
+  focus(id: string, leftPad = 0): void {
+    const t = TOWNS.find((x) => x.id === id); if (!t || !this.el) return; const w = this.el.clientWidth, h = this.el.clientHeight; const free = w - leftPad;
     const sx = t.x * this.world.scale.x + this.world.x, sy = t.y * this.world.scale.y + this.world.y;
-    if (sx > w * 0.22 && sx < w * 0.78 && sy > h * 0.2 && sy < h * 0.75) { this.panTo = undefined; return; }
-    this.panTo = { x: w / 2 - t.x * this.world.scale.x, y: h * 0.46 - t.y * this.world.scale.y };
+    if (sx > leftPad + free * 0.2 && sx < leftPad + free * 0.8 && sy > h * 0.2 && sy < h * 0.75) { this.panTo = undefined; return; }
+    this.panTo = { x: leftPad + free / 2 - t.x * this.world.scale.x, y: h * 0.46 - t.y * this.world.scale.y };
   }
   private stepPan(el: HTMLElement, dt: number): void {
     const p = this.panTo; if (!p) return; const k = Math.min(1, dt * 7); const bx = this.world.x, by = this.world.y;
