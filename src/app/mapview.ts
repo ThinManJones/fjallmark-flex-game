@@ -182,7 +182,9 @@ export class MapView {
   focus(id: string, leftPad = 0): void {
     const t = TOWNS.find((x) => x.id === id); if (!t || !this.el) return; const w = this.el.clientWidth, h = this.el.clientHeight; const free = w - leftPad;
     const sx = t.x * this.world.scale.x + this.world.x, sy = t.y * this.world.scale.y + this.world.y;
-    if (sx > leftPad + free * 0.2 && sx < leftPad + free * 0.8 && sy > h * 0.2 && sy < h * 0.75) { this.panTo = undefined; return; }
+    // A town the panel would cover, but otherwise in view, is only nudged clear of it, label and all: the map keeps its place.
+    if (leftPad && sx > -40 && sx < leftPad + 130 && sy > h * 0.12 && sy < h * 0.85) { this.panTo = { x: this.world.x + (leftPad + 160 - sx), y: this.world.y }; return; }
+    if (sx > leftPad + Math.min(130, free * 0.2) && sx < w - 90 && sy > h * 0.12 && sy < h * 0.85) { this.panTo = undefined; return; }
     this.panTo = { x: leftPad + free / 2 - t.x * this.world.scale.x, y: h * 0.46 - t.y * this.world.scale.y };
   }
   private stepPan(el: HTMLElement, dt: number): void {

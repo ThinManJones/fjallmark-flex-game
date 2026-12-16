@@ -1,5 +1,5 @@
 // Page wiring: top bar, town list, map overlays, side panel and the link to the simulation worker.
-import { initSound, sound } from './sound.ts';
+import { initSound, sound, TRACKS } from './sound.ts';
 import { ASSETS, POACH, RETENTION, ASSET_TYPES, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
@@ -67,11 +67,12 @@ function buildChrome(): void {
     const paintPop = (): void => { const v = sound.volume(); const on = sound.isOn();
       pop.innerHTML = `<label><span>Music</span><input type="range" min="0" max="100" step="1" value="${Math.round(v.music * 100)}" data-vol="music" aria-label="Music volume"><b>${Math.round(v.music * 100)}</b></label>
         <label><span>Effects</span><input type="range" min="0" max="100" step="1" value="${Math.round(v.effects * 100)}" data-vol="effects" aria-label="Effects volume"><b>${Math.round(v.effects * 100)}</b></label>
+        <div class="tracks" role="radiogroup" aria-label="Music track">${TRACKS.map((t) => `<button role="radio" aria-checked="${t.id === sound.track()}" data-track="${t.id}" class="${t.id === sound.track() ? 'on' : ''}"><b>${t.name}</b><small>${t.about}</small></button>`).join('')}</div>
         <button id="sound-mute" aria-pressed="${!on}">${navIcon(on ? 'soundOff' : 'soundOn')}${on ? 'Turn all sound off' : 'Turn sound on'}</button>`; };
     btn.addEventListener('click', (e) => { e.stopPropagation(); pop.classList.toggle('open'); btn.classList.toggle('on', pop.classList.contains('open')); if (pop.classList.contains('open')) paintPop(); });
     pop.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; const k = t.dataset.vol as 'music' | 'effects' | undefined; if (!k) return; sound.setVolume(k, Number(t.value) / 100); t.nextElementSibling!.textContent = t.value; if (!sound.isOn()) { sound.setOn(true); paintBtn(); paintPop(); } });
     pop.addEventListener('change', (e) => { if ((e.target as HTMLInputElement).dataset.vol === 'effects') sound.play('ok'); });
-    pop.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('#sound-mute')) return; sound.setOn(!sound.isOn()); paintBtn(); paintPop(); if (sound.isOn()) sound.play('ok'); });
+    pop.addEventListener('click', (e) => { const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-track]'); if (tr) { if (!sound.isOn()) { sound.setOn(true); paintBtn(); } sound.setTrack(tr.dataset.track!); paintPop(); return; } if (!(e.target as HTMLElement).closest('#sound-mute')) return; sound.setOn(!sound.isOn()); paintBtn(); paintPop(); if (sound.isOn()) sound.play('ok'); });
     window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#soundpop, #sound-btn')) { pop.classList.remove('open'); btn.classList.remove('on'); } });
     paintBtn();
   }
@@ -490,7 +491,7 @@ worker.onmessage = (e: MessageEvent<Snapshot>) => {
 };
 buildChrome();
 if (import.meta.env.DEV) (window as unknown as { dev: (fn: string) => void }).dev = (fn) => send({ type: 'dev', fn });
-map.onSelect = () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } };
+map.onSelect = () => { if (map.selected) map.focus(map.selected, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } };
 const NAME_IDEAS = ['Nordflex', 'Älvkraft Flex', 'Fjällflex', 'Stålvik Effekt', 'Lagom Megawatt', 'Norrsken Flex', 'Tallkraft', 'Isfjärd Energi'];
 let mapReady = false;
 /** Title card: shown while the map is painted and before every new run. The player names the company, and time stands still until Start. */
