@@ -340,7 +340,7 @@ function renderAlerts(s: Snapshot): void {
     return `<div class="alert ops scene tone-${tone}"><div class="sc-head">${portrait(i.who)}<div><em>${TONE[tone]} · game paused</em><span class="who">${esc(i.who?.label ?? 'Operations')}</span></div><span class="due" title="If you do not answer, the first option is taken">${icon('clock')}${days} ${days === 1 ? 'day' : 'days'}</span></div>
       ${i.quote ? `<blockquote>“${esc(i.quote)}”</blockquote>` : ''}<b>${esc(i.title)}</b><small>${esc(i.text)}</small>
       <div class="opts">${i.options.map((o) => { const poor = !!o.cost && s.companies[0].cash - o.cost < -p.creditLimit;
-        const stakes = `${o.cost ? `<i class="cost">${money(o.cost)}</i>` : '<i class="free">no cost</i>'}${o.odds !== undefined ? `<i class="odds" title="Chance that it goes well"><u><u style="width:${o.odds}%"></u></u>${o.odds} in 100</i>` : ''}${o.needs ? `<i class="role r-${o.needs}">${icon(ROLES[o.needs].icon)}thanks to your ${ROLES[o.needs].label.toLowerCase()}</i>` : ''}`;
+        const stakes = `${o.cost ? `<i class="cost">${money(o.cost)}</i>` : '<i class="free">no cost</i>'}${o.odds !== undefined ? `<i class="odds" title="Chance that it goes well"><u><u style="width:${o.odds}%"></u></u>${o.odds} in 100</i>` : ''}${o.needs ? `<i class="role r-${o.needs}">${icon(ROLES[o.needs].icon)}thanks to your ${ROLES[o.needs].label.toLowerCase()}</i>` : ''}${o.fallback ? '<i class="fallback" title="This is what happens if the deadline passes">if you do not answer</i>' : ''}`;
         return `<button data-inc="${i.id}:${o.key}" ${poor ? 'disabled' : ''}><span>${esc(o.label)}</span><span class="stakes">${stakes}</span><small>${esc(o.detail)}</small></button>`; }).join('')}</div></div>`; }).join('');
   const html = outHtml + incHtml + list.slice(0, 4).map((n) => {
     const A = ASSETS[n.asset]; const t = s.towns.find((x) => x.id === n.town)!; const name = TOWNS.find((x) => x.id === n.town)!.name;
@@ -401,10 +401,16 @@ function companyBlock(s: Snapshot): string {
 }
 
 /** One purchasable thing as a card: what it is, what it earns, how long it takes, and the button. */
+/** How long the signing fee or purchase takes to earn back at today's prices: the quickest check of whether an offer is worth it. */
+function payback(cost: number, est: number): string {
+  if (cost <= 0) return ''; if (est <= 0) return '<div class="opay bad">Loses money at today\'s prices</div>';
+  const y = cost / est; const txt = y < 1 ? `Pays back in about ${Math.max(1, Math.round(y * 12))} months` : `Pays back in about ${y < 10 ? y.toFixed(1) : Math.round(y)} years`;
+  return `<div class="opay${y > 4 ? ' bad' : y > 2 ? ' warn' : ' good'}">${txt}${y > 4 ? ': a weak deal' : ''}</div>`;
+}
 function offerCard(o: { ico: string; name: string; tip?: string; mw: string; est: number; lead: string; sub: string; extra?: string; act: string; verb: string; cost: number; why: string; risk: string }): string {
   return `<div class="offer">${icon(o.ico, 'aico')}<div class="ob"><div class="ot"><b title="${esc(o.tip ?? '')}">${o.name}</b><span>${o.mw}</span></div>
     <div class="os"><span class="est ${o.est < 0 ? 'neg' : 'pos'}" title="Expected result per year at today's prices">${o.est < 0 ? '−' : '+'}${money(Math.abs(o.est))}/yr</span><span>${o.lead}</span></div>
-    <div class="oa">${o.sub}</div></div>
+    <div class="oa">${o.sub}</div>${payback(o.cost, o.est)}</div>
     <button data-act="${o.act}" ${o.why ? 'disabled' : ''} ${o.risk}>${o.why ? o.why : `<b>${o.verb}</b><small>${money(o.cost)}</small>`}</button>${o.extra ? `<div class="ox">${o.extra}</div>` : ''}</div>`;
 }
 /** Offers the player can make to rivals' customers in this town. */
@@ -501,7 +507,7 @@ function intro(): void {
   const step = (ic: string, h: string, p: string) => `<li>${icon(ic)}<div><b>${h}</b><span>${p}</span></div></li>`;
   const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   el.innerHTML = `<div class="sheet"><div class="mark">${icon('brand')}</div><small>A flexibility tycoon</small><h1>Fjällmark</h1>
-    <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with ${money(FINANCE.startCash)} in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
+    <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with ${money(FINANCE.handStartCash)} in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
     <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
     <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
     ${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map of Fjällmark…</span></div>'}

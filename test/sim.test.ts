@@ -783,3 +783,20 @@ test('team: scripted companies never have specialists, candidates or frozen pay'
   const sim = game(1, 'careful');
   for (const c of sim.companies) { assert.equal(c.team.length, 0); assert.equal(c.candidates.length, 0); assert.equal(c.backPay, 0); assert.equal(c.outcome, undefined); assert.equal(sim.headcount(c), c.staff); }
 });
+
+test('a dilemma left unanswered takes the option that costs time, not a customer', () => {
+  const sim = bare('player'); const me = sim.companies[0]; me.holdings.T04.industry = 3; me.holdings.T05.freezer = 6; me.staff = 4; sim.step();
+  for (const key of ['share', 'union', 'cyber']) {
+    const inc = sim.raise(me, 'dilemma', undefined, key)!; const safe = D.DILEMMAS.find((d) => d.key === key)!.safe; const sites = sim.sites(me) + me.pipeline.reduce((n, p) => n + p.count, 0);
+    assert.equal(inc.options.find((o) => o.fallback)?.key, safe, `${key} falls back to ${safe}`);
+    const cash = me.cash; for (let i = 0; i < D.OPS.deadlineHours + 30; i++) sim.step();
+    assert.equal(me.incidents.length, 0); assert.equal(sim.sites(me) + me.pipeline.reduce((n, p) => n + p.count, 0), sites, `${key}: no customer is lost by default`); assert.ok(me.cash > cash - 600_000, `${key}: nothing is paid up front by default`);
+  }
+});
+test('raises stop a quarter above the starting salary, and a hand-run game starts with more cash', () => {
+  const sim = bare('player'); const me = sim.companies[0]; const m = sim.join(me, 'analyst', 'senior', 'ambitious'); const start = m.salary;
+  for (let i = 0; i < 12; i++) { const inc = sim.raise(me, 'raise', undefined, String(m.id)); if (!inc) break; sim.act(me, { type: 'respond', id: inc.id, choice: 'grant' }); }
+  assert.ok(m.salary > start && m.salary <= start * (1 + D.TEAM.raise.raiseCap) + 10_000, `salary ${m.salary} stays within the cap from ${start}`);
+  m.askedHour = -1e9; m.sinceHour = -2e9; assert.equal(sim.raise(me, 'raise'), undefined, 'nobody at the cap asks again');
+  assert.equal(newGame(1).companies[0].cash, D.FINANCE.handStartCash);
+});
