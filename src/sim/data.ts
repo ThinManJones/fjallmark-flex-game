@@ -365,3 +365,13 @@ export const OPPORTUNITIES: DilemmaSpec[] = [
     { key: 'ops', label: 'Offer an operations job', lead: 'A senior operations engineer joins.', effect: { costMonths: 0.3, floor: 150_000, hire: 'operator' } },
     { key: 'market', label: 'Offer a market job', lead: 'A senior market expert joins.', effect: { costMonths: 0.3, floor: 150_000, hire: 'analyst' } } ] },
 ];
+
+/** Difficulty applies to the company run by a person only; rivals and scripted play always run at medium. */
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export interface Ease { /** Cash at the start, kr. */ cash: number; /** Multipliers on every income from flexibility, on salaries, and on the price of repairs and paid ways out of events. */ income: number; wages: number; events: number; /** Multiplier on the fee for signing or winning over a customer. */ fees: number; /** Extra bank credit, kr (may be negative). */ credit: number }
+export const DIFFICULTY: Record<Difficulty, Ease & { label: string; about: string }> = {
+  easy: { label: 'Easy', about: 'More cash, better pay, cheaper staff. Room to learn and to make mistakes.', cash: 10_000_000, income: 1.15, wages: 0.65, events: 0.6, fees: 0.65, credit: 3_000_000 },
+  medium: { label: 'Medium', about: 'The game as designed: careful signing and market work pay off.', cash: FINANCE.handStartCash, income: 1, wages: 1, events: 1, fees: 1, credit: 0 },
+  hard: { label: 'Hard', about: 'Less cash and thinner margins. Every contract has to earn its place.', cash: 5_000_000, income: 0.9, wages: 1.1, events: 1.25, fees: 1, credit: -1_000_000 },
+};
+export const DIFFICULTIES = Object.keys(DIFFICULTY) as Difficulty[];

@@ -36,6 +36,7 @@ export type LedgerKey = (typeof LEDGER_KEYS)[number];
 export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
 
+const INCOME_KEYS = new Set<string>(['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage']);
 export interface Company {
   id: string; name: string; cash: number; /** Founders and all-rounders. Specialists are in team. */ staff: number; startYear: number;
   /** Hired specialists, and the people who could be hired this month. */
@@ -84,10 +85,12 @@ export interface Company {
   aggression: number;
   /** Share of the going wage it pays (a family firm works cheap). */
   wageFactor: number;
+  /** Difficulty levers: multipliers on income and event prices, and extra bank credit. */
+  ease: { income: number; events: number; credit: number; fees: number };
   bot?: Bot;
 }
 export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean; /** Sites or batteries that are out of service and come back at readyHour. */ repair?: boolean; /** Comes back without a line in the dispatches. */ quiet?: boolean }
-export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: number; cash?: number; aggression?: number; wageFactor?: number }
+export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: number; cash?: number; aggression?: number; wageFactor?: number; /** Difficulty levers; left out, everything is at medium. */ ease?: Partial<D.Ease> }
 /** A market reform as everyone sees it: the real month stays with the regulator. */
 export interface ReformView { id: D.ReformId; name: string; expectedYear: number; opened: boolean; openedAt?: string }
 
@@ -153,7 +156,7 @@ export class Simulation {
     this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, dayMax: 0, prevDayMax: 0, alloc: {}, paid: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
     for (const c of opts.companies) {
       this.companies.push({
-        id: c.id, name: c.name, cash: c.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, team: [], candidates: [], payFrozen: false, backPay: 0, frozenMonths: 0, startYear: c.startYear ?? D.START_YEAR,
+        id: c.id, name: c.name, cash: c.cash ?? c.ease?.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, team: [], candidates: [], payFrozen: false, backPay: 0, frozenMonths: 0, startYear: c.startYear ?? D.START_YEAR,
         holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
         ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
         pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9, raise: 0, chance: 0 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
@@ -162,7 +165,8 @@ export class Simulation {
         bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
         research: { done: [] },
         recruitsThisMonth: 0, monthsBelow: 0, bankrupt: false, bot: c.bot, stats: { customersLost: 0, customersWon: 0, incidents: 0, takeovers: [], peakMw: 0, clawbacks: 0 },
-        creditLine: D.FINANCE.creditLimit, lobbied: 0, seasonIncome: { winter: 0, local: 0 }, aggression: c.aggression ?? 1, wageFactor: c.wageFactor ?? 1,
+        creditLine: D.FINANCE.creditLimit + (c.ease?.credit ?? 0), lobbied: 0, seasonIncome: { winter: 0, local: 0 }, aggression: c.aggression ?? 1, wageFactor: (c.wageFactor ?? 1) * (c.ease?.wages ?? 1),
+        ease: { income: c.ease?.income ?? 1, events: c.ease?.events ?? 1, credit: c.ease?.credit ?? 0, fees: c.ease?.fees ?? 1 },
       });
     }
     this.newYearStats();
@@ -185,7 +189,7 @@ export class Simulation {
   /** How far below zero the bank lets this company go. */
   creditLimit(c: Company): number { return c.creditLine; }
   /** What the bank would grant today; the limit itself only changes at the yearly review. */
-  ratedCredit(c: Company): number { return Math.round((D.FINANCE.creditLimit + D.FINANCE.creditAssetShare * this.assetValue(c)) / 100_000) * 100_000; }
+  ratedCredit(c: Company): number { return Math.round((D.FINANCE.creditLimit + c.ease.credit + D.FINANCE.creditAssetShare * this.assetValue(c)) / 100_000) * 100_000; }
   /** Yearly interest on the credit in use: the deeper into the limit, the dearer. */
   interestRate(c: Company): number { const F = D.FINANCE; return F.interestBase + F.interestSlope * clamp(-c.cash / this.creditLimit(c), 0, 1.2); }
   private get monthIndex(): number { return this.year * 12 + this.month; }
@@ -224,7 +228,7 @@ export class Simulation {
   /** Extra income from tenders, reserves and trading thanks to market experts. */
   marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)); }
   /** What a signing fee or a lobbying round costs, as a share of the list price. */
-  feeFactor(c: Company): number { return 1 - Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0)); }
+  feeFactor(c: Company): number { return c.ease.fees * (1 - Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
   private salesOdds(c: Company): number { return Math.min(D.TEAM.salesOddsMax, c.team.filter((m) => m.role === 'sales').length * D.TEAM.salesOdds); }
   hasRole(c: Company, role: D.Role): boolean { return c.team.some((m) => m.role === role); }
   /** Salaries per month, kr. */
@@ -344,6 +348,7 @@ export class Simulation {
     }
     if (this.canServe(c, asset, 'conditional') && this.conditionalOffered(townId)) out.conditional = A.mw * A.share * D.CONDITIONAL.krPerMwYear + side - cost;
     if (this.canServe(c, asset, 'trade')) out.trade = trade - cost;
+    const k = c?.ease.income ?? 1; if (k !== 1) for (const p of D.PRODUCTS) { const v = out[p]; if (v !== null) out[p] = (v + cost) * k - cost; }
     return out;
   }
   /** Rough yearly income of one more site of this type here at today's prices in its best product, net of its running cost. */
@@ -552,7 +557,7 @@ export class Simulation {
   }
 
   private book(c: Company, key: LedgerKey, amount: number): void { (c.ledger[this.year] ??= emptyLedger())[key] += amount; }
-  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.team.length && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
+  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && c.team.length && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
   private attr(c: Company, townId: string, asset: AssetType, amount: number): void { c.perf[townId][asset].thisYear += amount; }
   private reliability(c: Company, asset: AssetType): number {
     const base = D.ASSETS[asset].reliability[this.has(c, 'metering') ? 1 : 0];
@@ -573,7 +578,7 @@ export class Simulation {
   private kkr(n: number): string { return `${Math.round(n / 1000)} kkr`; }
   /** Opens an incident of one kind if the situation allows it. Public so tests and scripts can stage one. */
   raise(c: Company, kind: IncidentKind, townId?: string, variant?: string): Incident | undefined {
-    const O = D.OPS; const base = { id: ++this.incidentSeq, kind, startHour: this.hour, deadlineHour: this.hour + O.deadlineHours };
+    const O = D.OPS; const base = { id: ++this.incidentSeq, kind, startHour: this.hour, deadlineHour: this.hour + O.deadlineHours }; this.easeNow = c.ease.events;
     let inc: Incident | undefined;
     if (kind === 'cold') {
       const sites = this.sites(c); if (sites < 1) return undefined;
@@ -595,7 +600,7 @@ export class Simulation {
       const count = F.hit === 'one' ? 1 : F.hit === 'half' ? Math.ceil(have / 2) : have;
       // The quick fix is priced against what is at stake: sometimes it is worth it, sometimes waiting is cheaper.
       const loss = (Math.max(0, this.estimateYearly(g.t.id, g.a, c)) * count * F.waitDays) / 365; const [lo, hi] = O.fault.fixShareOfLoss;
-      const cost = Math.round(Math.max(F.cost * Math.sqrt(count), loss * (lo + (hi - lo) * this.rng.next())) / 1000) * 1000;
+      const cost = Math.round((Math.max(F.cost * Math.sqrt(count), loss * (lo + (hi - lo) * this.rng.next())) * c.ease.events) / 1000) * 1000;
       // The sites go out of service at once; the decision is how fast they come back.
       c.holdings[g.t.id][g.a] -= count;
       c.pipeline.push({ town: g.t.id, asset: g.a, count, startHour: this.hour, readyHour: this.hour + F.waitDays * 24, repair: true });
@@ -710,6 +715,7 @@ export class Simulation {
     return true;
   }
   private respondTo(c: Company, inc: Incident, opt: D.IncidentOption, choice: string): boolean {
+    this.easeNow = c.ease.events;
     if (inc.kind === 'bid') return this.respondBid(c, inc, choice);
     const O = D.OPS; const cost = opt.cost ?? 0;
     if (cost && c.cash - cost < -this.creditLimit(c)) return false;
@@ -766,7 +772,8 @@ export class Simulation {
   }
   /** The price of an effect that is paid up front (a gamble's price is only paid if it goes wrong). */
   private gain(e: Effect, scale: number): number { return Math.round(Math.max(e.gainFloor ?? 0, (e.gainMonths ?? 0) * scale) / 1000) * 1000; }
-  private effectCost(e: Effect, scale: number): number { return e.costMonths ? Math.round(Math.max(e.floor ?? 0, e.costMonths * scale) / 1000) * 1000 : 0; }
+  private easeNow = 1;
+  private effectCost(e: Effect, scale: number): number { return e.costMonths ? Math.round((Math.max(e.floor ?? 0, e.costMonths * scale) * this.easeNow) / 1000) * 1000 : 0; }
   /** Says in words what an effect does, for the option text. */
   private describe(e: Effect, scale: number, asset: AssetType | undefined, have: number, inGamble = false, boost = 0): string {
     const out: string[] = []; const sites = (n: number) => `${n} ${asset ? this.short(asset, n) : n === 1 ? 'customer' : 'customers'}`;

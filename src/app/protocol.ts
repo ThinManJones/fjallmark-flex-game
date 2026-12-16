@@ -1,4 +1,4 @@
-import type { AssetType, Candidate, Incident, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
+import type { AssetType, Candidate, Difficulty, Incident, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation, ReformView } from '../sim/sim.ts';
 export type { ReformView } from '../sim/sim.ts';
@@ -66,4 +66,4 @@ export interface Snapshot {
   result?: { ok: boolean; action: Action };
   events: { date: string; kind: string; text: string }[];
 }
-export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
+export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; difficulty?: Difficulty } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };

@@ -800,3 +800,19 @@ test('raises stop a quarter above the starting salary, and a hand-run game start
   m.askedHour = -1e9; m.sinceHour = -2e9; assert.equal(sim.raise(me, 'raise'), undefined, 'nobody at the cap asks again');
   assert.equal(newGame(1).companies[0].cash, D.FINANCE.handStartCash);
 });
+
+test('difficulty changes only the hand-run company, and medium is the game as it was', () => {
+  const at = (d: D.Difficulty) => newGame(5, undefined, 'Me', d);
+  const [easy, medium, hard] = [at('easy'), at('medium'), at('hard')];
+  assert.equal(medium.companies[0].cash, D.FINANCE.handStartCash);
+  assert.ok(easy.companies[0].cash > medium.companies[0].cash && medium.companies[0].cash > hard.companies[0].cash);
+  assert.ok(easy.creditLimit(easy.companies[0]) > medium.creditLimit(medium.companies[0]) && medium.creditLimit(medium.companies[0]) > hard.creditLimit(hard.companies[0]));
+  assert.ok(easy.feeFactor(easy.companies[0]) < 1 && medium.feeFactor(medium.companies[0]) === 1);
+  // The estimate a player sees follows the level, so the offer cards stay truthful.
+  const est = (s: Simulation) => s.estimateYearly('T04', 'industry', s.companies[0]);
+  assert.ok(est(easy) > est(medium) && est(medium) > est(hard));
+  // Rivals start the same at every level, and a scripted player ignores the setting.
+  for (let i = 1; i < medium.companies.length; i++) { assert.equal(easy.companies[i].cash, medium.companies[i].cash); assert.equal(hard.companies[i].wageFactor, medium.companies[i].wageFactor); }
+  const bot = newGame(5, PLAYER_BOTS.careful.bot, 'Bot', 'hard').companies[0];
+  assert.equal(bot.cash, D.FINANCE.startCash); assert.deepEqual(bot.ease, { income: 1, events: 1, credit: 0, fees: 1 });
+});
