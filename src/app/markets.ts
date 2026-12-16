@@ -137,7 +137,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     const nx = x(c.need).toFixed(1);
     const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price ladder: offers from cheapest to dearest, and how far the buyer's need reaches">${grid}${bars}
       <line x1="${nx}" x2="${nx}" y1="${T - 4}" y2="${H - B}" class="need"/><text x="${nx}" y="${H - 7}" text-anchor="middle" class="needt">need ${c.need.toFixed(1)} MW</text><line x1="${L}" x2="${W - 6}" y1="${H - B}" y2="${H - B}" class="ax"/></svg>`;
-    const legend = sorted.map((o) => `<span><i style="background:${o.id === 'player' ? 'var(--amber)' : o.id === 'incumbent' ? '#8fa3ad' : css(COMPANY_COLORS[o.id] ?? 0x999999)}"></i>${esc(o.id === 'player' ? 'You' : o.name.replace(' reserve plants', ''))}</span>`).join('');
+    const legend = [...sorted].sort((a, b) => (a.id === 'player' ? 0 : a.id === 'incumbent' ? 2 : 1) - (b.id === 'player' ? 0 : b.id === 'incumbent' ? 2 : 1) || a.name.localeCompare(b.name)).map((o) => `<span><i style="background:${o.id === 'player' ? 'var(--amber)' : o.id === 'incumbent' ? '#8fa3ad' : css(COMPANY_COLORS[o.id] ?? 0x999999)}"></i>${esc(o.id === 'player' ? 'You' : o.name.replace(' reserve plants', ''))}</span>`).join('');
     const w = won.get('player') ?? 0; const kr = w * level * c.ceiling;
     const fore = c.myMw < 0.01 ? 'Assign a group to this product to take part.'
       : c.need <= 0 ? 'No tender is announced here at the moment.'
@@ -171,8 +171,8 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     void gs;
     return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
       <div class="facts"><span><small>Buyer needs</small><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></span><span><small>Ceiling</small><b>${money(ceiling)}/MW</b></span>${market === 'winter' ? `<span><small>Limit per company</small><b>${cap.toFixed(1)} MW</b></span>` : ''}<span><small>You offer</small><b class="${over > 0.01 && market === 'winter' ? 'neg' : ''}">${myMw.toFixed(1)} MW</b></span></div>
-      <div class="ladder" data-ladder="${k}">${ladder(k, level)}</div>
       <div class="bidline"><span>Your bid</span><input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${k}" aria-label="Bid as a share of the ceiling price"><b data-bidtext>${pct(level)} · ${money(level * ceiling)}/MW</b></div>
+      <div class="ladder" data-ladder="${k}">${ladder(k, level)}</div>
       ${spare}${hindsight(last)}</div>`;
   }
 

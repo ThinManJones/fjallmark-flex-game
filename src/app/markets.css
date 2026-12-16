@@ -69,3 +69,7 @@
 #markets .note.autop { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 10px; }
 #markets .note.autop.on { border-color: var(--green); }
 #markets .note.autop button { white-space: nowrap; }
+
+/* Nothing in a tender card may change size while the bid is dragged: the slider sits above the ladder, and the parts below it keep a fixed height. */
+#markets .bidline { margin: 2px 0 8px; } #markets .lg { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; height: 20px; } #markets .lg .dim { display: none; }
+#markets .fore { height: 2.9em; min-height: 0; overflow: hidden; line-height: 1.4; } #markets .ladder svg { aspect-ratio: 336 / 128; }
