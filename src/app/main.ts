@@ -19,7 +19,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToWorker) => worker.postMessage(m);
 const map = new MapView();
-const markets = createMarkets(send); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
+const markets = createMarkets(send, (t) => { toast(t, false, 9000); sound.play('ok'); }); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
 const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSecond: v }); paintButtons(); }, () => speed);
 const guide = createGuide();
 const scores = createScores(); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send);
@@ -425,7 +425,7 @@ function riskAttr(s: Snapshot, why: string, cost: number, months: number): strin
 /** Small squares for the sites of one type in a town: yours, yours in qualification, taken by rivals, and free. */
 function siteDots(mine: number, pend: number, free: number, total: number): string {
   const taken = Math.max(0, total - mine - pend - free); const cap = 24; const k = total > cap ? cap / total : 1;
-  const run = (n: number, cls: string) => `<i class="${cls}"></i>`.repeat(Math.round(n * k));
+  const run = (n: number, cls: string) => `<i class="${cls}"></i>`.repeat(Math.max(0, Math.round(n * k)));
   return `<span class="sites" title="${mine} yours${pend ? `, ${pend} in qualification` : ''}, ${taken} with rivals, ${free} free of ${total}">${run(mine, 'me')}${run(pend, 'pd')}${run(taken, 'rv')}${run(free, 'fr')}</span>`;
 }
 function offers(s: Snapshot, townId: string): string {

@@ -2,6 +2,8 @@
 import './markets.css';
 import { ASSETS, ASSET_TYPES, PRODUCTS, PRODUCT_LABEL, TOWNS, WINTER_RESERVE, type AssetType, type Product } from '../sim/data.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
+import { COMPANY_COLORS } from './mapview.ts';
+import { css } from './ui.ts';
 
 type Zone = 'FM3' | 'FM4';
 type Tender = Snapshot['tenders'][number];
@@ -45,11 +47,48 @@ function groups(s: Snapshot): Group[] {
   return out;
 }
 
-export function createMarkets(send: (m: ToWorker) => void): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
+// ---------- tender arithmetic, the same rules as the simulation ----------
+interface Offer { id: string; name: string; mw: number; bid: number }
+/** Who wins what: cheapest first, equal bids share, a company never above cap (the incumbent is exempt). */
+function clearing(offers: Offer[], needMw: number, capMw: number): Map<string, number> {
+  const live = offers.filter((o) => o.mw > 0.001).map((o) => ({ ...o, mw: o.id === 'incumbent' ? o.mw : Math.min(o.mw, capMw) })).sort((a, b) => a.bid - b.bid || (a.id === 'incumbent' ? 1 : 0) - (b.id === 'incumbent' ? 1 : 0));
+  const won = new Map<string, number>(); let left = needMw;
+  for (let i = 0; i < live.length;) {
+    let j = i; let mw = 0; while (j < live.length && Math.abs(live[j].bid - live[i].bid) < 1e-9) mw += live[j++].mw;
+    const f = mw > 0 ? Math.min(1, Math.max(0, left) / mw) : 0;
+    for (let k = i; k < j; k++) won.set(live[k].id, live[k].mw * f);
+    left -= mw * f; i = j;
+  }
+  return won;
+}
+/** The other bidders of a past tender, as a guess at the next one. */
+const others = (t: Tender | undefined): Offer[] => (t ? t.offers.filter((o) => o.company !== 'player').map((o) => ({ id: o.company, name: o.name, mw: o.offeredMw, bid: o.bid })) : []);
+/** The bid that would have earned most against those rivals, in whole per cent. */
+function bestBid(rivals: Offer[], needMw: number, capMw: number, myMw: number): { bid: number; kr: number } {
+  let best = { bid: 1, kr: -1 };
+  for (let b = 100; b >= 30; b--) { const won = clearing([...rivals, { id: 'player', name: 'You', mw: myMw, bid: b / 100 }], needMw, capMw).get('player') ?? 0; const kr = won * (b / 100); if (kr > best.kr + 1e-9) best = { bid: b / 100, kr }; }
+  return best;
+}
+
+/** The small discoveries of the trade. Each is found by doing it, never by reading about it. */
+const TRICKS: { id: string; name: string; hint: string; found: string }[] = [
+  { id: 'wire', name: 'Under the wire', hint: 'Fjällkraft\'s plants always offer the whole need. Their price is on last year\'s ladder.', found: 'You won winter megawatts by bidding at most three points under Fjällkraft.' },
+  { id: 'idle', name: 'No megawatt idle', hint: 'A megawatt that cannot win a tender could be earning somewhere else.', found: 'You offered no more than you could win in a winter tender, and won all of it.' },
+  { id: 'short', name: 'Sellers\' market', hint: 'When less is offered than the buyer needs, who sets the price?', found: 'You won a tender at 95% of the ceiling or more.' },
+  { id: 'called', name: 'Called it', hint: 'After each tender the ladder shows what the perfect bid would have been.', found: 'Your bid was within two points of the best possible one.' },
+  { id: 'clean', name: 'Clean sheet', hint: 'Prices move every year. The best home for a group moves with them.', found: 'Three or more groups, and every one on its best product.' },
+  { id: 'stack', name: 'Value stacking', hint: 'One portfolio, several buyers.', found: 'You earned from four different products at the same time.' },
+];
+
+export function createMarkets(send: (m: ToWorker) => void, notify: (text: string) => void = () => {}): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
   const root = document.createElement('div'); root.id = 'markets'; document.body.appendChild(root);
-  let isOpen = false; let snap: Snapshot | undefined; let dragging = false; let lastRender = 0;
+  let isOpen = false; let snap: Snapshot | undefined; let dragging = false; let lastRender = 0; let lastHour = -1;
   /** Bids and assignments sent but not yet confirmed by a snapshot, so the controls do not jump back. */
   const sentBids = new Map<string, number>(); const sentAssign = new Map<string, Product>();
+  /** Tricks found in this game, with the year. */
+  const found = new Map<string, number>(); let fresh = new Set<string>();
+  /** What each tender card needs to redraw its ladder while the slider moves. */
+  const ctx = new Map<string, { rivals: Offer[]; need: number; cap: number; myMw: number; ceiling: number; guess: boolean }>();
 
   const bidOf = (s: Snapshot, market: 'winter' | 'local', key: string): number => {
     const k = `${market}:${key}`; const real = (market === 'winter' ? s.player.bids?.winter?.[key as Zone] : s.player.bids?.local?.[key]) ?? 0.9;
@@ -57,81 +96,138 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
     if (mine !== undefined) { if (Math.abs(mine - real) < 0.005) sentBids.delete(k); else return mine; }
     return real;
   };
+  const capOf = (market: 'winter' | 'local', need: number) => (market === 'winter' ? need * WINTER_RESERVE.maxShare : Infinity);
+  const placed = (gs: Group[]) => ({ now: gs.reduce((n, g) => n + g.curKr * g.n, 0), best: gs.reduce((n, g) => n + Math.max(g.curKr, g.bestKr) * g.n, 0) });
+
+  /** Looks for tricks the player has just pulled off. */
+  function detect(s: Snapshot): void {
+    if (s.hour < lastHour) { found.clear(); fresh.clear(); } lastHour = s.hour;
+    if (!s.player.manual) return;
+    const got = (id: string) => { if (!found.has(id)) { found.set(id, s.year); fresh.add(id); const t = TRICKS.find((x) => x.id === id)!; notify(`Trick of the trade found: ${t.name}. ${t.found}`); } };
+    for (const t of s.tenders ?? []) {
+      const me = t.offers.find((o) => o.company === 'player'); if (!me || me.wonMw < 0.01) continue;
+      const cap = capOf(t.market, t.needMw); const inc = t.offers.find((o) => o.company === 'incumbent');
+      if (t.market === 'winter' && inc && me.bid <= inc.bid + 1e-9 && inc.bid - me.bid <= 0.031) got('wire');
+      if (t.market === 'winter' && !(me.cappedMw ?? 0) && me.wonMw >= me.offeredMw - 0.01) got('idle');
+      if (me.bid >= 0.95 - 1e-9) got('short');
+      const b = bestBid(others(t), t.needMw, cap, me.offeredMw); if (b.kr > 0 && me.wonMw * me.bid >= b.kr - 1e-6 || (b.kr > 0 && Math.abs(b.bid - me.bid) <= 0.021 && me.wonMw * me.bid >= b.kr * 0.9)) got('called');
+    }
+    const gs = groups(s); const p = placed(gs);
+    if (gs.length >= 3 && p.best - p.now < 500) got('clean');
+    if (new Set(gs.map((g) => s.player.assignNow?.[g.town]?.[g.asset] ?? g.cur)).size >= 4) got('stack');
+  }
+
+  // ---------- the price ladder ----------
+  function ladder(key: string, level: number): string {
+    const c = ctx.get(key)!; const W = 336, H = 128, L = 30, B = 22, T = 8; const mine = Math.min(c.myMw, c.cap);
+    const offers: Offer[] = [...c.rivals, ...(c.myMw > 0.01 ? [{ id: 'player', name: 'You', mw: c.myMw, bid: level }] : [])];
+    const won = clearing(offers, c.need, c.cap);
+    const sorted = offers.map((o) => ({ ...o, show: o.id === 'incumbent' ? o.mw : Math.min(o.mw, c.cap) })).sort((a, b) => a.bid - b.bid || (a.id === 'incumbent' ? 1 : 0) - (b.id === 'incumbent' ? 1 : 0));
+    const total = sorted.reduce((n, o) => n + o.show, 0); const span = Math.max(c.need * 1.35, Math.min(total, c.need * 2.2), 1);
+    const x = (mw: number) => L + (Math.min(mw, span) / span) * (W - L - 6); const y = (bid: number) => T + (1 - (bid - 0.25) / 0.75) * (H - T - B);
+    let at = 0; let bars = '';
+    for (const o of sorted) {
+      const w = won.get(o.id) ?? 0; const x0 = x(at), xw = x(at + w), x1 = x(at + o.show); const col = o.id === 'player' ? 'var(--amber)' : o.id === 'incumbent' ? '#8fa3ad' : css(COMPANY_COLORS[o.id] ?? 0x999999);
+      if (xw > x0 + 0.3) bars += `<rect x="${x0.toFixed(1)}" y="${y(o.bid).toFixed(1)}" width="${(xw - x0).toFixed(1)}" height="${(H - B - y(o.bid)).toFixed(1)}" fill="${col}" opacity="${o.id === 'player' ? 1 : 0.8}"/>`;
+      if (x1 > xw + 0.3) bars += `<rect x="${xw.toFixed(1)}" y="${y(o.bid).toFixed(1)}" width="${(x1 - xw).toFixed(1)}" height="${(H - B - y(o.bid)).toFixed(1)}" fill="${col}" opacity=".16" stroke="${col}" stroke-opacity=".55" stroke-dasharray="3 3"/>`;
+      if (x1 - x0 > 26) bars += `<text x="${((x0 + x1) / 2).toFixed(1)}" y="${(y(o.bid) - 4).toFixed(1)}" text-anchor="middle" class="${o.id === 'player' ? 'me' : ''}">${pct(o.bid)}</text>`;
+      at += o.show;
+    }
+    const grid = [0.4, 0.6, 0.8, 1].map((b) => `<line x1="${L}" x2="${W - 6}" y1="${y(b).toFixed(1)}" y2="${y(b).toFixed(1)}" class="g"/><text x="${L - 5}" y="${(y(b) + 4).toFixed(1)}" text-anchor="end">${Math.round(b * 100)}</text>`).join('');
+    const nx = x(c.need).toFixed(1);
+    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price ladder: offers from cheapest to dearest, and how far the buyer's need reaches">${grid}${bars}
+      <line x1="${nx}" x2="${nx}" y1="${T - 4}" y2="${H - B}" class="need"/><text x="${nx}" y="${H - 7}" text-anchor="middle" class="needt">need ${c.need.toFixed(1)} MW</text><line x1="${L}" x2="${W - 6}" y1="${H - B}" y2="${H - B}" class="ax"/></svg>`;
+    const legend = sorted.map((o) => `<span><i style="background:${o.id === 'player' ? 'var(--amber)' : o.id === 'incumbent' ? '#8fa3ad' : css(COMPANY_COLORS[o.id] ?? 0x999999)}"></i>${esc(o.id === 'player' ? 'You' : o.name.replace(' reserve plants', ''))}</span>`).join('');
+    const w = won.get('player') ?? 0; const kr = w * level * c.ceiling;
+    const fore = c.myMw < 0.01 ? 'Assign a group to this product to take part.'
+      : c.need <= 0 ? 'No tender is announced here at the moment.'
+      : `${c.guess ? 'If the others bid as last time' : 'With no rival bids known yet'}: you win <b>${w.toFixed(1)} of ${mine.toFixed(1)} MW</b> and earn <b class="${kr > 0 ? 'pos' : 'neg'}">${money(kr)}</b>.`;
+    return `${svg}<div class="lg">${legend}<span class="dim">solid wins, dashed is left over</span></div><div class="fore">${fore}</div>`;
+  }
+
+  function hindsight(t: Tender | undefined): string {
+    if (!t) return '<div class="reading note">No tender held here yet. The first one is a leap in the dark.</div>';
+    const me = t.offers.find((o) => o.company === 'player');
+    if (!me || me.offeredMw < 0.01) return `<div class="reading note">${t.year}: you did not take part.</div>`;
+    const cap = capOf(t.market, t.needMw); const b = bestBid(others(t), t.needMw, cap, me.offeredMw); const got = me.wonMw * me.bid; const miss = (b.kr - got) * t.ceilingKrPerMw;
+    const capped = me.cappedMw ?? 0;
+    const head = `${t.year}: you bid ${pct(me.bid)} and won ${me.wonMw.toFixed(1)} of ${me.offeredMw.toFixed(1)} MW, ${money(got * t.ceilingKrPerMw)}.`;
+    const verdict = miss < 1000 ? '<b class="pos">The perfect bid.</b>' : miss < 0.08 * b.kr * t.ceilingKrPerMw ? `<b class="pos">Close.</b> ${pct(b.bid)} would have earned ${money(miss)} more.` : `In hindsight ${pct(b.bid)} was the bid: <b class="neg">${money(miss)}</b> more.`;
+    return `<div class="reading">${head} ${verdict}${capped > 0.01 ? ` <span class="neg">${capped.toFixed(1)} MW stood above the ${Math.round(WINTER_RESERVE.maxShare * 100)}% limit and earned nothing all season.</span>` : ''}</div>`;
+  }
+
+  function tenderCard(s: Snapshot, gs: Group[], market: 'winter' | 'local', key: string, title: string, sub: string, needMw: number, ceiling: number, mine: Group[]): string {
+    const level = bidOf(s, market, key); const last = s.tenders?.find((t) => t.market === market && t.key === key); const myMw = mine.reduce((n, g) => n + g.mw, 0);
+    const cap = capOf(market, needMw); const k = `${market}:${key}`;
+    const rivals = others(last); if (market === 'winter' && !rivals.some((o) => o.id === 'incumbent')) rivals.push({ id: 'incumbent', name: 'Fjällkraft', mw: needMw, bid: WINTER_RESERVE.incumbent.start });
+    ctx.set(k, { rivals, need: needMw, cap, myMw, ceiling, guess: !!last });
+    // Megawatts above the limit cannot win: point at groups that could leave without costing a winning megawatt.
+    let spare = ''; const over = myMw - cap;
+    if (market === 'winter' && over > 0.01) {
+      const movable = mine.filter((g) => !g.locked && g.mw <= over + 0.01 && g.est.tariff !== null && g.est.tariff !== undefined).sort((a, b) => (b.est.tariff ?? 0) - (a.est.tariff ?? 0));
+      const g = movable[0];
+      spare = `<div class="spare"><span><b>${over.toFixed(1)} MW too many.</b> One company may win ${cap.toFixed(1)} MW here, so the rest cannot earn.</span>${g && sentAssign.get(`${g.town}:${g.asset}`) !== 'tariff' ? `<button data-assign="${g.town}:${g.asset}:tariff" title="Takes effect next month">Move ${esc(g.name)} to tariff savings · ${signed((g.est.tariff ?? 0) * g.n)}/yr</button>` : ''}</div>`;
+    }
+    void gs;
+    return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
+      <div class="facts"><span><small>Buyer needs</small><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></span><span><small>Ceiling</small><b>${money(ceiling)}/MW</b></span>${market === 'winter' ? `<span><small>Limit per company</small><b>${cap.toFixed(1)} MW</b></span>` : ''}<span><small>You offer</small><b class="${over > 0.01 && market === 'winter' ? 'neg' : ''}">${myMw.toFixed(1)} MW</b></span></div>
+      <div class="ladder" data-ladder="${k}">${ladder(k, level)}</div>
+      <div class="bidline"><span>Your bid</span><input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${k}" aria-label="Bid as a share of the ceiling price"><b data-bidtext>${pct(level)} · ${money(level * ceiling)}/MW</b></div>
+      ${spare}${hindsight(last)}</div>`;
+  }
+
+  function tenders(s: Snapshot, gs: Group[]): string {
+    const next = `November ${s.month < 10 ? s.year : s.year + 1}`; const cards: string[] = []; ctx.clear();
+    for (const z of ['FM3', 'FM4'] as const) {
+      const mine = gs.filter((g) => g.asset === 'industry' && g.cur === 'winter' && TOWNS.find((t) => t.id === g.town)!.zone === z);
+      cards.push(tenderCard(s, gs, 'winter', z, `Winter peak reserve, zone ${z}`, 'December to February', WINTER_RESERVE.mwBoughtByZone[z], s.winterCeiling ?? 0, mine));
+    }
+    for (const t of s.towns) {
+      const mine = gs.filter((g) => g.town === t.id && g.cur === 'local');
+      const had = s.tenders?.some((x) => x.market === 'local' && x.key === t.id);
+      if (!t.marketOpen && !mine.length && !had) continue;
+      const name = TOWNS.find((x) => x.id === t.id)!.name;
+      cards.push(tenderCard(s, gs, 'local', t.id, `Local market, ${name}`, t.marketOpen ? 'open this winter' : 'no market at the moment', t.marketOpen ? t.needMw : 0, t.localCeiling ?? 0, mine));
+    }
+    return `<div class="note">Sealed bids, opened in <b>${next}</b>. Offers are stacked from cheapest to dearest until the buyer's need is filled, and each winner is paid its own bid. Drag your bid and watch where you would have landed on last year's ladder.</div>
+      <div class="tenders">${cards.join('')}</div>`;
+  }
 
   function allocation(s: Snapshot, gs: Group[]): string {
     if (!gs.length) return '<div class="note">You have no operating assets yet. Sign customers in a town; once they pass their tests they appear here and you choose which product each group serves.</div>';
-    const left = gs.reduce((n, g) => n + (g.best && g.best !== g.cur ? Math.max(0, g.bestKr - g.curKr) * g.n : 0), 0);
     const movable = gs.filter((g) => !g.locked && g.best && g.best !== g.cur && g.bestKr - g.curKr > 500).length;
+    const top = Math.max(1, ...gs.map((g) => Math.max(0, g.bestKr) * g.n));
     const rows = [...gs].sort((a, b) => (b.bestKr - b.curKr) * b.n - (a.bestKr - a.curKr) * a.n).map((g) => {
-      const queued = sentAssign.get(`${g.town}:${g.asset}`);
-      const chips = PRODUCTS.map((p) => {
+      const queued = sentAssign.get(`${g.town}:${g.asset}`); const later: string[] = [];
+      const opts = PRODUCTS.map((p) => {
         const v = g.est[p]; const ok = v !== null && v !== undefined; const on = g.cur === p;
-        const cls = ['chip', on ? 'on' : '', ok && g.best === p ? 'best' : '', queued === p && !on ? 'next' : ''].filter(Boolean).join(' ');
-        const sub = ok ? `<span class="v ${v! < 0 ? 'neg' : 'pos'}">${signed(v!)}/site/yr</span>` : `<small>${reason(g.asset, p, s)}</small>`;
-        const tag = on ? ' · now' : queued === p ? ' · next month' : ok && g.best === p ? ' · best' : '';
-        return `<button class="${cls}" data-assign="${g.town}:${g.asset}:${p}" ${!ok || g.locked || on ? 'disabled' : ''} title="${esc(PRODUCT_LABEL[p])}">${CHIP_LABEL[p]}<small>${tag.slice(3)}</small>${sub}</button>`;
+        if (!ok) { const why = reason(g.asset, p, s); if (/expected|from |not qualified/.test(why)) later.push(`${CHIP_LABEL[p]} ${why}`); return ''; }
+        const kr = v! * g.n; const cls = ['opt', `p-${p}`, on ? 'on' : '', g.best === p ? 'best' : '', queued === p && !on ? 'next' : ''].filter(Boolean).join(' ');
+        const tag = on ? 'now' : queued === p ? 'from next month' : g.best === p ? 'pays best' : '';
+        return `<button class="${cls}" data-assign="${g.town}:${g.asset}:${p}" ${g.locked || on ? 'disabled' : ''} title="${esc(PRODUCT_LABEL[p])}"><span class="nm">${CHIP_LABEL[p]}${tag ? `<small>${tag}</small>` : ''}</span><span class="bar"><i style="width:${Math.max(2, (Math.max(0, kr) / top) * 100).toFixed(1)}%"></i></span><span class="v ${kr < 0 ? 'neg' : ''}">${signed(kr)}</span></button>`;
       }).join('');
       const gap = g.best && g.best !== g.cur ? Math.max(0, g.bestKr - g.curKr) * g.n : 0;
-      return `<tr><td class="l">${esc(g.name)}</td><td class="l">${short(ASSETS[g.asset].label)}${g.locked ? '<span class="lock" title="This group won capacity in a seasonal tender and is committed until the season ends.">committed</span>' : ''}</td>
-        <td>${g.n}</td><td>${g.mw.toFixed(1)}</td><td class="l"><div class="chips">${chips}</div></td><td class="${gap > 500 ? 'neg' : 'zero'}">${gap > 500 ? `−${money(gap)}` : '·'}</td></tr>`;
+      return `<div class="grp${gap > 500 ? ' off' : ''}"><div class="gh"><b>${esc(g.name)}</b><span>${short(ASSETS[g.asset].label)} · ${g.n} ${g.n === 1 ? 'site' : 'sites'} · ${g.mw.toFixed(1)} MW</span>${g.locked ? '<span class="lock" title="This group won capacity in a seasonal tender and is committed until the season ends.">committed for the season</span>' : ''}<em class="${gap > 500 ? 'neg' : 'pos'}">${gap > 500 ? `${money(gap)}/yr left on the table` : 'well placed'}</em></div>
+        <div class="opts">${opts}</div>${later.length ? `<div class="later">Later: ${later.map(esc).join(' · ')}</div>` : ''}</div>`;
     }).join('');
-    return `<div class="lead"><div>${left > 500 ? `You are leaving about <b class="neg">${money(left)}</b> a year on the table.` : '<b class="pos">Every group serves its best product at today\'s prices.</b>'}</div>
-      <button data-best ${movable ? '' : 'disabled'}>Assign all to best${movable ? ` (${movable})` : ''}</button></div>
-      <div class="note">Each group serves one product at a time. A change takes effect at the start of next month. Groups that won a seasonal tender stay committed until the season ends.${s.reforms.find((r) => r.id === 'conditional')?.opened ? ' A conditional agreement pays a fixed fee with no tender, but its calls are unpaid, a missed call is fined, and every megawatt under one shrinks the local tender in that town.' : ''}</div>
-      <table><tr><th class="l">Town</th><th class="l">Asset</th><th>Sites</th><th>MW</th><th class="l">Product, expected result per site per year</th><th>Left on table / yr</th></tr>${rows}</table>`;
+    return `<div class="note">Each group serves one product at a time; bars show what the whole group would earn in a year at today's prices. A change takes effect next month, and a group that wins a seasonal tender is committed until the season ends.${s.reforms.find((r) => r.id === 'conditional')?.opened ? ' A conditional agreement pays a fixed fee with no tender, but its calls are unpaid, a missed call is fined, and every megawatt under one shrinks the local tender in that town.' : ''}</div>
+      <div class="grptools"><button data-best ${movable ? '' : 'disabled'}>Move every group to what pays best${movable ? ` (${movable})` : ''}</button></div><div class="grps">${rows}</div>`;
   }
 
-  function reading(t: Tender | undefined): string {
-    if (!t) return '<div class="reading note">No tender held yet.</div>';
-    const me = t.offers.find((o) => o.company === 'player');
-    const rows = [...t.offers].sort((a, b) => a.bid - b.bid).map((o) => `<tr class="${o.company === 'player' ? 'me' : ''}"><td>${esc(o.company === 'player' ? 'You' : o.name)}</td><td>${o.offeredMw.toFixed(1)} MW</td><td>${pct(o.bid)}</td><td>${o.wonMw.toFixed(1)} MW</td></tr>`).join('');
-    let line = '<div class="reading">You did not offer anything.</div>';
-    if (me && me.offeredMw > 0.01) {
-      const winners = t.offers.filter((o) => o.company !== 'player' && o.wonMw > 0.01).sort((a, b) => a.bid - b.bid);
-      if (me.wonMw >= me.offeredMw - 0.01) {
-        const room = t.offers.reduce((n, o) => n + o.offeredMw, 0) <= t.needMw + 0.01;
-        line = `<div class="reading good">You bid ${pct(me.bid)} and won all ${me.wonMw.toFixed(1)} MW.${room && me.bid < 0.99 ? ' Less was offered than needed, so a higher bid would also have won.' : ''}</div>`;
-      } else if (me.wonMw > 0.01) {
-        // Say why the rest did not win: the single-supplier cap, a cheaper rival, or simply no more need.
-        const cheaper = winners.filter((w) => w.bid < me.bid - 1e-9); const dearer = winners.filter((w) => w.bid >= me.bid - 1e-9); const rest = (me.offeredMw - me.wonMw).toFixed(1);
-        const why = (me.cappedMw ?? 0) > 0.01 ? `No company may win more than ${Math.round(WINTER_RESERVE.maxShare * 100)}% of the need, so ${rest} MW of yours could not win at any price${dearer.length ? `, and the rest of the need went to ${esc(dearer[0].name)} at its higher bid of ${pct(dearer[0].bid)}` : ''}.`
-          : cheaper.length ? `${esc(cheaper[0].name)} bid lower, ${pct(cheaper[0].bid)}, and was taken first, so ${rest} MW of yours were not needed.` : `The buyer needed no more, so ${rest} MW of yours were left over.`;
-        line = `<div class="reading">You bid ${pct(me.bid)} and won ${me.wonMw.toFixed(1)} of ${me.offeredMw.toFixed(1)} MW. ${why} Megawatts that do not win earn nothing from this product this season.</div>`;
-      }
-      else line = `<div class="reading bad">You bid ${pct(me.bid)} and lost${winners.length ? ` to ${winners.map((w) => `${esc(w.name)} at ${pct(w.bid)}`).join(' and ')}` : ''}. Those megawatts earn nothing from this product this season.</div>`;
-    }
-    return `<table><tr><th>${t.year} tender</th><th>Offered</th><th title="Bid price as a share of the ceiling price: lower is cheaper">Bid</th><th>Won</th></tr>${rows || '<tr><td colspan="4" class="zero">No offers.</td></tr>'}</table>${line}`;
+  function score(s: Snapshot, gs: Group[]): string {
+    const p = placed(gs); const f = p.best > 0 ? Math.max(0, Math.min(1, p.now / p.best)) : 1; const led = s.player.ledgers?.[s.year] as Record<string, number> | undefined;
+    const earned = led ? ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage'].reduce((n, k) => n + (led[k] ?? 0), 0) : 0;
+    const word = !gs.length ? 'Nothing to place yet' : f > 0.995 ? 'Perfectly placed' : f > 0.9 ? 'Nearly there' : f > 0.7 ? 'Money on the table' : 'Badly placed';
+    return `<div class="score"><div class="tile"><small>Earned from markets in ${s.year}</small><b>${money(earned)}</b></div>
+      <div class="tile"><small>Placed as now, a year</small><b>${gs.length ? money(p.now) : '–'}</b></div>
+      <div class="tile place ${f > 0.995 && gs.length ? 'full' : ''}"><small>Placement</small><b>${gs.length ? `${Math.round(f * 100)}%` : '–'} <span>${word}</span></b><div class="m"><i style="width:${(f * 100).toFixed(0)}%"></i></div>${p.best - p.now > 500 ? `<em>${money(p.best - p.now)} a year more is within reach</em>` : ''}</div>
+      <div class="tile"><small>Tricks of the trade</small><b>${found.size} <span>of ${TRICKS.length} found</span></b></div></div>`;
   }
 
-  function tenderCard(s: Snapshot, market: 'winter' | 'local', key: string, title: string, sub: string, needMw: number, ceiling: number, myMw: number): string {
-    const level = bidOf(s, market, key); const last = s.tenders?.find((t) => t.market === market && t.key === key);
-    return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
-      <div class="kv"><span>Buyer needs</span><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></div>
-      <div class="kv"><span>Ceiling price</span><b>${money(ceiling)} / MW / season</b></div>
-      ${market === 'winter' ? `<div class="kv"><span>Most one company may win</span><b>${(needMw * WINTER_RESERVE.maxShare).toFixed(1)} MW</b></div><div class="kv"><span>Fjällkraft's reserve plants bid</span><b>${(() => { const inc = last?.offers.find((o) => o.company === 'incumbent'); return inc ? `${pct(inc.bid)} last time` : 'unknown, about 85%'; })()}</b></div>` : ''}
-      <div class="kv"><span>You have assigned</span><b>${myMw.toFixed(1)} MW</b></div>
-      <input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${market}:${key}" data-ceiling="${ceiling}" data-mw="${market === 'winter' ? Math.min(myMw, needMw * WINTER_RESERVE.maxShare) : Math.min(myMw, needMw)}" aria-label="Bid as a share of the ceiling price">
-      <div class="bidline"><span>Your bid</span><b data-bidtext>${bidText(level, ceiling, market === 'winter' ? Math.min(myMw, needMw * WINTER_RESERVE.maxShare) : Math.min(myMw, needMw))}</b></div>
-      ${reading(last)}</div>`;
-  }
-  const bidText = (level: number, ceiling: number, mw: number) => `${pct(level)} · ${money(level * ceiling)} / MW${mw > 0.01 ? ` · at most ${money(level * ceiling * mw)} for ${mw.toFixed(1)} MW` : ''}`;
-
-  function tenders(s: Snapshot, gs: Group[]): string {
-    const next = `November ${s.month < 10 ? s.year : s.year + 1}`;
-    const cards: string[] = [];
-    for (const z of ['FM3', 'FM4'] as const) {
-      const mw = gs.filter((g) => g.asset === 'industry' && g.cur === 'winter' && TOWNS.find((t) => t.id === g.town)!.zone === z).reduce((n, g) => n + g.mw, 0);
-      cards.push(tenderCard(s, 'winter', z, `Winter peak reserve, zone ${z}`, 'December to February', WINTER_RESERVE.mwBoughtByZone[z], s.winterCeiling ?? 0, mw));
-    }
-    for (const t of s.towns) {
-      const mw = gs.filter((g) => g.town === t.id && g.cur === 'local').reduce((n, g) => n + g.mw, 0);
-      const had = s.tenders?.some((x) => x.market === 'local' && x.key === t.id);
-      if (!t.marketOpen && mw <= 0 && !had) continue;
-      const name = TOWNS.find((x) => x.id === t.id)!.name;
-      cards.push(tenderCard(s, 'local', t.id, `Local market, ${name}`, t.marketOpen ? 'open this winter' : 'no market at the moment', t.marketOpen ? t.needMw : 0, t.localCeiling ?? 0, mw));
-    }
-    return `<div class="note">Tenders are held at the start of November; the next is in <b>${next}</b>. You offer the megawatts assigned to the product at your bid. The cheapest bids win first and are paid what they bid. A low bid wins but earns less; megawatts that lose earn nothing from that product for the season. In the winter reserve, Fjällkraft's power plants always offer the full need, so you only win what you bid below them, and their price moves a little each year.</div>
-      <div class="tenders">${cards.join('')}</div>`;
+  function notebook(): string {
+    const items = TRICKS.map((t) => { const y = found.get(t.id);
+      return `<div class="trick${y ? ' got' : ''}${fresh.has(t.id) ? ' new' : ''}"><span class="mk">${y ? '✓' : '?'}</span><div><b>${y ? esc(t.name) : 'Not found yet'}${y ? `<small>${y}</small>` : ''}</b><span>${esc(y ? t.found : t.hint)}</span></div></div>`; }).join('');
+    return `<div class="note">Nobody teaches these. You find them by trying things in the tenders and watching what happens.</div><div class="tricks">${items}</div>`;
   }
 
   function autopilot(s: Snapshot): string {
@@ -146,9 +242,10 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
     const s = snap; const gs = groups(s);
     for (const [k, p] of sentAssign) { const [town, asset] = k.split(':'); if (s.player.assign?.[town]?.[asset as AssetType] === p) sentAssign.delete(k); }
     const sheet = root.querySelector('.sheet'); const top = sheet ? sheet.scrollTop : 0;
-    root.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Markets</h2>
-      <h3>Where each asset group works</h3>${autopilot(s)}${allocation(s, gs)}
-      <h3>Seasonal tenders and your bids</h3>${tenders(s, gs)}</div>`;
+    root.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Markets</h2>${score(s, gs)}
+      <h3>Seasonal tenders</h3>${tenders(s, gs)}
+      <h3>Where each group works</h3>${autopilot(s)}${allocation(s, gs)}
+      <h3>Tricks of the trade</h3>${notebook()}</div>`;
     const now = root.querySelector('.sheet'); if (now) now.scrollTop = top;
   }
 
@@ -167,11 +264,12 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
     const best = t.closest<HTMLButtonElement>('button[data-best]');
     if (best && !best.disabled) { for (const g of groups(snap)) if (!g.locked && g.best && g.best !== g.cur && g.bestKr - g.curKr > 500) assign(g.town, g.asset, g.best); render(); }
   });
-  // Live text while the slider moves; the bid itself is sent once, when the slider is released.
+  // The ladder and the forecast follow the slider; the bid itself is sent once, when the slider is released.
   root.addEventListener('input', (e) => {
-    const r = e.target as HTMLInputElement; if (!r.dataset?.bid) return;
-    const text = r.closest('.tender')?.querySelector('[data-bidtext]');
-    if (text) text.textContent = bidText(Number(r.value) / 100, Number(r.dataset.ceiling), Number(r.dataset.mw));
+    const r = e.target as HTMLInputElement; if (!r.dataset?.bid) return; const c = ctx.get(r.dataset.bid); if (!c) return;
+    const level = Number(r.value) / 100; const card = r.closest('.tender');
+    const text = card?.querySelector('[data-bidtext]'); if (text) text.textContent = `${pct(level)} · ${money(level * c.ceiling)}/MW`;
+    const lad = card?.querySelector('[data-ladder]'); if (lad) lad.innerHTML = ladder(r.dataset.bid, level);
   });
   root.addEventListener('change', (e) => {
     const r = e.target as HTMLInputElement; if (!r.dataset?.bid) return;
@@ -185,11 +283,11 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
 
   const api = {
     open(): void { isOpen = true; render(); },
-    close(): void { isOpen = false; dragging = false; render(); },
+    close(): void { isOpen = false; dragging = false; fresh = new Set(); render(); },
     toggle(): void { if (isOpen) api.close(); else api.open(); },
     isOpen: (): boolean => isOpen,
     update(s: Snapshot): void {
-      snap = s; if (!isOpen) return;
+      snap = s; detect(s); if (!isOpen) return;
       // Redraw at most a few times a second, and at once when a snapshot answers one of the player's actions.
       if (s.result || performance.now() - lastRender > 300) render();
     },

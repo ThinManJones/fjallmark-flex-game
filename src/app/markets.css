@@ -21,17 +21,50 @@
 #markets .chip.next { box-shadow: inset 0 0 0 1px var(--amber); }
 #markets .chip:disabled { opacity: .45; }
 #markets .lock { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--amber); border-radius: 3px; color: var(--amber); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
-#markets .tenders { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 8px; }
-#markets .tender { border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; background: #18231f; }
-#markets .tender h4 { margin: 0 0 6px; font: 400 14.5px Georgia, serif; font-variant: small-caps; letter-spacing: .06em; color: var(--paper); }
+#markets .sheet h3 { margin: 20px 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--amber); font-weight: 600; }
+#markets .neg { color: #e89a86; } #markets .pos { color: var(--green); } #markets .dim { color: var(--muted); }
+/* Score strip */
+#markets .score { display: grid; grid-template-columns: 1fr 1fr 1.5fr 1fr; gap: 10px; margin: 10px 70px 0 0; }
+#markets .tile { background: #151f1d; border: 1px solid var(--card-line); border-radius: 6px; padding: 9px 12px 10px; }
+#markets .tile small { display: block; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+#markets .tile b { font: 400 21px Georgia, serif; color: var(--paper); font-variant-numeric: tabular-nums; } #markets .tile b span { font: 13px "Segoe UI", system-ui, sans-serif; color: var(--muted); margin-left: 4px; }
+#markets .tile .m { height: 6px; margin-top: 6px; border-radius: 4px; background: #0b1110; overflow: hidden; } #markets .tile .m i { display: block; height: 100%; background: linear-gradient(90deg, #b9822f, var(--amber)); border-radius: 4px; }
+#markets .tile.full { border-color: var(--amber); } #markets .tile.full b span { color: var(--amber); } #markets .tile em { display: block; margin-top: 4px; font-style: normal; font-size: 13px; color: #e89a86; }
+/* Tender cards with a price ladder */
+#markets .tenders { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 12px; margin-top: 8px; }
+#markets .tender { border: 1px solid var(--card-line); border-radius: 6px; padding: 12px 14px; background: #151f1d; }
+#markets .tender h4 { margin: 0 0 8px; font: 400 15.5px Georgia, serif; font-variant: small-caps; letter-spacing: .06em; color: var(--paper); }
 #markets .tender h4 small { color: var(--muted); font: 13px "Segoe UI", system-ui, sans-serif; letter-spacing: 0; font-variant: normal; margin-left: 6px; }
-#markets .tender input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--amber); }
-#markets .bidline { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
-#markets .bidline span { color: var(--muted); }
-#markets .tender table { margin-top: 8px; font-size: 13.5px; }
-#markets .tender tr.me td { color: var(--amber); font-weight: 600; }
-#markets .reading { margin-top: 6px; font-size: 13.5px; }
-#markets .reading.bad { color: #e89a86; } #markets .reading.good { color: var(--green); }
+#markets .facts { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; } #markets .facts small { display: block; font-size: 11.5px; color: var(--muted); } #markets .facts b { font-weight: 600; font-variant-numeric: tabular-nums; }
+#markets .ladder svg { display: block; width: 100%; height: auto; background: #101817; border-radius: 4px; }
+#markets .ladder svg text { font: 11.5px "Segoe UI", system-ui, sans-serif; fill: #8fa097; } #markets .ladder svg text.me { fill: var(--amber); font-weight: 700; } #markets .ladder svg text.needt { fill: var(--paper); }
+#markets .ladder svg .g { stroke: #ffffff10; } #markets .ladder svg .ax { stroke: #ffffff30; } #markets .ladder svg .need { stroke: var(--paper); stroke-dasharray: 4 3; stroke-width: 1.3; }
+#markets .lg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; font-size: 13px; } #markets .lg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; } #markets .lg .dim { margin-left: auto; font-size: 12px; }
+#markets .fore { margin: 6px 0 2px; font-size: 14px; min-height: 2.8em; } #markets .fore b { font-variant-numeric: tabular-nums; }
+#markets .bidline { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; } #markets .bidline span { color: var(--muted); } #markets .bidline b { color: var(--amber); min-width: 150px; text-align: right; }
+#markets .tender input[type=range] { width: 100%; accent-color: var(--amber); }
+#markets .spare { margin-top: 8px; padding: 8px 10px; border: 1px solid #e89a8666; border-radius: 5px; background: #e89a8612; font-size: 13.5px; display: grid; gap: 6px; } #markets .spare b { color: #e89a86; } #markets .spare button { justify-self: start; white-space: normal; text-align: left; }
+#markets .reading { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--card-line); font-size: 13.5px; color: #c9d2cd; }
+/* Groups and their options */
+#markets .grptools { margin: 8px 0; } #markets .grps { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 10px; }
+#markets .grp { border: 1px solid var(--card-line); border-radius: 6px; padding: 10px 12px; background: #151f1d; } #markets .grp.off { border-color: #e89a8655; }
+#markets .gh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 7px; } #markets .gh b { font: 400 15.5px Georgia, serif; color: var(--paper); } #markets .gh span { font-size: 13px; color: var(--muted); } #markets .gh em { margin-left: auto; font-style: normal; font-size: 13px; }
+#markets .opts { display: grid; gap: 4px; }
+#markets .opt { display: grid; grid-template-columns: 132px 1fr 84px; align-items: center; gap: 8px; padding: 5px 8px; text-align: left; font-size: 13.5px; border-radius: 4px; }
+#markets .opt .nm small { display: block; font-size: 11.5px; color: var(--muted); } #markets .opt .bar { height: 8px; border-radius: 4px; background: #0b1110; overflow: hidden; } #markets .opt .bar i { display: block; height: 100%; border-radius: 4px; background: #5f756c; }
+#markets .opt .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--paper); }
+#markets .opt.best .bar i { background: var(--green); } #markets .opt.best:not(.on) { border-color: var(--green); } #markets .opt.best .nm small { color: var(--green); }
+#markets .opt.on { border-color: var(--amber); background: #e2a94b1f; opacity: 1; } #markets .opt.on .nm { color: var(--amber); font-weight: 600; } #markets .opt.on .nm small { color: var(--amber); } #markets .opt.on .bar i { background: var(--amber); }
+#markets .opt.next { box-shadow: inset 0 0 0 1px var(--amber); } #markets .opt:disabled:not(.on) { opacity: .55; }
+#markets .later { margin-top: 6px; font-size: 13px; color: var(--muted); }
+#markets .lock { padding: 0 6px; border: 1px solid var(--amber); border-radius: 3px; color: var(--amber) !important; font-size: 11.5px !important; text-transform: uppercase; letter-spacing: .05em; }
+/* Notebook */
+#markets .tricks { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; margin-top: 8px; }
+#markets .trick { display: flex; gap: 10px; padding: 9px 12px; border: 1px dashed var(--card-line); border-radius: 6px; } #markets .trick .mk { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--card-line); color: var(--muted); font-weight: 700; }
+#markets .trick b { display: block; color: var(--muted); font-weight: 600; } #markets .trick b small { margin-left: 8px; font-weight: 400; color: var(--muted); font-size: 12px; } #markets .trick span:not(.mk) { font-size: 13px; color: var(--muted); font-style: italic; }
+#markets .trick.got { border-style: solid; border-color: var(--gold-dim); background: #e2a94b12; } #markets .trick.got .mk { border-color: var(--amber); color: var(--amber); background: #e2a94b22; } #markets .trick.got b { color: var(--amber); } #markets .trick.got span:not(.mk) { color: #c9d2cd; font-style: normal; }
+#markets .trick.new { box-shadow: 0 0 0 1px var(--amber), 0 0 18px #e2a94b55; }
+@media (max-width: 900px) { #markets .score { grid-template-columns: 1fr 1fr; margin-right: 0; margin-top: 34px; } }
 
 #markets .note.autop { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 10px; }
 #markets .note.autop.on { border-color: var(--green); }
