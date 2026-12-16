@@ -238,7 +238,7 @@ export class Simulation {
     return { id: ++this.memberSeq, role: ro, level: lv, trait: tr, salary, ops: Math.round(R.ops[i] * pw * 2) / 2, signs: Math.round(R.signs[i] * pw), market: Math.round(R.market[i] * pw * 100) / 100, fees: Math.round(R.fees[i] * pw * 100) / 100, fee: Math.round((salary * T.hireFeeShare) / 1000) * 1000 };
   }
   /** Adds a specialist straight to the team (events and tests). */
-  join(c: Company, role: D.Role, level: D.Level = 'junior', trait: D.Trait = 'steady'): D.Member { const { fee: _fee, ...m } = this.candidate(role, level, trait); const mem = { ...m, sinceHour: this.hour, askedHour: this.hour }; c.team.push(mem); return mem; }
+  join(c: Company, role: D.Role, level: D.Level = 'junior', trait: D.Trait = 'steady'): D.Member { const { fee: _fee, ...m } = this.candidate(role, level, trait); const mem = { ...m, sinceHour: this.hour, askedHour: this.hour, hired: m.salary }; c.team.push(mem); return mem; }
   private renewCandidates(c: Company): void {
     const roles = [...D.ROLE_IDS]; const out: D.Candidate[] = [];
     while (out.length < D.TEAM.candidates && roles.length) out.push(this.candidate(roles.splice(Math.floor(this.peopleRng.next() * roles.length) % roles.length, 1)[0]));
@@ -377,7 +377,7 @@ export class Simulation {
       const i = c.candidates.findIndex((x) => x.id === a.id); if (i < 0) return false;
       const { fee, ...m } = c.candidates[i];
       if (c.payFrozen || c.cash - fee < -this.creditLimit(c)) return false;
-      this.pay(c, 'staff', -fee); c.candidates.splice(i, 1); c.team.push({ ...m, sinceHour: this.hour, askedHour: this.hour });
+      this.pay(c, 'staff', -fee); c.candidates.splice(i, 1); c.team.push({ ...m, sinceHour: this.hour, askedHour: this.hour, hired: m.salary });
       this.say('company', `${this.memberName(m, true)} joins ${c.name}.`); return true;
     }
     if (a.type === 'dismiss') {
@@ -644,6 +644,7 @@ export class Simulation {
         { key: 'counter', label: `Ask for ${this.kkr(pay * R.counterFactor)}`, odds: Math.round((R.counterChance + boost) * 100), ...(boost ? { needs: 'analyst' as D.Role } : {}), detail: `${boost ? 'Your market expert knows what a diesel set costs them. ' : ''}If they refuse, they solve it another way and think less of you.` } ] };
     }
     inc.tone ??= kind === 'raise' ? 'people' : 'threat';
+    { const safe = inc.dilemma ? [...D.DILEMMAS, ...D.OPPORTUNITIES].find((d) => d.key === inc!.dilemma)?.safe : undefined; (inc.options.find((o) => o.key === safe && !o.cost) ?? inc.options[0]).fallback = true; }
     c.incidents.push(inc); c.ops.last[kind] = this.hour; c.stats.incidents++;
     this.say('ops', `${inc.title}. ${inc.text}`);
     return inc;
@@ -651,7 +652,8 @@ export class Simulation {
   /** An employee asks for more money. */
   private raiseAsk(c: Company, base: { id: number; kind: IncidentKind; startHour: number; deadlineHour: number }, memberId?: string): Incident | undefined {
     const R = D.TEAM.raise;
-    const pool = memberId ? c.team.filter((m) => String(m.id) === memberId) : c.team.filter((m) => this.hour - m.askedHour > (m.askedHour === m.sinceHour ? R.afterDays : R.againDays) * 24);
+    const room = (m: D.Member) => m.salary < (m.hired ?? m.salary) * (1 + R.raiseCap) - 1;
+    const pool = memberId ? c.team.filter((m) => String(m.id) === memberId && room(m)) : c.team.filter((m) => room(m) && this.hour - m.askedHour > (m.askedHour === m.sinceHour ? R.afterDays : R.againDays) * 24);
     if (!pool.length) return undefined;
     const w = pool.map((m) => D.TRAITS[m.trait].asks); let r = this.peopleRng.next() * w.reduce((a, b) => a + b, 0); let i = 0; while (i < pool.length - 1 && r > w[i]) r -= w[i++];
     const m = pool[i]; const S = D.ROLES[m.role]; const more = Math.round((m.salary * R.raiseShare) / 10_000) * 10_000; const bonus = Math.round((m.salary * c.wageFactor * R.bonusMonths) / 12 / 1000) * 1000;
@@ -817,7 +819,7 @@ export class Simulation {
     for (const c of this.companies) {
       if (c.bot || !this.active(c)) continue;
       // The default is the first option; if the company cannot pay for it, the first one that costs nothing up front.
-      for (const inc of c.incidents.filter((i) => i.deadlineHour <= this.hour)) if (!this.respond(c, inc.id, inc.options[0].key)) this.respond(c, inc.id, (inc.options.find((o) => !o.cost) ?? inc.options[0]).key);
+      for (const inc of c.incidents.filter((i) => i.deadlineHour <= this.hour)) if (!this.respond(c, inc.id, (inc.options.find((o) => o.fallback) ?? inc.options[0]).key)) this.respond(c, inc.id, (inc.options.find((o) => !o.cost) ?? inc.options[0]).key);
       if (c.incidents.length || this.sites(c) < 1) continue;
       const since = (k: IncidentKind) => (this.hour - c.ops.last[k]) / day;
       if ((this.month >= 10 || this.month <= 2) && this.tempNoise < O.cold.noiseBelow && since('cold') > O.cold.cooldownDays) { this.raise(c, 'cold'); continue; }
