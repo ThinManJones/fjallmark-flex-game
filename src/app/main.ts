@@ -53,15 +53,28 @@ function buildChrome(): void {
     <span class="stat cash" title="Your cash. Negative means you are using bank credit.">${navIcon('coin')}<span><small>Cash</small><b id="s-cash"></b></span></span><span class="stat mw" title="Flexibility you have operational">${navIcon('bolt')}<span><small>Portfolio</small><b id="s-mw"></b></span></span>
     <span class="spacer"></span>
     <span class="nav">${nav('portfolio-btn', 'assets', 'Assets', 'Every group of assets you hold, worst first')}${nav('markets-btn', 'markets', 'Markets', 'Choose which product each asset group serves, and set your bids')}<button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button>${nav('finance-btn', 'finance', 'Finances', 'Income, costs and cash year by year')}${nav('rivals-btn', 'rivals', 'Rivals', 'League table and takeovers')}${nav('policy-btn', 'policy', 'Policy', 'Reforms, lobbying and the fast reserve market')}</span>
-    <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="sound-btn" class="icon-only" aria-pressed="${sound.isOn()}" title="Music and sound: ${sound.isOn() ? 'on' : 'off'}" aria-label="Music and sound">${navIcon(sound.isOn() ? 'soundOn' : 'soundOff')}</button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
+    <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="sound-btn" class="icon-only" aria-haspopup="true" title="Music and sound: ${sound.isOn() ? 'on' : 'off'}" aria-label="Music and sound">${navIcon(sound.isOn() ? 'soundOn' : 'soundOff')}</button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
   const menu = document.createElement('div'); menu.id = 'menu';
   menu.innerHTML = `<label>${navIcon('who')}<span>Company run by</span><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label>
     <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
   document.body.appendChild(menu);
   const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
   bell = createBell($('bell-btn'), drawer);
-  initSound(); $('sound-btn').addEventListener('click', () => { const v = sound.toggle(); const b = $('sound-btn'); b.innerHTML = navIcon(v ? 'soundOn' : 'soundOff'); b.title = `Music and sound: ${v ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(v)); b.classList.toggle('off', !v); if (v) sound.play('ok'); });
-  $('sound-btn').classList.toggle('off', !sound.isOn());
+  initSound();
+  { // The speaker button opens a small panel: volume for music and for effects, and a switch for all sound.
+    const pop = document.createElement('div'); pop.id = 'soundpop'; document.body.appendChild(pop); const btn = $('sound-btn');
+    const paintBtn = (): void => { const v = sound.isOn(); btn.innerHTML = navIcon(v ? 'soundOn' : 'soundOff'); btn.title = `Music and sound: ${v ? 'on' : 'off'}`; btn.classList.toggle('off', !v); };
+    const paintPop = (): void => { const v = sound.volume(); const on = sound.isOn();
+      pop.innerHTML = `<label><span>Music</span><input type="range" min="0" max="100" step="1" value="${Math.round(v.music * 100)}" data-vol="music" aria-label="Music volume"><b>${Math.round(v.music * 100)}</b></label>
+        <label><span>Effects</span><input type="range" min="0" max="100" step="1" value="${Math.round(v.effects * 100)}" data-vol="effects" aria-label="Effects volume"><b>${Math.round(v.effects * 100)}</b></label>
+        <button id="sound-mute" aria-pressed="${!on}">${navIcon(on ? 'soundOff' : 'soundOn')}${on ? 'Turn all sound off' : 'Turn sound on'}</button>`; };
+    btn.addEventListener('click', (e) => { e.stopPropagation(); pop.classList.toggle('open'); btn.classList.toggle('on', pop.classList.contains('open')); if (pop.classList.contains('open')) paintPop(); });
+    pop.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; const k = t.dataset.vol as 'music' | 'effects' | undefined; if (!k) return; sound.setVolume(k, Number(t.value) / 100); t.nextElementSibling!.textContent = t.value; if (!sound.isOn()) { sound.setOn(true); paintBtn(); paintPop(); } });
+    pop.addEventListener('change', (e) => { if ((e.target as HTMLInputElement).dataset.vol === 'effects') sound.play('ok'); });
+    pop.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('#sound-mute')) return; sound.setOn(!sound.isOn()); paintBtn(); paintPop(); if (sound.isOn()) sound.play('ok'); });
+    window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#soundpop, #sound-btn')) { pop.classList.remove('open'); btn.classList.remove('on'); } });
+    paintBtn();
+  }
   towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
   const lenses = document.createElement('div'); lenses.id = 'lenses'; lenses.innerHTML = LENSES.map(([k, l]) => `<button data-l="${k}" data-label="${l}" aria-label="${l}">${icon(LENS_ICON[k])}</button>`).join(''); $('map').appendChild(lenses);
   const hud = document.createElement('div'); hud.id = 'hud'; $('map').appendChild(hud);
