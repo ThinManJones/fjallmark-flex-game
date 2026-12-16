@@ -91,10 +91,16 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
       if (me.wonMw >= me.offeredMw - 0.01) {
         const room = t.offers.reduce((n, o) => n + o.offeredMw, 0) <= t.needMw + 0.01;
         line = `<div class="reading good">You bid ${pct(me.bid)} and won all ${me.wonMw.toFixed(1)} MW.${room && me.bid < 0.99 ? ' Less was offered than needed, so a higher bid would also have won.' : ''}</div>`;
-      } else if (me.wonMw > 0.01) line = `<div class="reading">You bid ${pct(me.bid)} and won ${me.wonMw.toFixed(1)} of ${me.offeredMw.toFixed(1)} MW${winners.length ? `; ${esc(winners[0].name)} was cheaper at ${pct(winners[0].bid)}` : ''}.</div>`;
+      } else if (me.wonMw > 0.01) {
+        // Say why the rest did not win: the single-supplier cap, a cheaper rival, or simply no more need.
+        const cheaper = winners.filter((w) => w.bid < me.bid - 1e-9); const dearer = winners.filter((w) => w.bid >= me.bid - 1e-9); const rest = (me.offeredMw - me.wonMw).toFixed(1);
+        const why = (me.cappedMw ?? 0) > 0.01 ? `No company may win more than ${Math.round(WINTER_RESERVE.maxShare * 100)}% of the need, so ${rest} MW of yours could not win at any price${dearer.length ? `, and the rest of the need went to ${esc(dearer[0].name)} at its higher bid of ${pct(dearer[0].bid)}` : ''}.`
+          : cheaper.length ? `${esc(cheaper[0].name)} bid lower, ${pct(cheaper[0].bid)}, and was taken first, so ${rest} MW of yours were not needed.` : `The buyer needed no more, so ${rest} MW of yours were left over.`;
+        line = `<div class="reading">You bid ${pct(me.bid)} and won ${me.wonMw.toFixed(1)} of ${me.offeredMw.toFixed(1)} MW. ${why} Megawatts that do not win earn nothing from this product this season.</div>`;
+      }
       else line = `<div class="reading bad">You bid ${pct(me.bid)} and lost${winners.length ? ` to ${winners.map((w) => `${esc(w.name)} at ${pct(w.bid)}`).join(' and ')}` : ''}. Those megawatts earn nothing from this product this season.</div>`;
     }
-    return `<table><tr><th>${t.year} tender</th><th>Offered MW</th><th>Bid</th><th>Won MW</th></tr>${rows || '<tr><td colspan="4" class="zero">No offers.</td></tr>'}</table>${line}`;
+    return `<table><tr><th>${t.year} tender</th><th>Offered MW</th><th title="Bid price as a share of the ceiling price: lower is cheaper">Bid, % of ceiling</th><th>Won MW</th></tr>${rows || '<tr><td colspan="4" class="zero">No offers.</td></tr>'}</table>${line}`;
   }
 
   function tenderCard(s: Snapshot, market: 'winter' | 'local', key: string, title: string, sub: string, needMw: number, ceiling: number, myMw: number): string {
