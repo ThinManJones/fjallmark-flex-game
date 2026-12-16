@@ -142,7 +142,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     const fore = c.myMw < 0.01 ? 'Assign a group to this product to take part.'
       : c.need <= 0 ? 'No tender is announced here at the moment.'
       : `${c.guess ? 'If the others bid as last time' : 'With no rival bids known yet'}: you win <b>${w.toFixed(1)} of ${mine.toFixed(1)} MW</b> and earn <b class="${kr > 0 ? 'pos' : 'neg'}">${money(kr)}</b>.`;
-    return `${svg}<div class="lg">${legend}<span class="dim">solid wins, dashed is left over</span></div><div class="fore">${fore}</div>`;
+    return `<div class="lsvg">${svg}</div><div class="lg">${legend}<span class="dim">solid wins, dashed is left over</span></div><div class="fore">${fore}</div>`;
   }
 
   function hindsight(t: Tender | undefined): string {
@@ -171,7 +171,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     void gs;
     return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
       <div class="facts"><span><small>Buyer needs</small><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></span><span><small>Ceiling</small><b>${money(ceiling)}/MW</b></span>${market === 'winter' ? `<span><small>Limit per company</small><b>${cap.toFixed(1)} MW</b></span>` : ''}<span><small>You offer</small><b class="${over > 0.01 && market === 'winter' ? 'neg' : ''}">${myMw.toFixed(1)} MW</b></span></div>
-      <div class="bidline"><span>Your bid</span><input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${k}" aria-label="Bid as a share of the ceiling price"><b data-bidtext>${pct(level)} · ${money(level * ceiling)}/MW</b></div>
+      <div class="bidline"><span>Your bid</span><b data-bidtext>${pct(level)} · ${money(level * ceiling)}/MW</b><input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${k}" aria-label="Bid as a share of the ceiling price"></div>
       <div class="ladder" data-ladder="${k}">${ladder(k, level)}</div>
       ${spare}${hindsight(last)}</div>`;
   }
@@ -256,7 +256,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
   root.addEventListener('pointerdown', (e) => {
     const t = e.target as HTMLElement;
     if (t === root || t.closest('[data-close]')) { api.close(); return; }
-    if (t.closest('input[type=range]')) { dragging = true; return; }
+    if (t.closest('input[type=range]')) { hold(); return; }
     if (!snap) return;
     const auto = t.closest<HTMLButtonElement>('button[data-auto]'); if (auto) { send({ type: 'act', action: { type: 'autoAssign', on: auto.dataset.auto === 'on' } }); return; }
     const chip = t.closest<HTMLButtonElement>('button[data-assign]');
@@ -269,17 +269,22 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     const r = e.target as HTMLInputElement; if (!r.dataset?.bid) return; const c = ctx.get(r.dataset.bid); if (!c) return;
     const level = Number(r.value) / 100; const card = r.closest('.tender');
     const text = card?.querySelector('[data-bidtext]'); if (text) text.textContent = `${pct(level)} · ${money(level * c.ceiling)}/MW`;
-    const lad = card?.querySelector('[data-ladder]'); if (lad) lad.innerHTML = ladder(r.dataset.bid, level);
+    const lad = card?.querySelector('[data-ladder]');
+    if (lad) { const tmp = document.createElement('div'); tmp.innerHTML = ladder(r.dataset.bid, level); for (const sel of ['.lsvg', '.fore']) { const from = tmp.querySelector(sel), to = lad.querySelector(sel); if (from && to) to.replaceChildren(...from.childNodes); } }
+    hold();
   });
   root.addEventListener('change', (e) => {
     const r = e.target as HTMLInputElement; if (!r.dataset?.bid) return;
     const [market, key] = r.dataset.bid.split(':'); const level = Math.min(1, Math.max(0.3, Number(r.value) / 100));
     sentBids.set(r.dataset.bid, level);
     send({ type: 'act', action: { type: 'bid', market: market as 'winter' | 'local', key, level } });
-    dragging = false;
+    held = false; clearTimeout(holdTimer); dragging = false;
   });
-  const release = (): void => { if (dragging) setTimeout(() => { dragging = false; }, 0); };
-  window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
+  // While a bid is being dragged the window is never redrawn. A cancelled pointer (touch, pen) does not end the hold by itself: it ends shortly after the last movement.
+  let held = false; let holdTimer = 0;
+  function hold(): void { dragging = true; held = true; clearTimeout(holdTimer); holdTimer = window.setTimeout(() => { if (!held) dragging = false; }, 900); }
+  const release = (): void => { held = false; if (dragging) { clearTimeout(holdTimer); holdTimer = window.setTimeout(() => { dragging = false; }, 250); } };
+  window.addEventListener('pointerup', release); window.addEventListener('pointercancel', () => { held = false; clearTimeout(holdTimer); holdTimer = window.setTimeout(() => { dragging = false; }, 900); });
 
   const api = {
     open(): void { isOpen = true; render(); },
