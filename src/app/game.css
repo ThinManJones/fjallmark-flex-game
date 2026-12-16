@@ -263,6 +263,5 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 
 /* Playtest fixes: offer buttons wrap, tender table fits its card, research leader note, staff from a takeover. */
 #alerts .alert .row { flex-wrap: wrap; }
-#markets .tender table { width: 100%; table-layout: auto; } #markets .tender th, #markets .tender td { white-space: nowrap; padding-left: 8px; } #markets .tender th:first-child, #markets .tender td:first-child { white-space: normal; padding-left: 0; text-align: left; }
 #research .note.leader { border-left: 3px solid var(--amber); padding-left: 10px; color: var(--paper); } #research .note.leader.todo { color: var(--muted); border-left-color: var(--gold-dim); }
 .cand small.from { color: var(--amber); }
