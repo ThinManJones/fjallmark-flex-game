@@ -83,61 +83,112 @@ function waltz(b: Band, start: number): Tick {
   return () => { while (next < b.now() + 3) { const [p, lead] = FORM[i % FORM.length]; next = playPart(b, p, Math.max(next, b.now() + 0.1), i >= FORM.length && lead !== 'none' && rnd() < 0.3 ? (lead === 'flute' ? 'harp' : 'flute') : lead, rnd) + (p === BRIDGE ? 0 : BEAT); i++; } };
 }
 
-/** Northern Lights: no tune, only slow chords that melt into each other, a low drone, and now and then a single note far away. */
-const DRIFT: { bass: number; pad: number[] }[] = [
-  { bass: 38, pad: [50, 57, 60, 64, 65] }, { bass: 41, pad: [48, 53, 57, 60, 64] }, { bass: 33, pad: [52, 55, 57, 62, 64] },
-  { bass: 36, pad: [48, 55, 59, 62, 64] }, { bass: 43, pad: [50, 55, 59, 64, 69] }, { bass: 40, pad: [52, 55, 59, 62, 67] },
+/**
+ * Northern Lights: slow ambience with a direction. Eight written chords in D dorian, fifteen seconds each, where the voices move
+ * by step and hold what they share; the texture is thin at the start, widens and climbs to the fifth chord and thins again.
+ * A four-note figure on the harp (D E A G) opens every second chord, and the flute answers it now and then with one long note.
+ */
+const LIGHTS: { bass: number; v: number[]; inner: number; level: number }[] = [
+  { bass: 38, v: [50, 57, 64, 65], inner: 77, level: 0.5 },   // D minor 9
+  { bass: 41, v: [48, 57, 64, 65], inner: 76, level: 0.62 },  // F major 7: only the lowest voice steps down
+  { bass: 33, v: [48, 55, 64, 67], inner: 79, level: 0.78 },  // A minor 7
+  { bass: 36, v: [48, 55, 62, 67], inner: 76, level: 0.92 },  // C add 9
+  { bass: 35, v: [47, 55, 62, 67], inner: 74, level: 1 },     // G over B, the widest point
+  { bass: 40, v: [47, 55, 64, 67], inner: 76, level: 0.85 },  // E minor 7
+  { bass: 41, v: [45, 57, 64, 65], inner: 77, level: 0.68 },  // F major 7
+  { bass: 43, v: [47, 55, 62, 67], inner: 74, level: 0.55 },  // G, which leans home to D minor
 ];
-const SPARKS = [74, 76, 79, 81, 84, 86, 88];
+const CALL = [74, 76, 81, 79]; // D E A G
+/** What the flute says back after the chord with that index, if it speaks this time round. */
+const ANSWER: Record<number, number[]> = { 1: [81], 3: [79, 76], 5: [83], 7: [74, 76] };
 function ambience(b: Band, start: number): Tick {
-  const rnd = lcg(71); const LEN = 13; let next = start; let last = -1;
+  const rnd = lcg(71); const LEN = 15; let next = start; let i = 0;
   return () => { while (next < b.now() + 3) {
-    let k = Math.floor(rnd() * DRIFT.length); if (k === last) k = (k + 1 + Math.floor(rnd() * (DRIFT.length - 1))) % DRIFT.length; last = k;
-    const c = DRIFT[k]; const t = Math.max(next, b.now() + 0.1);
-    // Each chord swells for five seconds and fades for seven, so it overlaps the next one.
-    for (const m of c.pad) strings(b, m, t + rnd() * 1.5, LEN - 2, 0.02, 5, 7);
-    strings(b, c.pad[1] + 12, t + 3 + rnd() * 3, LEN - 6, 0.008, 4, 6);
-    bass(b, c.bass, t, LEN, 0.1); bass(b, c.bass + 12, t + 0.5, LEN - 1, 0.03);
-    const n = Math.floor(rnd() * 3.4); for (let i = 0; i < n; i++) pluck(b, SPARKS[Math.floor(rnd() * SPARKS.length)], t + 1 + rnd() * (LEN - 2), 0.022 + rnd() * 0.015, 4.5);
-    if (rnd() < 0.28) flute(b, c.pad[2 + Math.floor(rnd() * 3)] + 12, t + 3 + rnd() * 4, 4.5, 0.028);
-    next = t + LEN;
+    const k = i % LIGHTS.length; const round = Math.floor(i / LIGHTS.length); const c = LIGHTS[k]; const t = Math.max(next, b.now() + 0.1); const lv = c.level;
+    // The chord: four voices swelling for five seconds and fading for seven, so each melts into the next. The top voice waits when the texture is thin.
+    c.v.forEach((m, n) => { if (n === 2 && lv < 0.6) return; strings(b, m, t + n * 0.5, LEN - 3, 0.021 * (0.7 + 0.3 * lv), 5, 7); });
+    // Towards the widest point the upper voices are doubled an octave higher.
+    if (lv > 0.75) for (const m of c.v.slice(2)) strings(b, m + 12, t + 2.5, LEN - 5, 0.009 * lv, 5, 6);
+    // One inner line that moves by step from chord to chord, entering late so it is heard as a line of its own.
+    strings(b, c.inner, t + 5, LEN - 4, 0.012, 4, 6);
+    bass(b, c.bass, t, LEN, 0.1); if (lv > 0.6) bass(b, c.bass + 12, t + 0.6, LEN - 1, 0.03);
+    // The call on the harp: whole at the start of each pair of chords, an octave up at the widest point, only its first three notes on the way home.
+    if (k % 2 === 0) { const up = k === 4 ? 12 : 0; const notes = k === 6 ? CALL.slice(0, 3) : CALL; notes.forEach((m, n) => pluck(b, m + up, t + 2 + n * (k === 6 ? 1.5 : 1.15) + (rnd() - 0.5) * 0.03, 0.036 - n * 0.003, 5)); }
+    // The answer on the flute: two of the four possible answers each time round, turn and turn about, so the piece is recognised without being learnt by heart.
+    else if ((k === 1 || k === 5) === (round % 2 === 0)) ANSWER[k].forEach((m, n, a) => flute(b, m, t + 4 + n * 3.2, a.length > 1 ? 3 : 6, 0.03));
+    next = t + LEN; i++;
   } };
 }
 
-/** Midsummer Reel: the same players in G major and four beats to the bar, with the harp running in eighth notes. Melodies as [midi note, eighths]; 0 is a rest. */
+/**
+ * Midsummer Reel: a dance tune in G major, four beats to the bar at 112, in two eight-bar strains that are each played twice (AABB).
+ * Each strain is built from two-bar ideas (a, a again a step away, something new, a cadence), stops half-way on D and comes home to G.
+ * Melodies as [midi note, eighths]; 0 is a rest. The last two eighths of a strain are the upbeat (D, F sharp) into whatever follows.
+ */
 const RCH: Record<string, number[]> = { G: [43, 55, 59, 62, 67], C: [36, 52, 55, 60, 64], D: [38, 54, 57, 62, 66], Em: [40, 52, 55, 59, 64] };
-const RA: Part = { chords: ['G', 'G', 'C', 'G', 'Em', 'C', 'D', 'G'],
-  tune: [[74, 2], [79, 2], [78, 1], [79, 1], [81, 2], [83, 2], [81, 1], [79, 1], [78, 2], [74, 2], [76, 2], [79, 2], [76, 1], [79, 1], [84, 2], [83, 2], [79, 2], [74, 4],
-    [76, 2], [79, 2], [83, 2], [79, 2], [84, 2], [83, 1], [81, 1], [79, 2], [76, 2], [78, 2], [81, 2], [78, 1], [76, 1], [74, 2], [79, 4], [0, 4]] };
-const RB: Part = { chords: ['C', 'G', 'D', 'Em', 'C', 'G', 'D', 'G'],
-  tune: [[84, 3], [83, 1], [81, 2], [79, 2], [83, 3], [81, 1], [79, 2], [74, 2], [81, 2], [78, 2], [74, 2], [78, 2], [79, 2], [76, 2], [71, 4],
-    [72, 1], [76, 1], [79, 2], [84, 2], [79, 2], [74, 1], [79, 1], [83, 2], [86, 2], [83, 2], [81, 2], [78, 1], [81, 1], [86, 2], [78, 2], [79, 6], [0, 2]] };
-const RTURN: Part = { chords: ['Em', 'C', 'D', 'D'], tune: [] };
+const UPBEAT: Tune = [[74, 1], [78, 1]];
+const RA: Part = { chords: ['G', 'G', 'C', 'D', 'G', 'Em', 'D', 'G'], tune: [
+  [79, 2], [83, 1], [81, 1], [79, 2], [74, 2],                              // a: G, up to B and back, down to D
+  [74, 1], [76, 1], [79, 2], [74, 2], [71, 2],
+  [79, 2], [84, 1], [83, 1], [79, 2], [76, 2],                              // a again over C
+  [78, 1], [79, 1], [81, 2], [78, 2], [74, 2],                              // and a stop on D: the question
+  [83, 1], [81, 1], [79, 1], [81, 1], [83, 1], [86, 1], [83, 1], [79, 1],   // something new: running eighths
+  [76, 1], [79, 1], [83, 1], [79, 1], [76, 1], [79, 1], [78, 1], [76, 1],
+  [74, 1], [78, 1], [81, 2], [84, 1], [81, 1], [78, 2],                     // the cadence
+  [79, 3], [74, 1], [79, 2], ...UPBEAT] };
+const RB: Part = { chords: ['Em', 'C', 'G', 'D', 'Em', 'C', 'D', 'G'], tune: [
+  [83, 2], [88, 1], [86, 1], [83, 2], [79, 2],                              // the same rhythm as a, a third higher and in the minor
+  [84, 2], [83, 1], [81, 1], [79, 2], [76, 2],
+  [74, 1], [79, 1], [83, 2], [86, 2], [83, 2],                              // climbing through G
+  [81, 2], [78, 1], [81, 1], [86, 4],                                       // to a held high D
+  [83, 2], [88, 1], [86, 1], [83, 2], [79, 2],
+  [88, 1], [86, 1], [84, 1], [83, 1], [81, 1], [79, 1], [76, 1], [79, 1],   // and all the way down again
+  [78, 1], [81, 1], [86, 1], [84, 1], [81, 1], [78, 1], [74, 1], [78, 1],
+  [79, 3], [74, 1], [79, 2], ...UPBEAT] };
+const RINTRO: Part = { chords: ['G', 'G', 'C', 'D'], tune: [[0, 30], ...UPBEAT] };
+const RTURN: Part = { chords: ['Em', 'D'], tune: [[0, 14], ...UPBEAT] };
+const G_MAJOR = [0, 2, 4, 6, 7, 9, 11].map((x) => (x + 7) % 12); // pitch classes of the scale, from G
+/** The note a third below in the key, for the second voice. */
+const thirdBelow = (m: number): number => { for (let d = 3; d <= 4; d++) if (G_MAJOR.includes((m - d) % 12)) return m - d; return m - 3; };
+type Voicing = 'flute' | 'harp' | 'duet' | 'full' | 'none';
 function reel(b: Band, start: number): Tick {
   const rnd = lcg(624); const Q = 60 / 112, E = Q / 2, RBAR = 4 * Q;
-  const part = (p: Part, t: number, lead: Lead, drive: boolean): number => {
+  /** level 0: bass and off-beat harp; 1: running harp and string chops; 2: held strings and a walking bass as well. */
+  const part = (p: Part, t: number, lead: Voicing, level: number, closing = false): number => {
     p.chords.forEach((name, i) => {
       const c = RCH[name]; const t0 = t + i * RBAR;
-      for (const m of c.slice(1, 4)) strings(b, m, t0, RBAR, 0.012, 0.3, 0.5);
       bass(b, c[0], t0, Q * 1.6, 0.12); bass(b, c[0] + 7, t0 + 2 * Q, Q * 1.4, 0.085);
+      if (level >= 2) { bass(b, c[0] + 12, t0 + 3 * Q, Q * 0.8, 0.05); for (const m of c.slice(1, 4)) strings(b, m, t0, RBAR, 0.013, 0.3, 0.5); }
       // Off-beat chops on the strings give the lift of a dance tune.
-      if (drive) for (const beat of [1, 3]) for (const m of c.slice(2)) strings(b, m + 12, t0 + beat * Q, 0.12, 0.011, 0.02, 0.16);
-      [c[1], c[3], c[2], c[3], c[4], c[3], c[2], c[3]].forEach((m, k) => { if (k % 2 === 0 || rnd() < 0.85) pluck(b, m + 12, t0 + k * E + (rnd() - 0.5) * 0.01, (k % 4 === 0 ? 0.04 : 0.026) * (0.85 + rnd() * 0.3), 0.9); });
+      if (level >= 1) for (const beat of [1, 3]) for (const m of c.slice(2)) strings(b, m + 12, t0 + beat * Q, 0.12, 0.011, 0.02, 0.16);
+      if (level === 0) [c[3], c[4], c[3], c[4]].forEach((m, k) => pluck(b, m + 12, t0 + (2 * k + 1) * E + (rnd() - 0.5) * 0.01, 0.034, 0.7));
+      else [c[1], c[3], c[2], c[3], c[4], c[3], c[2], c[3]].forEach((m, k) => pluck(b, m + 12, t0 + k * E + (rnd() - 0.5) * 0.01, (k % 4 === 0 ? 0.04 : 0.026) * (0.85 + rnd() * 0.3), 0.9));
     });
-    let at = t;
-    if (lead !== 'none') for (const [m, n] of p.tune) { const d = n * E; if (m) { if (lead === 'flute') flute(b, m, at + (rnd() - 0.5) * 0.012, d * 0.86, 0.07); else pluck(b, m, at + (rnd() - 0.5) * 0.012, 0.085, Math.max(0.9, d + 0.5)); } at += d; }
+    // A strain that closes a round holds its last note; otherwise it ends on the upbeat into the next.
+    const tune = closing ? [...p.tune.slice(0, -3), [79, 4] as [number, number]] : p.tune; let at = t;
+    if (lead !== 'none') for (const [m, n] of tune) {
+      const d = n * E; const j = (rnd() - 0.5) * 0.012;
+      if (m) {
+        if (lead === 'harp') pluck(b, m, at + j, 0.085, Math.max(0.9, d + 0.5)); else flute(b, m, at + j, d * 0.86, 0.07);
+        if (lead === 'duet' || lead === 'full') pluck(b, thirdBelow(m), at + j + 0.006, 0.05, Math.max(0.8, d + 0.4));
+        if (lead === 'full' && n >= 2) pluck(b, m - 12, at + j, 0.035, d + 0.4);
+      }
+      at += d;
+    }
     return t + p.chords.length * RBAR;
   };
-  const FORM: [Part, Lead, boolean][] = [[RTURN, 'none', false], [RA, 'flute', true], [RA, 'harp', true], [RB, 'flute', true], [RA, 'flute', true], [RTURN, 'none', false], [RB, 'harp', true], [RA, 'flute', true], [RB, 'flute', true]];
+  // Intro, then AABB twice with a growing band, a two-bar turn between the rounds; the second round opens with the harp alone on the tune.
+  const FORM: [Part, Voicing, number, boolean?][] = [[RINTRO, 'flute', 0], [RA, 'flute', 0], [RA, 'duet', 1], [RB, 'flute', 1], [RB, 'duet', 2, true], [RTURN, 'flute', 0],
+    [RA, 'harp', 1], [RA, 'duet', 1], [RB, 'duet', 2], [RB, 'full', 2, true], [RTURN, 'flute', 0]];
   let next = start; let i = 0;
-  return () => { while (next < b.now() + 3) { const [p, lead, drive] = FORM[i % FORM.length]; next = part(p, Math.max(next, b.now() + 0.1), lead, drive); i++; } };
+  return () => { while (next < b.now() + 3) { const [p, lead, level, closing] = FORM[i < FORM.length ? i : 1 + ((i - 1) % (FORM.length - 1))]; next = part(p, Math.max(next, b.now() + 0.1), lead, level, !!closing); i++; } };
 }
 
 export interface Track { id: string; name: string; about: string; make: (b: Band, start: number) => Tick }
 export const TRACKS: Track[] = [
   { id: 'waltz', name: 'Fjällmark Waltz', about: 'A slow waltz for flute and harp', make: waltz },
-  { id: 'lights', name: 'Northern Lights', about: 'Slow ambience, hardly any tune', make: ambience },
-  { id: 'reel', name: 'Midsummer Reel', about: 'The same players, in a brighter mood', make: reel },
+  { id: 'lights', name: 'Northern Lights', about: 'Slow ambience around a four-note call', make: ambience },
+  { id: 'reel', name: 'Midsummer Reel', about: 'A dance tune for the same players', make: reel },
 ];
 let hallBuf: { ctx: Ctx; cv: AudioBuffer } | undefined;
 function makeBand(ctx: Ctx, out: AudioNode): Band {
