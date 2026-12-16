@@ -1,6 +1,6 @@
 // Research window: the tech tree, laid out by requirement depth with connector lines. Owns its own modal element and styles.
 import './research.css';
-import { START_YEAR } from '../sim/data.ts';
+import { RESEARCH_BONUS, START_YEAR } from '../sim/data.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
 type Item = Snapshot['research'][number];
@@ -92,6 +92,7 @@ function render(s: Snapshot): string {
   return `<div class="sheet"><button class="close" data-close>Close</button><h2>Research and tools</h2>
     <div class="head">${head}<span class="spacer"></span><span class="tally"><b>${count('done')}</b> yours</span><span class="tally"><b>${count('standard')}</b> standard</span><span class="tally"><b>${count('future')}</b> to come</span></div>
     <div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${links}</svg>${cards}</div>
+    ${s.player.techLeader ? `<div class="note leader"><b>Technology leader since ${s.player.techLeader}.</b> You hold every technology: the innovation agency paid a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr and your market income is ${Math.round(RESEARCH_BONUS.market * 100)}% higher.</div>` : `<div class="note leader todo"><b>Technology leader.</b> Hold every technology on this page and the innovation agency pays a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr, and your market income rises ${Math.round(RESEARCH_BONUS.market * 100)}% for the rest of the run.</div>`}
     <div class="note">One project at a time, paid when it starts. Every technology gets cheaper each year and becomes free for everyone five years after it arrives, so being early costs more and buys you the years in between.</div></div>`;
 }
 

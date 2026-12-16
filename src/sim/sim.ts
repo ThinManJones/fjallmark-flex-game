@@ -85,6 +85,8 @@ export interface Company {
   aggression: number;
   /** Share of the going wage it pays (a family firm works cheap). */
   wageFactor: number;
+  /** Year the company completed all research and was named technology leader. */
+  techLeader?: number;
   /** Difficulty levers: multipliers on income and event prices, and extra bank credit. */
   ease: { income: number; events: number; credit: number; fees: number };
   bot?: Bot;
@@ -200,7 +202,9 @@ export class Simulation {
   lobbyCost(c: Company): number { return Math.round((D.lobbyCost(c.lobbied) * this.feeFactor(c)) / 1000) * 1000; }
   distressed(c: Company): boolean { return this.active(c) && c.cash < D.TAKEOVER.distressCash; }
   /** What it costs another company to take this one over, cash and debts included. */
-  takeoverPrice(c: Company): number { const T = D.TAKEOVER; return Math.round(((this.assetValue(c) + T.baseValue) * (this.distressed(c) ? 1 : T.hostilePremium) + Math.max(0, c.cash)) / 10_000) * 10_000; }
+  takeoverPrice(c: Company): number { const T = D.TAKEOVER; return Math.max(0, Math.round(((this.assetValue(c) + T.baseValue) * (this.distressed(c) ? 1 : T.hostilePremium) + c.cash) / 10_000) * 10_000); }
+  /** What a buyer pays in all for c: the owners' price plus any debt it takes on. */
+  takeoverCost(c: Company): number { return this.takeoverPrice(c) - c.cash; }
   /** Moves everything one company holds to another. */
   private absorb(buyer: Company, target: Company): void {
     for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
@@ -226,7 +230,7 @@ export class Simulation {
   /** Contracts the team can sign in a month. */
   signCap(c: Company): number { return c.staff * D.FINANCE.recruitsPerStaffPerMonth + c.team.reduce((n, m) => n + m.signs, 0); }
   /** Extra income from tenders, reserves and trading thanks to market experts. */
-  marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)); }
+  marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0); }
   /** What a signing fee or a lobbying round costs, as a share of the list price. */
   feeFactor(c: Company): number { return c.ease.fees * (1 - Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
   private salesOdds(c: Company): number { return Math.min(D.TEAM.salesOddsMax, c.team.filter((m) => m.role === 'sales').length * D.TEAM.salesOdds); }
@@ -246,7 +250,7 @@ export class Simulation {
   private renewCandidates(c: Company): void {
     const roles = [...D.ROLE_IDS]; const out: D.Candidate[] = [];
     while (out.length < D.TEAM.candidates && roles.length) out.push(this.candidate(roles.splice(Math.floor(this.peopleRng.next() * roles.length) % roles.length, 1)[0]));
-    c.candidates = out;
+    c.candidates = [...c.candidates.filter((x) => x.from && (x.untilHour ?? 0) > this.hour), ...out];
   }
   private resign(c: Company, m: D.Member, why: string): void {
     c.team = c.team.filter((x) => x !== m); c.incidents = c.incidents.filter((i) => i.member !== m.id);
@@ -494,7 +498,8 @@ export class Simulation {
       if (c.cash - price + target.cash < -this.creditLimit(c)) return false;
       c.cash += target.cash - price; this.book(c, 'capex', target.cash - price); target.cash = 0;
       const mw = this.totalMw(target);
-      this.absorb(c, target); target.acquiredBy = c.name; c.stats.takeovers.push(target.name);
+      this.absorb(c, target); target.acquiredBy = c.name;
+      if (!c.bot) { const T = D.TAKEOVER; for (let i = 0; i < T.staffOffered; i++) c.candidates.unshift({ ...this.candidate(), fee: 0, from: target.name, untilHour: this.hour + T.staffDays * 24 }); } c.stats.takeovers.push(target.name);
       this.say('company', `${c.name} ${hostile ? 'wins a hostile bid for' : 'buys the struggling'} ${target.name} for ${(price / 1e6).toFixed(1)} Mkr and takes over ${mw.toFixed(1)} MW.`);
       return true;
     }
@@ -557,7 +562,7 @@ export class Simulation {
   }
 
   private book(c: Company, key: LedgerKey, amount: number): void { (c.ledger[this.year] ??= emptyLedger())[key] += amount; }
-  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && c.team.length && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
+  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && (c.team.length || c.techLeader) && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
   private attr(c: Company, townId: string, asset: AssetType, amount: number): void { c.perf[townId][asset].thisYear += amount; }
   private reliability(c: Company, asset: AssetType): number {
     const base = D.ASSETS[asset].reliability[this.has(c, 'metering') ? 1 : 0];
@@ -896,7 +901,9 @@ export class Simulation {
   private commission(): void {
     for (const c of this.companies) {
       const r = c.research.active;
-      if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research.active = undefined; if (r.id === 'autopilot') c.autoAssign = true; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`); }
+      if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research.active = undefined; if (r.id === 'autopilot') c.autoAssign = true; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`);
+        if (!c.bot && !c.techLeader && D.RESEARCH_IDS.every((id) => this.has(c, id))) { const B = D.RESEARCH_BONUS; c.techLeader = this.year; c.cash += B.grant; this.book(c, 'research', B.grant); this.say('company', `${c.name} now holds every technology in the trade. The innovation agency names it technology leader, with a grant of ${(B.grant / 1e6).toFixed(1)} Mkr, and buyers pay ${Math.round(B.market * 100)}% more for its market deliveries from now on.`);
+          c.outcome = { id: ++this.incidentSeq, title: 'Technology leader', choice: 'Every research project finished', text: `The innovation agency awards ${c.name} a grant of ${(B.grant / 1e6).toFixed(1)} Mkr for holding every technology in the trade. Buyers now trust your deliveries: income from reserves, local markets and trading is ${Math.round(B.market * 100)}% higher for the rest of the run.`, tone: 'good' }; } }
       if (!c.pipeline.length) continue;
       const still: Pending[] = [];
       for (const p of c.pipeline) {
