@@ -1,7 +1,7 @@
 // Page wiring: top bar, town list, map overlays, side panel and the link to the simulation worker.
 import { initSound, sound, TRACKS } from './sound.ts';
-import { ASSETS, POACH, RETENTION, ASSET_TYPES, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
-import type { AssetType } from '../sim/data.ts';
+import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
+import type { AssetType, Difficulty } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
@@ -11,7 +11,7 @@ import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge } from './ui.ts';
-import { createScores, lastName, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked } from './world.ts';
+import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked } from './world.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -282,7 +282,7 @@ function paintButtons(): void {
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
-function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName }); send({ type: 'speed', hoursPerSecond: speed }); }
+function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName, difficulty }); send({ type: 'speed', hoursPerSecond: speed }); }
 
 function renderTop(s: Snapshot): void {
   const me = s.companies[0];
@@ -507,25 +507,28 @@ function intro(): void {
   const step = (ic: string, h: string, p: string) => `<li>${icon(ic)}<div><b>${h}</b><span>${p}</span></div></li>`;
   const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   el.innerHTML = `<div class="sheet"><div class="mark">${icon('brand')}</div><small>A flexibility tycoon</small><h1>Fjällmark</h1>
-    <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with ${money(FINANCE.handStartCash)} in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
+    <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with <span id="intro-cash">${money(DIFFICULTY[difficulty].cash)}</span> in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
     <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
     <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
+    <div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="seg">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="${d === difficulty ? 'on' : ''}">${DIFFICULTY[d].label}</button>`).join('')}</div><em id="intro-level">${DIFFICULTY[difficulty].about}</em></div>
     ${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map of Fjällmark…</span></div>'}
     <button id="intro-go">Start the company</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div>`;
   document.body.appendChild(el);
   const input = el.querySelector<HTMLInputElement>('#intro-name')!;
   const go = (): void => {
-    if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed);
+    if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level);
     el.remove(); started = true; seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
+  let level = difficulty;
+  el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-level')!.textContent = DIFFICULTY[level].about; el.querySelector('#intro-cash')!.textContent = money(DIFFICULTY[level].cash); }));
   el.querySelector('#intro-go')!.addEventListener('click', go);
   input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
   el.querySelector('#intro-cancel')?.addEventListener('click', () => el.remove());
   introGo = go; input.focus();
 }
 let startWhenReady = false; let introGo: () => void = () => {};
-let started = false; let companyName = '';
+let started = false; let companyName = ''; let difficulty: Difficulty = lastDifficulty();
 speed = 0; intro();
 // Let the loading text paint before the terrain is generated, which blocks for a moment.
 /** The startup screen in index.html: a status line per real stage, and gone once the first picture of the world has arrived. */
