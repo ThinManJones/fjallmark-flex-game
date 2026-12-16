@@ -11,6 +11,7 @@ import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge } from './ui.ts';
+import { renderFinance as drawFinance } from './finance.ts';
 import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked } from './world.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -225,20 +226,7 @@ function announce(s: Snapshot): void {
 const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
   ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['capex', 'Batteries bought']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
-function renderFinance(): void {
-  const el = $('finance'); el.className = financeOpen ? 'open' : ''; if (!financeOpen || !snap) return;
-  const p = snap.player; const years: number[] = []; for (let y = START_YEAR; y <= snap.year; y++) years.push(y);
-  const shown = years.slice(-8);
-  const net = (y: number) => LEDGER_ROWS.reduce((n, [k]) => n + (p.ledgers[y]?.[k] ?? 0), 0);
-  const row = (label: string, f: (y: number) => number, cls = '') => `<tr class="${cls}"><td>${label}</td>${shown.map((y) => cell(f(y))).join('')}</tr>`;
-  el.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Finances of your company</h2>
-    <div class="note">Million kronor per year. ${snap.year} is the year so far.</div>
-    <table><tr><th></th>${shown.map((y) => `<th>${y}</th>`).join('')}</tr>
-    <tr class="group"><td colspan="${shown.length + 1}">Income</td></tr>${LEDGER_ROWS.slice(0, 6).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
-    <tr class="group"><td colspan="${shown.length + 1}">Costs</td></tr>${LEDGER_ROWS.slice(6).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
-    ${row('Result', net, 'total')}${row('Cash at year end', (y) => p.cashAtYearEnd[y] ?? (y === snap!.year ? snap!.companies[0].cash : 0), 'total')}</table>
-    <div class="note">The bank lends up to ${money(p.creditLimit)} this year, more as your contracts and batteries grow, at ${(FINANCE.interestBase * 100).toFixed(0)} to ${((FINANCE.interestBase + FINANCE.interestSlope) * 100).toFixed(0)}% interest depending on how much of it you use. Three months beyond the limit means bankruptcy.</div></div>`;
-}
+function renderFinance(): void { drawFinance($('finance'), snap, financeOpen, renderFinance); }
 const gvClass = (v: number) => `gv${v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3}`;
 const result = (kr: number, blank = false) => (blank || Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : 'pos'}">${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}</td>`);
 const releaseFee = (s: Snapshot, a: AssetType) => ASSETS[a].recruitCost * s.player.releaseFeeShare;
@@ -348,7 +336,7 @@ function renderAlerts(s: Snapshot): void {
     const chance = Math.round(Math.min(0.95, RETENTION.talkChance[n.reason] + salesOdds(s)) * 100); const worth = t.estimate[n.asset];
     const poor = s.companies[0].cash - bonus < -p.creditLimit;
     return `<div class="alert"><b>${esc(s.companies.find((c) => c.id === n.rival)?.name ?? 'A rival')} is courting your ${short(A.label).toLowerCase()} in ${esc(name)}</b>
-      <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : 'They were offered a better share.'} ${A.mw} MW, worth about ${perYear(worth)} here. ${days} days left.</small>
+      <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : 'They were offered a better share.'} ${A.mw} MW, worth ${perYear(worth)} here. ${days} days left.</small>
       <div class="row"><button data-neg="${n.id}:bonus" ${poor ? 'disabled' : ''} title="They stay for certain.">Match offer · ${money(bonus)}</button><button data-neg="${n.id}:talk" title="Free, but it may fail and then they leave.">Talk · ${chance}% chance</button><button data-neg="${n.id}:release" title="They move to the rival now, at no cost to you.">Let go</button></div></div>`;
   }).join('') + (list.length > 4 ? `<div class="alert more">and ${list.length - 4} more waiting</div>` : '');
   const key = (out ? 'o' + out.id : '') + incs.map((i) => 'i' + i.id).join(',') + list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);

@@ -816,3 +816,22 @@ test('difficulty changes only the hand-run company, and medium is the game as it
   const bot = newGame(5, PLAYER_BOTS.careful.bot, 'Bot', 'hard').companies[0];
   assert.equal(bot.cash, D.FINANCE.startCash); assert.deepEqual(bot.ease, { income: 1, events: 1, credit: 0, fees: 1 });
 });
+
+test('takeover: debt comes off the owners\' price, and two of the bought company\'s people offer to join without a fee', () => {
+  const sim = bare('a', 'b'); const [a, b] = sim.companies;
+  b.cash = -1_800_000; const ev = sim.assetValue(b) + D.TAKEOVER.baseValue;
+  assert.equal(sim.takeoverCost(b), Math.max(ev, 1_800_000)); assert.equal(sim.takeoverPrice(b), Math.max(0, ev - 1_800_000));
+  const before = a.candidates.length; assert.ok(sim.act(a, { type: 'takeover', target: 'b' }));
+  const offered = a.candidates.filter((c) => c.from === b.name); assert.equal(offered.length, D.TAKEOVER.staffOffered); assert.equal(a.candidates.length, before + offered.length);
+  assert.ok(offered.every((c) => c.fee === 0)); const cash = a.cash;
+  assert.ok(sim.act(a, { type: 'hire', id: offered[0].id })); assert.equal(a.cash, cash); assert.equal(a.team.length, 1);
+});
+
+test('research: holding every technology pays a grant once and lifts market income', () => {
+  const sim = bare('a'); const a = sim.companies[0]; const ids = D.RESEARCH_IDS; const last = ids[ids.length - 1];
+  a.research.done = ids.filter((i) => i !== last); a.research.active = { id: last, startHour: sim.hour, readyHour: sim.hour + 2 };
+  const cash = a.cash; const base = sim.marketBonus(a);
+  for (let i = 0; i < 30; i++) sim.step();
+  assert.ok(a.techLeader); assert.equal(sim.marketBonus(a), base + D.RESEARCH_BONUS.market);
+  assert.ok(a.cash > cash + D.RESEARCH_BONUS.grant - 500_000); assert.equal(a.outcome?.title, 'Technology leader');
+});

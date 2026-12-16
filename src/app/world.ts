@@ -1,5 +1,5 @@
 // Two menus that used to crowd the side panel: the rivals (league table and takeovers) and policy (reforms, lobbying, the fast reserve market).
-import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TEAM, TRAITS, type Role } from '../sim/data.ts';
+import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TAKEOVER, TEAM, TRAITS, type Role } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { brings, css, esc, icon, memberTitle, money, roleBadge, traitChip } from './ui.ts';
@@ -44,8 +44,8 @@ export function createRivals(send: (m: ToWorker) => void): Sheet {
       const gone = c.bankrupt || !!c.acquiredBy; const you = c.id === 'player'; const col = css(COMPANY_COLORS[c.id] ?? 0x999999);
       const poor = me.cash - c.takeoverPrice < -s.player.creditLimit; const isArmed = armed === c.id;
       const cashW = Math.max(0, c.cash) / max * 100; const assetW = Math.max(0, c.assetValue) / max * 100;
-      const take = canBuy && !you && c.active ? `<div class="take"><small>${c.distressed ? 'Short of cash, so it is for sale at asset value.' : 'Healthy, so its owners want a hostile premium.'}</small>
-        <button data-confirm="${c.id}" class="${isArmed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. Its cash or debt is counted in the price.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : isArmed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></div>` : '';
+      const take = canBuy && !you && c.active ? `<div class="take"><small>${c.distressed ? 'Short of cash, so it is for sale at asset value.' : 'Healthy, so its owners want a hostile premium.'} ${c.cash < 0 ? `You pay its owners ${money(c.ownersPrice)} and take on its debt of ${money(-c.cash)}.` : `Its ${money(c.cash)} in cash comes with it.`}${c.orders && !c.sites && !c.batteries ? ` It has nothing working yet, but ${c.orders} on order.` : ''} ${TAKEOVER.staffOffered} of its people offer to join you without a hiring fee.</small>
+        <button data-confirm="${c.id}" class="${isArmed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. The amount is everything you pay, its debt included.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : isArmed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></div>` : '';
       return `<div class="rival${gone ? ' gone' : ''}${you ? ' you' : ''}"><span class="rank">${gone ? '–' : i + 1}</span><div class="rbody">
         <div class="rhead"><b><i class="dot" style="background:${col}"></i>${esc(c.name)}${you ? ' <small>(you)</small>' : ''}</b><span class="rval">${c.acquiredBy ? `bought by ${esc(c.acquiredBy)}` : c.bankrupt ? 'bankrupt' : money(c.value)}</span></div>
         ${gone ? '' : `<div class="vbar" title="Cash ${money(c.cash)} · contracts, batteries and orders ${money(c.assetValue)}"><i style="width:${cashW.toFixed(1)}%;background:${col}"></i><i class="as" style="width:${assetW.toFixed(1)}%;background:${col}"></i></div>
@@ -93,9 +93,9 @@ export function createTeam(send: (m: ToWorker) => void): Sheet {
         return `<div class="trow">${roleBadge(m.role)}<div class="tb"><b>${memberTitle(m)}${traitChip(m.trait)}${m.sour ? '<i class="trait t-sour" title="Was refused a raise and may leave">Unhappy</i>' : ''}</b><small>${brings(m).join(' · ')}</small></div><span class="tsal">${yr(m.salary)}</span>${can ? confirm(`dismiss:${m.id}`, 'Dismiss', `Confirm · ${money(sev)} severance`, room(sev) ? '' : 'No credit for the severance', `Costs ${TEAM.severanceMonths} months of pay`) : '<span></span>'}</div>`; }).join('');
     const block = p.payFrozen ? 'Not while salaries are frozen' : '';
     const cands = p.candidates.map((c) => { const off = !can ? 'Not available' : block || (room(c.fee) ? '' : 'No credit'); const R = ROLES[c.role];
-      return `<div class="cand r-${c.role}"><div class="ch">${roleBadge(c.role, 'big')}<div><b>${R.label}</b><span>${c.level === 'senior' ? 'Senior' : 'Junior'}${traitChip(c.trait)}</span></div></div>
+      return `<div class="cand r-${c.role}"><div class="ch">${roleBadge(c.role, 'big')}<div><b>${R.label}</b><span>${c.level === 'senior' ? 'Senior' : 'Junior'}${traitChip(c.trait)}</span></div></div>${c.from ? `<small class="tr from">From ${esc(c.from)}. Offers to stay until ${new Date(Date.UTC(START_YEAR, 0, 1) + (c.untilHour ?? 0) * 3600_000).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}.</small>` : ''}
         <ul>${brings(c).map((x) => `<li>${x}</li>`).join('')}</ul>${c.trait !== 'steady' ? `<small class="tr">${TRAITS[c.trait].blurb}</small>` : ''}
-        <div class="cf"><span><small>Salary</small><b>${yr(c.salary)}</b></span><button data-do="hire:${c.id}" ${off ? 'disabled' : ''} title="${esc(off)}">${off ? esc(off) : `<b>Hire</b><small>${money(c.fee)} fee</small>`}</button></div></div>`; }).join('');
+        <div class="cf"><span><small>Salary</small><b>${yr(c.salary)}</b></span><button data-do="hire:${c.id}" ${off ? 'disabled' : ''} title="${esc(off)}">${off ? esc(off) : `<b>Hire</b><small>${c.fee ? `${money(c.fee)} fee` : 'no fee'}</small>`}</button></div></div>`; }).join('');
     const all = `<div class="cand r-all"><div class="ch">${roleBadge('all', 'big')}<div><b>All-rounder</b><span>Always available</span></div></div>
         <ul><li>Runs as much portfolio as one founder</li><li>Signs ${FINANCE.recruitsPerStaffPerMonth} contracts a month</li></ul>
         <div class="cf"><span><small>Salary</small><b>${yr(FINANCE.staffCostPerYear)}</b></span><button data-do="staff:1" ${can && !p.payFrozen ? '' : 'disabled'} title="${esc(block)}">${p.payFrozen ? esc(block) : '<b>Hire</b><small>no fee</small>'}</button></div></div>`;

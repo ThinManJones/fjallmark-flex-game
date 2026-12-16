@@ -84,7 +84,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
   function reading(t: Tender | undefined): string {
     if (!t) return '<div class="reading note">No tender held yet.</div>';
     const me = t.offers.find((o) => o.company === 'player');
-    const rows = [...t.offers].sort((a, b) => a.bid - b.bid).map((o) => `<tr class="${o.company === 'player' ? 'me' : ''}"><td>${esc(o.company === 'player' ? 'You' : o.name)}</td><td>${o.offeredMw.toFixed(1)}</td><td>${pct(o.bid)}</td><td>${o.wonMw.toFixed(1)}</td></tr>`).join('');
+    const rows = [...t.offers].sort((a, b) => a.bid - b.bid).map((o) => `<tr class="${o.company === 'player' ? 'me' : ''}"><td>${esc(o.company === 'player' ? 'You' : o.name)}</td><td>${o.offeredMw.toFixed(1)} MW</td><td>${pct(o.bid)}</td><td>${o.wonMw.toFixed(1)} MW</td></tr>`).join('');
     let line = '<div class="reading">You did not offer anything.</div>';
     if (me && me.offeredMw > 0.01) {
       const winners = t.offers.filter((o) => o.company !== 'player' && o.wonMw > 0.01).sort((a, b) => a.bid - b.bid);
@@ -100,7 +100,7 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
       }
       else line = `<div class="reading bad">You bid ${pct(me.bid)} and lost${winners.length ? ` to ${winners.map((w) => `${esc(w.name)} at ${pct(w.bid)}`).join(' and ')}` : ''}. Those megawatts earn nothing from this product this season.</div>`;
     }
-    return `<table><tr><th>${t.year} tender</th><th>Offered MW</th><th title="Bid price as a share of the ceiling price: lower is cheaper">Bid, % of ceiling</th><th>Won MW</th></tr>${rows || '<tr><td colspan="4" class="zero">No offers.</td></tr>'}</table>${line}`;
+    return `<table><tr><th>${t.year} tender</th><th>Offered</th><th title="Bid price as a share of the ceiling price: lower is cheaper">Bid</th><th>Won</th></tr>${rows || '<tr><td colspan="4" class="zero">No offers.</td></tr>'}</table>${line}`;
   }
 
   function tenderCard(s: Snapshot, market: 'winter' | 'local', key: string, title: string, sub: string, needMw: number, ceiling: number, myMw: number): string {
@@ -110,11 +110,11 @@ export function createMarkets(send: (m: ToWorker) => void): { open(): void; clos
       <div class="kv"><span>Ceiling price</span><b>${money(ceiling)} / MW / season</b></div>
       ${market === 'winter' ? `<div class="kv"><span>Most one company may win</span><b>${(needMw * WINTER_RESERVE.maxShare).toFixed(1)} MW</b></div><div class="kv"><span>Fjällkraft's reserve plants bid</span><b>${(() => { const inc = last?.offers.find((o) => o.company === 'incumbent'); return inc ? `${pct(inc.bid)} last time` : 'unknown, about 85%'; })()}</b></div>` : ''}
       <div class="kv"><span>You have assigned</span><b>${myMw.toFixed(1)} MW</b></div>
-      <input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${market}:${key}" data-ceiling="${ceiling}" data-mw="${myMw}" aria-label="Bid as a share of the ceiling price">
-      <div class="bidline"><span>Your bid</span><b data-bidtext>${bidText(level, ceiling, myMw)}</b></div>
+      <input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${market}:${key}" data-ceiling="${ceiling}" data-mw="${market === 'winter' ? Math.min(myMw, needMw * WINTER_RESERVE.maxShare) : Math.min(myMw, needMw)}" aria-label="Bid as a share of the ceiling price">
+      <div class="bidline"><span>Your bid</span><b data-bidtext>${bidText(level, ceiling, market === 'winter' ? Math.min(myMw, needMw * WINTER_RESERVE.maxShare) : Math.min(myMw, needMw))}</b></div>
       ${reading(last)}</div>`;
   }
-  const bidText = (level: number, ceiling: number, mw: number) => `${pct(level)} · ${money(level * ceiling)} / MW${mw > 0.01 ? ` · ${money(level * ceiling * mw)} if all wins` : ''}`;
+  const bidText = (level: number, ceiling: number, mw: number) => `${pct(level)} · ${money(level * ceiling)} / MW${mw > 0.01 ? ` · at most ${money(level * ceiling * mw)} for ${mw.toFixed(1)} MW` : ''}`;
 
   function tenders(s: Snapshot, gs: Group[]): string {
     const next = `November ${s.month < 10 ? s.year : s.year + 1}`;

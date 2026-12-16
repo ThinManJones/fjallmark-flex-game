@@ -22,7 +22,7 @@ export interface PlayerSnap { manual: boolean; /** Founders and all-rounders. */
   bids: { winter: Record<'FM3' | 'FM4', number>; local: Record<string, number> };
   /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
   locked: Record<string, Record<AssetType, boolean>>;
-  research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
+  techLeader?: number; research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; /** Running totals for the end-of-run summary. */ stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number; clawbacks: number }; /** Market autopilot: whether the company has the tool, and whether it is switched on. */ autopilot: { has: boolean; on: boolean }; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
 export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
   /** Last year's highest transformer loading (1 = at limit) and the income multiplier it gives peak shaving (0.1 to 2). */
@@ -42,7 +42,7 @@ export interface TownSnap { id: string; demandMw: number; limitMw: number; marke
   /** The player's sites and batteries here that are signed or ordered but not yet earning. */
   pendingMine: Record<AssetType, number> }
 export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number; /** Cash plus what contracts, batteries and orders would fetch, kr: the league table ranks by it. */ value: number; /** What the contracts, batteries and orders alone would fetch, kr. */ assetValue: number; startYear: number;
-  /** Short of cash: the player can buy this rival for takeoverPrice (kr). */ distressed: boolean; takeoverPrice: number; /** Name of the company that bought it; it no longer trades. */ acquiredBy?: string }
+  /** Short of cash: the player can buy this rival for takeoverPrice (kr). */ distressed: boolean; /** All the buyer pays: owners' price plus debt taken on. */ takeoverPrice: number; ownersPrice: number; /** Sites and batteries on order, not yet working. */ orders: number; /** Name of the company that bought it; it no longer trades. */ acquiredBy?: string }
 export interface Snapshot {
   /** The game stopped by itself because an event needs the player's decision. */
   autoPaused?: boolean;

@@ -229,7 +229,11 @@ export const FAULTS: FaultSpec[] = [
     third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.8, okDays: 0, failDays: 9 } },
 ];
 /** Buying a rival, and rivals bidding for a company that is deep in bank credit. */
+/** Reward for a hand-run company that holds every technology: a one-off grant, and a lasting lift on market income. */
+export const RESEARCH_BONUS = { grant: 1_500_000, market: 0.05 };
 export const TAKEOVER = {
+  /** People of a bought company who offer to stay: hired without a fee within this many days. */
+  staffOffered: 2, staffDays: 90,
   /** A rival with less cash than this is in distress and can be bought at asset value. */
   distressCash: 2_000_000,
   /** Share of the signing cost a contract is worth to a buyer; batteries count at resale value. */
@@ -311,7 +315,7 @@ export const TRAITS: Record<Trait, { label: string; blurb: string; power: number
   steady: { label: 'Steady', blurb: 'No surprises.', power: 1, quit: 1, asks: 1 },
 };
 export interface Member { id: number; role: Role; level: Level; trait: Trait; /** kr per year. */ salary: number; ops: number; signs: number; market: number; fees: number; sinceHour: number; /** Hour of the last raise, bonus or refusal. */ askedHour: number; /** Was refused a raise and stayed. */ sour?: boolean; /** Salary when hired, kr per year. */ hired?: number }
-export interface Candidate extends Omit<Member, 'sinceHour' | 'askedHour' | 'sour' | 'hired'> { /** One-off cost of hiring, kr. */ fee: number }
+export interface Candidate extends Omit<Member, 'sinceHour' | 'askedHour' | 'sour' | 'hired'> { /** One-off cost of hiring, kr. */ fee: number; /** Came with a company that was taken over, and waits until this hour. */ from?: string; untilHour?: number }
 export const TEAM = {
   /** Candidates on offer at a time; the list is renewed every month. */
   candidates: 3, seniorChance: 0.35, salarySpread: 0.1, juniorSalary: 0.8, seniorSalary: 1.3,
