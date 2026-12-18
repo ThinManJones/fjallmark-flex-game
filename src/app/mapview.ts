@@ -2,6 +2,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { BACKBONE, HUBS, TOWNS, WORLD } from '../sim/data.ts';
 import { PAINT, paintTerrain } from './terrain.ts';
+import { bakedFits, loadBaked } from './bakedTerrain.ts';
 import { Ambient, type Roof } from './ambient.ts';
 import type { Snapshot } from './protocol.ts';
 
@@ -59,8 +60,11 @@ export class MapView {
       const w = new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' });
       w.onmessage = (e) => { ok(e.data); w.terminate(); }; w.onerror = (e) => { fail(e); w.terminate(); }; w.postMessage({ scale });
     });
-    const painted: { land: HTMLCanvasElement | ImageBitmap; snow: HTMLCanvasElement | ImageBitmap } = typeof OffscreenCanvas === 'undefined' ? paintTerrain(scale) : await offPage().catch(() => paintTerrain(scale));
-    console.info(`terrain painted in ${(performance.now() - t0).toFixed(0)} ms`);
+    const paint = async (): Promise<{ land: HTMLCanvasElement | ImageBitmap; snow: HTMLCanvasElement | ImageBitmap | Promise<ImageBitmap> }> => (typeof OffscreenCanvas === 'undefined' ? paintTerrain(scale) : await offPage().catch(() => paintTerrain(scale)));
+    // The picture baked ahead of time loads in a fraction of the time it takes to paint; painting stays as the fallback.
+    const width = Math.round((PAINT.x1 - PAINT.x0) * scale);
+    const painted = bakedFits() ? await loadBaked(width).catch((e) => { console.warn('baked terrain failed, painting instead', e); return paint(); }) : await paint();
+    console.info(`terrain ${bakedFits() ? 'loaded' : 'painted'} in ${(performance.now() - t0).toFixed(0)} ms`);
     await this.app.init({ resizeTo: el, antialias: true, background: 0x2c4759, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
     el.appendChild(this.app.canvas); this.el = el;
     const { land, snow } = painted;
@@ -68,7 +72,9 @@ export class MapView {
     // Mipmaps keep the fine texture smooth, not grainy, when the whole map is in view.
     const smoothTex = (c: HTMLCanvasElement | ImageBitmap) => { const t = Texture.from(c); t.source.autoGenerateMipmaps = true; t.source.scaleMode = 'linear'; t.source.mipmapFilter = 'linear'; t.source.maxAnisotropy = 4; return t; };
     const landSprite = place(new Sprite(smoothTex(land)));
-    this.snowSprite = place(new Sprite(smoothTex(snow))); this.snowSprite.alpha = 0;
+    this.snowSprite = place(new Sprite(snow instanceof Promise ? Texture.EMPTY : smoothTex(snow))); this.snowSprite.alpha = 0;
+    // A snow layer that arrives later fades in from nothing rather than popping in.
+    if (snow instanceof Promise) snow.then((b) => { this.snowSprite.texture = smoothTex(b); place(this.snowSprite); this.snowiness = 0; }).catch(() => {});
     this.drawSettlements();
     // The ambient layer sits in four places: on the ground, between the towns and the grid, over the nodes, and in screen space under the labels.
     const amb = this.ambient = new Ambient(this.roofs);
