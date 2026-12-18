@@ -26,14 +26,17 @@ export type Action =
   | { type: 'respond'; id: number; choice: string }
   | { type: 'autoAssign'; on: boolean }
   | { type: 'takeover'; target: string }
-  | { type: 'lobby'; reform: D.ReformId; direction: 'faster' | 'slower' };
+  | { type: 'lobby'; reform: D.ReformId; direction: 'faster' | 'slower' }
+  | { type: 'market'; town: string; kind: D.MarketingKind };
 
 /** A customer that has an offer from a rival and moves there at deadlineHour unless the company keeps it. 'fatigue': it was called so often that it is hard to persuade. */
 export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number }
 
 export type Bot = (sim: Simulation, me: Company) => Action[];
 
-export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying', 'grants'] as const;
+export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying', 'marketing', 'grants'] as const;
+/** One company's marketing in one town. Hours, except doorsMonth (year × 12 + month). */
+export interface TownMarketing { loyalUntil: number; brandUntil: number; doorsMonth: number; doorsLeft: number; next: Partial<Record<D.MarketingKind, number>> }
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
 export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
@@ -91,6 +94,8 @@ export interface Company {
   techLeader?: number;
   /** Goals from the board (hand-run company only): open goals, ids met, ids ever offered, and lasting perks won. */
   goals?: Goal[]; goalsDone?: string[]; goalsTried?: string[]; perks?: Perk;
+  /** Marketing per town (hand-run company): until when each effect lasts, door-to-door signings left this month, and when each option may be used again. Missing in saves from before marketing. */
+  marketing?: Record<string, TownMarketing>;
   /** Difficulty levers: multipliers on income and event prices, and extra bank credit. */
   ease: { income: number; events: number; credit: number; fees: number };
   bot?: Bot;
@@ -249,6 +254,24 @@ export class Simulation {
   /** Extra income from tenders, reserves and trading thanks to market experts. */
   marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0); }
   /** What a signing fee or a lobbying round costs, as a share of the list price. */
+  /** A company's marketing in a town, created on first use. */
+  marketing(c: Company, town: string): TownMarketing { const m = (c.marketing ??= {}); return (m[town] ??= { loyalUntil: 0, brandUntil: 0, doorsMonth: -1, doorsLeft: 0, next: {} }); }
+  loyal(c: Company, town: string): boolean { return !c.bot && (c.marketing?.[town]?.loyalUntil ?? 0) > this.hour; }
+  branded(c: Company, town: string): boolean { return !c.bot && (c.marketing?.[town]?.brandUntil ?? 0) > this.hour; }
+  /** Signings a door-to-door campaign still allows in this town this month, beyond the team's capacity. */
+  doorsLeft(c: Company, town: string): number { const m = c.marketing?.[town]; return m && m.doorsMonth === this.monthIndex ? m.doorsLeft : 0; }
+  /** What a marketing option costs this company now. */
+  marketingCost(c: Company, kind: D.MarketingKind): number { return Math.round((D.MARKETING[kind].cost * this.feeFactor(c)) / 1000) * 1000; }
+  /** Why a marketing option cannot be bought in a town now, or '' if it can. */
+  marketingBlock(c: Company, town: string, kind: D.MarketingKind): string {
+    const M = D.MARKETING[kind]; const m = c.marketing?.[town];
+    if (c.bot) return 'not for scripts';
+    if ((m?.next[kind] ?? 0) > this.hour) return 'used recently';
+    if (M.needsCustomers && !D.ASSET_TYPES.some((a) => a !== 'battery' && c.holdings[town][a] > 0)) return 'no customers here';
+    if (kind === 'doors' && this.freeSites(town, 'industry') + this.freeSites(town, 'freezer') + (this.year >= D.ASSETS.heatpump.firstYear ? this.freeSites(town, 'heatpump') : 0) + (this.year >= D.ASSETS.ev.firstYear ? this.freeSites(town, 'ev') : 0) <= 0) return 'nobody left to sign';
+    if (c.cash - this.marketingCost(c, kind) < -this.creditLimit(c)) return 'no credit';
+    return '';
+  }
   feeFactor(c: Company): number { return c.ease.fees * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
   private salesOdds(c: Company): number { return Math.min(D.TEAM.salesOddsMax, c.team.filter((m) => m.role === 'sales').length * D.TEAM.salesOdds); }
   hasRole(c: Company, role: D.Role): boolean { return c.team.some((m) => m.role === role); }
@@ -498,7 +521,7 @@ export class Simulation {
         this.say('company', `The ${label} in ${name} stays with you after you matched the offer.`); return true;
       }
       c.negotiations.splice(i, 1);
-      if (a.choice === 'talk' && this.rng.chance(Math.min(0.95, D.RETENTION.talkChance[n.reason] + this.salesOdds(c)))) { this.say('company', `You talked the ${label} in ${name} into staying.`); return true; }
+      if (a.choice === 'talk' && this.rng.chance(Math.min(0.95, D.RETENTION.talkChance[n.reason] + this.salesOdds(c) + (this.loyal(c, n.town) ? D.MARKETING_EFFECT.loyalTalk : 0)))) { this.say('company', `You talked the ${label} in ${name} into staying.`); return true; }
       this.leave(c, n, a.choice === 'talk' ? 'The talks failed.' : 'You let them go.'); return true;
     }
     if (a.type === 'poach') {
@@ -530,11 +553,14 @@ export class Simulation {
     const cap = this.signCap(c);
     if (a.type === 'recruit') {
       const spec = D.ASSETS[a.asset];
-      const n = Math.min(a.count, this.freeSites(a.town, a.asset), cap - c.recruitsThisMonth);
+      const doors = this.doorsLeft(c, a.town);
+      const n = Math.min(a.count, this.freeSites(a.town, a.asset), Math.max(0, cap - c.recruitsThisMonth) + doors);
       if (this.year < spec.firstYear || n <= 0) return false;
-      const cost = n * spec.recruitCost * this.feeFactor(c);
+      const cost = n * spec.recruitCost * this.feeFactor(c) * (this.branded(c, a.town) ? D.MARKETING_EFFECT.brandFees : 1);
       if (c.cash - cost < -this.creditLimit(c)) return false;
-      c.cash -= cost; this.book(c, 'recruit', -cost); c.recruitsThisMonth += n;
+      // A door-to-door campaign's signings are used first, so the team keeps its own for other towns.
+      const fromDoors = Math.min(n, doors); if (fromDoors) this.marketing(c, a.town).doorsLeft -= fromDoors;
+      c.cash -= cost; this.book(c, 'recruit', -cost); c.recruitsThisMonth += n - fromDoors;
       c.pipeline.push({ town: a.town, asset: a.asset, count: n, startHour: this.hour, readyHour: this.hour + this.leadMonthsFor(c, a.asset) * 730 }); return true;
     }
     if (a.type === 'release') {
@@ -564,6 +590,20 @@ export class Simulation {
       this.absorb(c, target); target.acquiredBy = c.name;
       if (!c.bot) { const T = D.TAKEOVER; for (let i = 0; i < T.staffOffered; i++) c.candidates.unshift({ ...this.candidate(), fee: 0, from: target.name, untilHour: this.hour + T.staffDays * 24 }); } c.stats.takeovers.push(target.name);
       this.say('company', `${c.name} ${hostile ? 'wins a hostile bid for' : 'buys the struggling'} ${target.name} for ${(price / 1e6).toFixed(1)} Mkr and takes over ${mw.toFixed(1)} MW.`);
+      return true;
+    }
+    if (a.type === 'market') {
+      if (!D.MARKETING[a.kind] || !D.TOWNS.some((t) => t.id === a.town) || this.marketingBlock(c, a.town, a.kind)) return false;
+      const M = D.MARKETING[a.kind]; const cost = this.marketingCost(c, a.kind); const m = this.marketing(c, a.town); const E = D.MARKETING_EFFECT; const name = this.town(a.town).spec.name;
+      c.cash -= cost; this.book(c, 'marketing', -cost); m.next[a.kind] = this.hour + M.cooldownMonths * 730;
+      if (a.kind === 'doors') { m.doorsMonth = this.monthIndex; m.doorsLeft = E.doorsSigns; }
+      if (a.kind === 'meeting') m.loyalUntil = this.hour + M.months * 730;
+      if (a.kind === 'sponsor') m.brandUntil = this.hour + M.months * 730;
+      if (a.kind === 'partner') c.ops.goodwill[a.town] = Math.min(1, (c.ops.goodwill[a.town] ?? 0) + E.partnerGoodwill);
+      this.say('company', a.kind === 'doors' ? `Your people go door to door in ${name}: up to ${E.doorsSigns} more customers can sign there this month.`
+        : a.kind === 'meeting' ? `The town meeting in ${name} fills the hall. Your customers there feel looked after for a year.`
+          : a.kind === 'sponsor' ? `${c.name} now sponsors the club in ${name}. Signing customers there is cheaper for two years.`
+            : `You and the grid company in ${name} publish a joint study. Its goodwill there is now ${Math.round((c.ops.goodwill[a.town] ?? 0) * 100)}%.`);
       return true;
     }
     if (a.type === 'lobby') {
@@ -624,7 +664,8 @@ export class Simulation {
     if (this.hour % HOURS_PER_YEAR === 0) this.year = D.START_YEAR + this.hour / HOURS_PER_YEAR;
   }
 
-  private book(c: Company, key: LedgerKey, amount: number): void { (c.ledger[this.year] ??= emptyLedger())[key] += amount; }
+  // A ledger from a save made before a key existed lacks it: start that key at zero.
+  private book(c: Company, key: LedgerKey, amount: number): void { const l = (c.ledger[this.year] ??= emptyLedger()); l[key] = (l[key] ?? 0) + amount; }
   private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && (c.team.length || c.techLeader) && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
   private attr(c: Company, townId: string, asset: AssetType, amount: number): void { c.perf[townId][asset].thisYear += amount; }
   private reliability(c: Company, asset: AssetType): number {
@@ -989,7 +1030,7 @@ export class Simulation {
         if (p.readyHour > this.hour) { still.push(p); continue; }
         const name = this.town(p.town).spec.name; const label = D.ASSETS[p.asset].label.replace(/ \(.*/, '').toLowerCase();
         if (p.repair) { c.holdings[p.town][p.asset] += p.count; if (!c.bot && !p.quiet) this.say('ops', `${p.count === 1 ? 'The' : 'The ' + p.count} ${label}${p.count === 1 ? '' : 's'} in ${name} ${p.count === 1 ? 'is' : 'are'} back in service.`); continue; }
-        if (p.asset !== 'battery' && !p.retested && this.rng.chance(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1))) {
+        if (p.asset !== 'battery' && !p.retested && this.rng.chance(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1) * (this.branded(c, p.town) ? D.MARKETING_EFFECT.brandTests : 1))) {
           p.retested = true; p.readyHour = this.hour + D.QUALIFY.retestMonths * 730; still.push(p);
           if (!c.bot) this.say('company', `The ${label} in ${name} failed its prequalification test. A retest takes ${D.QUALIFY.retestMonths} months.`);
           continue;
@@ -1284,7 +1325,8 @@ export class Simulation {
       if (c.cash < 0) this.pay(c, 'interest', (c.cash * this.interestRate(c)) / 12);
       for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
         if (a === 'battery') continue;
-        const p = D.CHURN.basePerMonth + D.CHURN.perActivationHour * c.fatigue[a];
+        // A town meeting keeps a hand-run company's customers there loyal: rivals get through far less often.
+        const p = (D.CHURN.basePerMonth + D.CHURN.perActivationHour * c.fatigue[a]) * (this.loyal(c, t.id) ? D.MARKETING_EFFECT.loyalOffers : 1);
         let n = c.holdings[t.id][a];
         for (let i = c.holdings[t.id][a]; i > 0; i--) if (this.rng.chance(p)) n--;
         const lost = c.holdings[t.id][a] - n;

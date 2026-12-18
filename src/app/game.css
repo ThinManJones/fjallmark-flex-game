@@ -361,3 +361,16 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 .side .shareline { margin-top: 9px; padding-top: 8px; border-top: 1px solid #263632; } .side .shareline .sharebar { height: 7px; } .side .shareline .sharekey { margin-top: 5px; gap: 2px 10px; }
 .side .offer.c { padding: 6px 9px 6px 10px; margin-bottom: 4px; } .side .offer.c .os .ico { width: 12px; height: 12px; vertical-align: -1px; margin-right: 2px; }
 #townpanel h3 { margin: 8px 2px 4px; } #townpanel .phead { margin-bottom: 8px; padding-bottom: 8px; } #townpanel .card { padding-top: 8px; padding-bottom: 9px; }
+
+/* Town actions row and the marketing dialog. */
+.tacts { display: flex; gap: 6px; margin-top: 6px; } .tacts .rowlink { margin: 0; flex: 1; min-width: 0; padding: 7px 9px; } .tacts .rowlink span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rowlink .live { font-style: normal; font-size: 12px; color: var(--green); margin-left: 4px; }
+#towndlg[data-kind="marketing"] .sheet { width: min(560px, 94vw); } #towndlg .sheet h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 0 30px 6px 0; } #towndlg .lede { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 10px; }
+#towndlg .mstat { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; padding: 7px 10px; background: #0d1514; border: 1px solid var(--card-line); border-radius: 6px; font-size: 13.5px; color: var(--muted); } #towndlg .mstat b { color: var(--paper); }
+.mkt { display: flex; align-items: center; gap: 10px; padding: 9px 10px; margin-bottom: 6px; background: var(--card); border: 1px solid var(--card-line); border-radius: 7px; }
+.mkt .aico { width: 22px; height: 22px; color: var(--amber); flex: none; align-self: flex-start; margin-top: 2px; } .mkt .mb { flex: 1; min-width: 0; } .mkt .mb b { font-size: 14.5px; }
+.mkt .ml { margin: 2px 0 0; font-size: 13px; color: var(--muted); font-style: italic; } .mkt .me { margin: 4px 0 2px; font-size: 13.5px; line-height: 1.4; } .mkt .mm { font-size: 12px; color: #8a9a90; }
+.mkt > button { flex: none; width: 84px; min-height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px; font-size: 13px; line-height: 1.2; white-space: normal; background: linear-gradient(#34463f, #27362f); }
+.mkt > button b { font-size: 14px; font-weight: 600; } .mkt > button small { color: var(--muted); font-size: 12px; } .mkt > button:not(:disabled):hover { background: linear-gradient(#4a4424, #3a3320); }
+.mkt.off > button { background: none; border-style: dashed; color: var(--muted); } .mkt.off .aico { color: var(--muted); }
+.mkt { padding: 8px 10px; margin-bottom: 5px; } .mkt .me { margin: 2px 0 1px; font-size: 13.5px; line-height: 1.35; }

@@ -1,9 +1,11 @@
-import type { AssetType, Candidate, Difficulty, Incident, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
+import type { AssetType, Candidate, Difficulty, Incident, MarketingKind, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation, ReformView } from '../sim/sim.ts';
 import type { GoalView } from '../sim/goals.ts';
 export type { ReformView } from '../sim/sim.ts';
-export interface PlayerSnap { manual: boolean; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number;
+/** The player's marketing in one town: what is running, door-to-door signings left this month, and each option's price and why it cannot be bought now ('' = it can). */
+export interface MarketingSnap { loyalUntil: number; brandUntil: number; doors: number; goodwill: number; options: Record<MarketingKind, { cost: number; block: string; nextHour: number }> }
+export interface PlayerSnap { manual: boolean; /** Marketing per town. */ marketing: Record<string, MarketingSnap>; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number;
   /** Hired specialists and this month's candidates; everyone employed; portfolio the team can run (in all-rounders); contracts it can sign a month; salaries per month, kr. */
   team: Member[]; candidates: Candidate[]; headcount: number; opsCap: number; signCap: number; wages: number;
   /** Share of the list price paid for signing and lobbying (1 = full price), and extra market income (0.08 = 8%). */
