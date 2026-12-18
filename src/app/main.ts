@@ -68,7 +68,7 @@ function buildChrome(): void {
     <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="sound-btn" class="icon-only" aria-haspopup="true" title="Music and sound: ${sound.isOn() ? 'on' : 'off'}" aria-label="Music and sound">${navIcon(sound.isOn() ? 'soundOn' : 'soundOff')}</button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
   const menu = document.createElement('div'); menu.id = 'menu';
   menu.innerHTML = `<label>${navIcon('who')}<span>Company run by</span><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label>
-    <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
+    <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="reports-btn">${navIcon('news')}Yearly reports</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
   document.body.appendChild(menu);
   const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
   bell = createBell($('bell-btn'), drawer);
@@ -107,6 +107,7 @@ function buildChrome(): void {
   ($('strategy') as HTMLSelectElement).value = strategy;
   $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; menu.className = ''; start(); });
   $('restart').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); if (speed) { speed = 0; send({ type: 'speed', hoursPerSecond: 0 }); paintButtons(); } intro(); });
+  $('reports-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); if (report.hasArchive()) report.openArchive(); else toast('No yearly report yet. Energibladet comes out every 1 January.', false, 4500); });
   $('scores-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); scores.open(); });
   $('menu-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('open'); $('menu-btn').classList.toggle('on', menu.classList.contains('open')); });
   window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu, #menu-btn')) { menu.className = ''; $('menu-btn').classList.remove('on'); } });
@@ -542,7 +543,7 @@ function intro(): void {
     if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace the saved ${saved.meta.name}? Press again`; return; }
     if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level);
     if (saved) clearSave();
-    el.remove(); started = true; seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
+    el.remove(); started = true; report.clearArchive(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   let level = difficulty;
