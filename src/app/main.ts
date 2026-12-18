@@ -1,7 +1,7 @@
 // Page wiring: top bar, town list, map overlays, side panel and the link to the simulation worker.
 import { initSound, sound, TRACKS } from './sound.ts';
-import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
-import type { AssetType, Difficulty } from '../sim/data.ts';
+import { ASSETS, MARKETING_EFFECT, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
+import type { AssetType, Difficulty, MarketingKind } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
@@ -16,7 +16,7 @@ import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts';
 import { createFloaters } from './floaters.ts';
-import { goalsCard, goalsSheet } from './goals.ts';
+import { goalsCard, goalsSheet } from './goals.ts'; import { marketingChips, marketingSheet } from './marketing.ts';
 import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -132,12 +132,13 @@ function buildChrome(): void {
     if (kind === 'policy') { policy.open(); policy.update(snap); return; }
     if (kind === 'team') { team.open(); team.update(snap); return; }
     if (kind === 'goals') { goals.open(); goals.update(snap); return; }
-    if (kind === 'poachopen') { poachTown = a; renderPoach(); return; }
+    if (kind === 'dlg') { dlg = { kind: a as 'poach' | 'marketing', town: b2 }; renderTownDialog(); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
       : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1 }
       : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1 }
       : kind === 'release' ? { type: 'release', town: a, asset: b2 as 'industry', count: 1 }
       : kind === 'poach' ? { type: 'poach', from: b3, town: a, asset: b2 as 'industry' }
+      : kind === 'market' ? { type: 'market', town: a, kind: b2 as MarketingKind }
       : { type: 'recruit', town: a, asset: b2 as 'industry', count: 1 };
     // An order that would take the company past its credit limit before it earns needs a second press.
     const risk = b.dataset.risk;
@@ -223,6 +224,7 @@ function announce(s: Snapshot): void {
     toast(r.ok && e ? e.text : fail, !r.ok, 5000); return;
   }
   if (a.type === 'takeover') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that takeover.', !r.ok, 6000); return; }
+  if (a.type === 'market') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'That campaign could not be paid for here now.', !r.ok, 5000); if (r.ok) sound.play('coin'); return; }
   if (a.type === 'lobby') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The lobbying could not be paid for, or the reform has already happened.', !r.ok, 6000); return; }
   if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Market autopilot research first.', !r.ok); return; }
   if (a.type === 'respond') { if (!r.ok) toast('You cannot afford that.', true, 5000); else resumeIfClear(s); return; }
@@ -238,7 +240,7 @@ function announce(s: Snapshot): void {
 }
 
 const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
-  ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['capex', 'Batteries bought'], ['grants', 'Board bonuses and grants']];
+  ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['capex', 'Batteries bought'], ['grants', 'Board bonuses and grants']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 function renderFinance(): void { drawFinance($('finance'), snap, financeOpen, renderFinance); }
 const gvClass = (v: number) => `gv${v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3}`;
@@ -421,21 +423,23 @@ function poachBlock(s: Snapshot, townId: string): string {
   }
   return rows;
 }
-/** The rivals' customers in a town, as one line that opens the offers dialog. */
-function poachLine(s: Snapshot, townId: string): string {
+/** One row under the offers: marketing in this town, and the rivals' customers here. Each opens its own dialog. */
+function townActions(s: Snapshot, townId: string): string {
   if (!s.player.manual || s.companies[0].bankrupt) return '';
   const t = s.towns.find((x) => x.id === townId)!; let n = 0;
   for (const c of s.companies) if (c.id !== 'player' && c.active) for (const a of ['industry', 'freezer', 'heatpump', 'ev'] as const) n += t.holdings[c.id]?.[a] ?? 0;
-  return n ? `<button class="rowlink" data-act="poachopen:${townId}">${icon('handshake')}<span>${n} ${n === 1 ? 'customer' : 'customers'} here with rivals</span><b>Make an offer ›</b></button>` : '';
+  const live = marketingChips(s, townId);
+  return `<div class="tacts"><button class="rowlink" data-act="dlg:marketing:${townId}" title="${esc(live.join(' · ') || 'Campaigns that win, keep and cheapen customers here')}">${icon('news')}<span>Marketing${live.length ? ` <i class="live">${live.length} running</i>` : ''}</span><b>›</b></button>${n ? `<button class="rowlink" data-act="dlg:poach:${townId}" title="Make offers to rivals' customers here">${icon('handshake')}<span>${n} with rivals</span><b>›</b></button>` : ''}</div>`;
 }
-let poachTown = '';
-function renderPoach(): void {
-  let el = document.getElementById('poach'); if (!el) { el = document.createElement('div'); el.id = 'poach'; el.className = 'modal'; document.body.appendChild(el);
-    el.addEventListener('pointerdown', (e) => { if (e.target === el || (e.target as HTMLElement).closest('[data-close]')) { poachTown = ''; renderPoach(); return; } onActRef?.(e); });
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && poachTown) { poachTown = ''; renderPoach(); } }); }
-  el.classList.toggle('open', !!poachTown && !!snap); if (!poachTown || !snap) return;
-  const rows = poachBlock(snap, poachTown); const name = TOWNS.find((t) => t.id === poachTown)!.name; const top = el.querySelector('.sheet')?.scrollTop ?? 0;
-  el.innerHTML = `<div class="sheet side"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('handshake')}Win customers from rivals, ${esc(name)}</h2><p class="lede">An offer costs part of a signing fee and may fail. A won customer switches to you after the notice period and keeps earning where it is.</p>${rows || '<div class="note">No rival customers here any more.</div>'}</div>`;
+let dlg: { kind: 'poach' | 'marketing'; town: string } | undefined;
+function renderTownDialog(): void {
+  let el = document.getElementById('towndlg'); if (!el) { el = document.createElement('div'); el.id = 'towndlg'; el.className = 'modal'; document.body.appendChild(el);
+    el.addEventListener('pointerdown', (e) => { if (e.target === el || (e.target as HTMLElement).closest('[data-close]')) { dlg = undefined; renderTownDialog(); return; } onActRef?.(e); });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) { dlg = undefined; renderTownDialog(); } }); }
+  el.classList.toggle('open', !!dlg && !!snap); if (!dlg || !snap) return;
+  const name = TOWNS.find((t) => t.id === dlg!.town)!.name; const top = el.querySelector('.sheet')?.scrollTop ?? 0;
+  const body = dlg.kind === 'marketing' ? marketingSheet(snap, dlg.town) : `<h2>${icon('handshake')}Win customers from rivals, ${esc(name)}</h2><p class="lede">An offer costs part of a signing fee and may fail. A won customer switches to you after the notice period and keeps earning where it is.</p>${poachBlock(snap, dlg.town) || '<div class="note">No rival customers here any more.</div>'}`;
+  el.dataset.kind = dlg.kind; el.innerHTML = `<div class="sheet side"><button class="x" data-close aria-label="Close">${icon('x')}</button>${body}</div>`;
   el.querySelector('.sheet')!.scrollTop = top;
 }
 let onActRef: ((e: PointerEvent) => void) | undefined;
@@ -452,10 +456,12 @@ function siteDots(mine: number, pend: number, free: number, total: number): stri
 function offers(s: Snapshot, townId: string): string {
   const t = s.towns.find((x) => x.id === townId)!; const p = s.player; const me = s.companies[0]; const mine = t.holdings.player;
   const room = (cost: number) => me.cash - cost >= -p.creditLimit;
+  // Marketing here: door-to-door signings beyond the team's, and the sponsorship's lower fees.
+  const mk = p.marketing?.[townId]; const doors = mk?.doors ?? 0; const brand = (mk?.brandUntil ?? 0) > s.hour;
   const rows = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => {
     const A = ASSETS[a]; const free = t.freeSites[a]; const total = TOWNS.find((x) => x.id === townId)!.sites[a];
-    const fee = A.recruitCost * p.feeFactor;
-    const why = me.bankrupt ? 'bankrupt' : s.year < A.firstYear ? `from ${A.firstYear}` : free <= 0 ? 'none left' : p.recruitsLeft <= 0 ? 'sales team busy' : !room(fee) ? 'no credit' : '';
+    const fee = A.recruitCost * p.feeFactor * (brand ? MARKETING_EFFECT.brandFees : 1);
+    const why = me.bankrupt ? 'bankrupt' : s.year < A.firstYear ? `from ${A.firstYear}` : free <= 0 ? 'none left' : p.recruitsLeft + doors <= 0 ? 'sales team busy' : !room(fee) ? 'no credit' : '';
     const pend = t.pendingMine[a];
     if (s.year < A.firstYear) return `<div class="offer locked" title="${esc(A.label)}: not on the market yet">${icon(a, 'aico')}<b>${short(A.label)}</b><span>from ${A.firstYear}</span></div>`;
     return offerCard({ ico: a, name: short(A.label), tip: A.label, mw: `${A.mw} MW`, est: t.estimate[a], lead: `${icon('clock')}~${leadMonths(a, s.year)} mo`,
@@ -466,7 +472,7 @@ function offers(s: Snapshot, townId: string): string {
   const battery = s.year < B.firstYear ? `<div class="offer locked" title="Grid batteries are not affordable yet">${icon('battery', 'aico')}<b>Grid battery</b><span>from ${B.firstYear}</span></div>` : offerCard({ ico: 'battery', name: 'Grid battery', tip: B.label, mw: '1 MW', est: t.estimate.battery, lead: `${icon('clock')}~${leadMonths('battery', s.year)} mo`,
     sub: `<span>${mine.battery ? `${mine.battery} here` : 'none here'}${coming(s, townId, 'battery')}</span>${!s.fastOpen ? `<span class="warnc" title="A battery earns little before the fast reserve opens">fast reserve ~${fastYear(s)}</span>` : ''}`,
     act: `battery:${townId}`, verb: 'Buy', cost: p.batteryPrice, why, risk: riskAttr(s, why, p.batteryPrice, leadMonths('battery', s.year)) });
-  return `${rows}${battery}${p.recruitsLeft <= 0 ? `<div class="note">Your team can sign ${p.signCap} contracts a month. A sales person signs far more than an all-rounder. <button class="link" data-act="team">Hire</button></div>` : ''}`;
+  return `${rows}${battery}${p.recruitsLeft + doors <= 0 ? `<div class="note">Your team can sign ${p.signCap} contracts a month. A sales person signs far more than an all-rounder. <button class="link" data-act="team">Hire</button></div>` : ''}`;
 }
 /** Sites of one type on their way in a town, in a few words; the progress bars are in Assets. */
 function coming(s: Snapshot, town: string, asset: string): string {
@@ -495,7 +501,7 @@ function renderPanel(s: Snapshot): void {
       <div class="shareline" title="Flexible megawatts in this town, by holder">${share}</div>
       ${sel.goodwill > 0 ? `<div class="meter-row" title="Goodwill with the grid company lifts your peak-shaving income here"><span>Goodwill</span><span class="meter good"><i style="width:${Math.round(sel.goodwill * 100)}%"></i></span><b class="pos">+${Math.round(sel.goodwill * 25)}%</b></div>` : ''}</div>
     <h3>${s.player.manual ? 'Sign flexible customers' : 'Unsigned flexible customers'}</h3>${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
-    ${poachLine(s, sel.id)}`;
+    ${townActions(s, sel.id)}`;
   el.scrollTop = key === panelKey ? top : 0; panelKey = key;
 }
 let panelKey = '';
@@ -509,7 +515,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
   if (snap.autoPaused) force = true;
   if (snap.autoPaused) { sound.play('alert'); resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
   map.setSnapshot(snap); floaters.update(snap); renderTop(snap); addEvents(snap); announce(snap); lastStaff = snap.player.staff; renderHud(snap);
-  const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); rivals.update(snap); policy.update(snap); team.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (poachTown) renderPoach(); }
+  const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); rivals.update(snap); policy.update(snap); team.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (dlg) renderTownDialog(); }
   scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap); advisor.update(snap);
 };
 buildChrome();

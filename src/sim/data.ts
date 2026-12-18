@@ -118,6 +118,16 @@ export const DSO = { connectionCapOverLimit: 1.08, reinforceAfterUnservedHours: 
 export const FINANCE = { startCash: 5_000_000, /** A company run by a person starts with more, to carry it to the first winter payout. */ handStartCash: 7_000_000, creditLimit: 5_000_000, /** The bank adds this share of what contracts and batteries are worth, re-rated once a year. */ creditAssetShare: 0.5, /** Yearly interest on used credit: from interestBase on the first krona to interestBase + interestSlope with the whole limit drawn. */ interest: 0.06, interestBase: 0.05, interestSlope: 0.05, staffCostPerYear: 700_000, overheadPerYear: 150_000, monthsBelowLimitToBankrupt: 3, sitesPerStaff: 15, mwPerStaff: 20, founders: 2, recruitsPerStaffPerMonth: 2 };
 export const CHURN = { basePerMonth: 0.004, perActivationHour: 0.0005 };
 /** Customers only leave for another company's offer. The holder can match it (always works), talk them round (a gamble) or let them go. */
+/** Marketing in one town, for the hand-run company: each option works on a different lever and has a cool-down before it can be repeated there. */
+export type MarketingKind = 'meeting' | 'sponsor' | 'partner' | 'doors';
+export const MARKETING_KINDS: MarketingKind[] = ['doors', 'meeting', 'sponsor', 'partner'];
+export const MARKETING: Record<MarketingKind, { label: string; lead: string; effect: string; cost: number; months: number; cooldownMonths: number; needsCustomers?: boolean }> = {
+  doors: { label: 'Door-to-door campaign', lead: 'Two weeks of knocking on factory gates and warehouse doors.', effect: 'Sign up to 4 more customers here this month, on top of what your team can sign.', cost: 100_000, months: 1, cooldownMonths: 6 },
+  meeting: { label: 'Town meeting and coffee', lead: 'An evening in the community hall: what flexibility is, and what it pays.', effect: 'For a year, rivals here tempt your customers about a third as often, and talking a wavering customer round works more often.', cost: 80_000, months: 12, cooldownMonths: 12, needsCustomers: true },
+  sponsor: { label: 'Sponsor the local club', lead: 'Your name on the ice-hockey shirts and the midsummer stage.', effect: 'For two years, signing fees here are 30% lower and fewer new customers fail their first test.', cost: 220_000, months: 24, cooldownMonths: 24 },
+  partner: { label: 'Joint study with the grid company', lead: 'Your analysts and theirs, one winter of data, one shared report.', effect: 'Goodwill with the grid company here rises by 35 points: peak-shaving income here goes up, fading as goodwill does.', cost: 300_000, months: 0, cooldownMonths: 12, needsCustomers: true },
+};
+export const MARKETING_EFFECT = { loyalOffers: 0.35, loyalTalk: 0.25, brandFees: 0.7, brandTests: 0.5, partnerGoodwill: 0.35, doorsSigns: 4 };
 export const RETENTION = { noticeMonths: 1, bonusShare: 0.5, talkChance: { offer: 0.5, fatigue: 0.3 } };
 /** Poaching a rival's customer: the offer costs this share of the normal signing cost, a failed offer loses failLossShare of it, and the switch takes switchMonths. */
 export const POACH = { costShare: 1.5, successChance: 0.6, failLossShare: 0.35, switchMonths: 1 };
