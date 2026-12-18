@@ -164,9 +164,10 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     // Megawatts above the limit cannot win: point at groups that could leave without costing a winning megawatt.
     let spare = ''; const over = myMw - cap;
     if (market === 'winter' && over > 0.01) {
-      const movable = mine.filter((g) => !g.locked && g.mw <= over + 0.01 && g.est.tariff !== null && g.est.tariff !== undefined).sort((a, b) => (b.est.tariff ?? 0) - (a.est.tariff ?? 0));
+      const movable = mine.filter((g) => !g.locked && g.best && g.best !== 'winter' && g.est.tariff !== null && g.est.tariff !== undefined).sort((a, b) => (b.est.tariff ?? 0) - (a.est.tariff ?? 0));
       const g = movable[0];
-      spare = `<div class="spare"><span><b>${over.toFixed(1)} MW too many.</b> One company may win ${cap.toFixed(1)} MW here, so the rest cannot earn.</span>${g && sentAssign.get(`${g.town}:${g.asset}`) !== 'tariff' ? `<button data-assign="${g.town}:${g.asset}:tariff" title="Takes effect next month">Move ${esc(g.name)} to tariff savings · ${signed((g.est.tariff ?? 0) * g.n)}/yr</button>` : ''}</div>`;
+      if (!movable.length) spare = `<div class="spare calm"><span><b>Only ${cap.toFixed(1)} of your ${myMw.toFixed(1)} MW can win here.</b> The rest sits idle this season, but the group still earns more here than anywhere else.</span></div>`;
+      else spare = `<div class="spare"><span><b>${over.toFixed(1)} MW too many.</b> One company may win ${cap.toFixed(1)} MW here, so the rest cannot earn.</span>${g && sentAssign.get(`${g.town}:${g.asset}`) !== 'tariff' ? `<button data-assign="${g.town}:${g.asset}:tariff" title="Takes effect next month">Move ${esc(g.name)} to tariff savings · ${signed((g.est.tariff ?? 0) * g.n)}/yr</button>` : ''}</div>`;
     }
     void gs;
     return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
