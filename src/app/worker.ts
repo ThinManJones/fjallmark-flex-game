@@ -1,10 +1,20 @@
 // Runs the simulation off the main thread and posts snapshots for drawing.
 import { newGame, PLAYER_BOTS } from '../sim/bots.ts';
 import * as D from '../sim/data.ts';
+import { goalPerks, goalViews } from '../sim/goals.ts';
 import type { Action, Simulation } from '../sim/sim.ts';
-import type { Snapshot, ToWorker } from './protocol.ts';
+import type { SaveMessage, Snapshot, ToWorker } from './protocol.ts';
+import { loadGame, saveGame } from '../sim/save.ts';
 
 let sim: Simulation | undefined; let seenIncident = 0; let seenOffer = 0; let seenOutcome = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
+/** Save state: the difficulty the run was started at, the month last saved, and whether the run has ended (its save is then dropped). */
+let difficulty: D.Difficulty = 'medium'; let savedMonth = -1; let ended = false; let keep = false;
+function autosave(force = false): void {
+  if (!sim || !manual || !keep) return; const me = sim.companies[0];
+  if (sim.finished || me.bankrupt || me.acquiredBy) { if (!ended) { ended = true; postMessage({ save: null } satisfies SaveMessage); } return; }
+  const k = sim.year * 12 + sim.month; if (!force && k === savedMonth) return; savedMonth = k;
+  postMessage({ save: saveGame(sim, difficulty) } satisfies SaveMessage);
+}
 const MONTH_START = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
 function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snapshot {
@@ -13,7 +23,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
   const events = s.events.slice(sent); sent = s.events.length;
   return {
     hour: s.hour, year: Math.min(s.year, D.END_YEAR), month: s.month, day: s.dayOfYear - MONTH_START[s.month] + 1, hourOfDay: s.hourOfDay, finished: s.finished,
-    temp: s.temp, wind: s.wind, price: { ...s.price }, loadRatio: { ...s.loadRatio },
+    temp: s.temp, wind: s.wind, price: { ...s.price }, loadRatio: { ...s.loadRatio }, crisis: s.crisis(),
     fastKrPerMwYear: s.fastPriceHour * 8760, fastSupplyMw: s.fastSupplyMw, fastOpen: s.reformOpen('fast'), localOpen: s.reformOpen('local'), reforms: s.reformList(),
     towns: s.towns.map((t) => {
       const freeSites = Object.fromEntries(smalls.map((a) => [a, s.year >= D.ASSETS[a].firstYear ? s.freeSites(t.spec.id, a) : 0]));
@@ -38,7 +48,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
       assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { ...me.assign[t.id], ...me.assignNext[t.id] }])) as Record<string, Record<D.AssetType, D.Product>>,
       assignNow: me.assign, bids: me.bids,
       locked: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.locked(me, t.id, a)]))])) as Record<string, Record<D.AssetType, boolean>>,
-      techLeader: me.techLeader, research: me.research, perf: me.perf, batteryResale: D.batteryResale(s.year), releaseFeeShare: D.RELEASE_FEE_SHARE, ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
+      goals: goalViews(s, me), goalsDone: me.goalsDone?.length ?? 0, goalPerks: goalPerks(me), techLeader: me.techLeader, research: me.research, perf: me.perf, batteryResale: D.batteryResale(s.year), releaseFeeShare: D.RELEASE_FEE_SHARE, ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
     tenders: s.tenders, winterCeiling: D.WINTER_RESERVE.krPerMwSeason, winterNeedMw: D.WINTER_RESERVE.mwBoughtByZone, research: s.researchView(me),
     result, events,
     ending: me.acquiredBy ? { kind: 'sold', buyer: me.acquiredBy, price: me.soldFor } : s.finished ? { kind: 'finished' } : undefined,
@@ -47,10 +57,21 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, m.difficulty ?? 'medium'); sent = 0; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
-  else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); seenOutcome = sim.companies[0].outcome?.id ?? seenOutcome; postMessage(snapshot(sim, { ok, action: m.action })); } }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; difficulty = m.difficulty ?? 'medium'; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, difficulty); sent = 0; ended = false; savedMonth = -1; keep = !!m.keep; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
+  else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); seenOutcome = sim.companies[0].outcome?.id ?? seenOutcome; postMessage(snapshot(sim, { ok, action: m.action })); if (ok && speed <= 0) autosave(true); } }
+  else if (m.type === 'load') {
+    try {
+      const r = loadGame(m.data); sim = r.sim; difficulty = r.meta.difficulty; manual = true; ended = false; keep = true; speed = 0; carry = 0;
+      // Older news is not replayed; decisions already on screen do not stop the clock again.
+      sent = Math.max(0, sim.events.length - 30); const me = sim.companies[0];
+      seenIncident = me.incidents.reduce((n, i) => Math.max(n, i.id), 0); seenOffer = me.negotiations.reduce((n, x) => Math.max(n, x.id), 0); seenOutcome = me.outcome?.id ?? 0;
+      savedMonth = sim.year * 12 + sim.month; postMessage(snapshot(sim));
+    } catch (err) { postMessage({ save: null, error: err instanceof Error ? err.message : String(err) } satisfies SaveMessage); }
+  }
+  else if (m.type === 'save') autosave(true);
   else if (m.type === 'dev') { if (import.meta.env.DEV && sim) { new Function('sim', 'D', m.fn)(sim, D); postMessage(snapshot(sim)); } }
-  else speed = m.hoursPerSecond;
+  // Pausing also saves, so a reload right after a pause loses nothing.
+  else { speed = m.hoursPerSecond; if (speed <= 0) autosave(true); }
 };
 
 setInterval(() => {
@@ -71,4 +92,5 @@ setInterval(() => {
     if (manual && (newest > seenIncident || offer > seenOffer || out !== seenOutcome)) { seenIncident = Math.max(seenIncident, newest); seenOffer = Math.max(seenOffer, offer); seenOutcome = out; stopped = true; speed = 0; carry = 0; break; }
   }
   const snap = snapshot(sim); if (stopped) snap.autoPaused = true; postMessage(snap);
+  autosave();
 }, 50);

@@ -4,7 +4,7 @@ import type { Snapshot } from './protocol.ts';
 type Ev = Snapshot['events'][number];
 type Company = Snapshot['companies'][number];
 
-const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Price trading']];
+const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Price trading'], ['grants', 'Board bonuses and grants']];
 const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['penalties', 'Penalties and incidents'], ['staff', 'Staff'], ['overhead', 'Office and systems'], ['upkeep', 'Service and upkeep'], ['interest', 'Interest'], ['recruit', 'Signing customers'], ['capex', 'Investments'], ['research', 'Research']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -19,6 +19,7 @@ const worth = (c: Company) => (c as { value?: number }).value ?? c.cash;
 interface Facts {
   year: number; me: string; ledger: Record<string, number>; income: number; costs: number; result: number; cash: number; cashBefore: number;
   coldest?: number; overload?: number; bankrupt: string[]; takeovers: string[]; openings: string[]; lost: number; penalties: number;
+  /** Late game: companies that entered the market this year (their announcements), and the energy crisis news of the year. */ entrants: string[]; crisis: string[];
   /** Place in the league table (1 = first), number of companies trading, and the name of the leader. */
   rank: number; of: number; leader: string; /** Rivals the player bought this year; research finished this year; customers won from rivals this year. */
   bought: string[]; research: string[]; won: number; mw: number; headcount: number; /** A rival still trading, for colour. */ rival?: string;
@@ -76,6 +77,13 @@ function headline(f: Facts): { head: string; story: string } {
       story: `${pick(f, 'sb', [`${n} was declared bankrupt during ${f.year}, and its customers are free to sign elsewhere.`, `The district court declared ${n} bankrupt in ${f.year}. Its contracts lapsed the same day.`, `${n} could not pay its bills in ${f.year}, and the administrator has released every customer.`, `After months of rumours, ${n} went bankrupt in ${f.year}. Its customers are on the market again.`])} ${own ? weather : mineAnd}` }; }
   if (f.bought.length) return { head: pick(f, 'hbuy', [`${f.me} buys ${f.bought[0]}`, `${f.bought[0]} swallowed by ${f.me}`, `${f.me} takes over ${f.bought[0]}`, `One sign comes down: ${f.bought[0]} is sold`]), story: `${f.takeovers[0] ?? ''} ${pick(f, 'sbuy', ['The staff at the bought company learned of it from this newspaper.', 'The competition authority looked at the deal for an afternoon and went home.', 'Customers will notice a new logo on the invoice and, it is hoped, nothing else.', 'The seller\'s owners are said to be relieved.'])} ${mine}`.trim() };
   if (f.takeovers.length) return { head: pick(f, 'hto', ['Takeover redraws the map', 'A rival changes hands', 'Fewer names on the league table', 'Consolidation reaches the valley']), story: `${f.takeovers[0]} ${mineAnd}` };
+  const peak = f.crisis.find((t) => /^Energy crisis:/.test(t));
+  if (peak) return { head: pick(f, 'hcrisis', ['Energy crisis grips the valley', 'Power at record prices', 'The winter the meters spun', 'Crisis: every megawatt counts']),
+    story: `${pick(f, 'scrisis', ['Wholesale power cost more this year than anyone in the trade has seen.', 'Prices in the south broke every record, and the reserve markets paid like never before.', 'It was the year flexibility stopped being a conference topic.', 'Households turned down the heat; the system operator paid whatever it took to keep the frequency.'])} ${mineAnd}` };
+  if (f.crisis.length && f.crisis.some((t) => /looming/.test(t))) return { head: pick(f, 'hlooming', ['Dry reservoirs, dear gas: a hard winter ahead', 'Prices climb as the reservoirs empty', 'Storm clouds over the power market']),
+    story: `${pick(f, 'slooming', ['A dry summer and dear gas on the continent sent prices climbing in the autumn.', 'The reservoirs ended the summer low, and the price curve turned steeply upward.', 'Traders speak of a crisis winter. The rest of us check our meters.'])} ${mineAnd}` };
+  if (f.entrants.length) { const n = f.entrants[0].split(' enters the market.')[0];
+    return { head: pick(f, 'hnew', [`${n} joins the race`, `A new name in the valley: ${n}`, `${n} enters with deep pockets`, `Newcomer ${n} sets up shop`]), story: `${f.entrants[0]} ${mineAnd}` }; }
   if (f.openings.length) return { head: pick(f, 'hop', ['A new market opens', 'New rules, new money', 'The rulebook grows a chapter', 'A door opens for flexibility', 'Reform arrives at last']), story: `${f.openings[0]} ${mineAnd}` };
   if (f.result < 0 && f.cash < 0) return { head: pick(f, 'hdebt', [`${f.me} ends the year in debt`, `Red ink at ${f.me}`, `${f.me} leans on the bank`, `A hard year leaves ${f.me} owing`]), story: `${mineAnd} ${weather}` };
   if ((f.overload ?? 0) >= 40) return { head: pick(f, 'hover', [`Transformers overloaded for ${f.overload} hours`, `${f.overload} hours over the limit`, `The grid ran hot for ${f.overload} hours`, `Overload: ${f.overload} hours and counting`]), story: `${weather} ${pick(f, 'sover', ['Energitillsynen has asked the grid companies to explain how they intend to get through next winter.', 'The grid companies say reinforcement is planned. They said so last year too.', 'Energitillsynen calls the figure "not a surprise", which is not the same as acceptable.', 'A transformer in the south was cooled with garden hoses for an evening, sources say.'])}` };
@@ -186,6 +194,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
       coldest: closing ? Number(closing[2]) : undefined, overload: closing ? Number(closing[3]) : undefined,
       bankrupt: names.filter((n) => seen.some((e) => e.text.includes(`${n} is declared bankrupt`))),
       takeovers: seen.filter((e) => /buys the struggling|wins a hostile bid for/.test(e.text)).map((e) => e.text),
+      entrants: seen.filter((e) => / enters the market\./.test(e.text)).map((e) => e.text), crisis: seen.filter((e) => e.kind === 'world' && /energy crisis/i.test(e.text)).map((e) => e.text),
       openings: [], lost: Math.max(0, s.player.stats.customersLost - lostAtStart), penalties: Math.max(0, -(ledger.penalties ?? 0)),
       rank: Math.max(1, trading.indexOf(me) + 1), of: Math.max(1, trading.length), leader: trading[0]?.name ?? me.name,
       bought: s.player.stats.takeovers.filter((n) => seen.some((e) => e.text.startsWith(me.name) && e.text.includes(n) && /buys the struggling|wins a hostile bid for/.test(e.text))),
@@ -200,7 +209,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
     const table = s.companies.filter((c) => c.active || c.bankrupt || !!c.acquiredBy || c === s.companies[0]).sort((a, b) => Number(a.bankrupt) - Number(b.bankrupt) || worth(b) - worth(a));
     const hasValue = s.companies.some((c) => (c as { value?: number }).value !== undefined);
     const fresh = s.research.filter((r) => r.availableFrom === f.year + 1 || r.standardFrom === f.year + 1);
-    const news = [...f.openings.map((t) => `<li>${esc(t)}</li>`), ...fresh.map((r) => `<li><b>${esc(r.name)}</b> ${r.standardFrom === f.year + 1 ? 'is now standard for every company' : 'can now be developed'}.</li>`)];
+    const news = [...f.crisis.map((t) => `<li>${esc(t)}</li>`), ...f.entrants.map((t) => `<li>${esc(t)}</li>`), ...f.openings.map((t) => `<li>${esc(t)}</li>`), ...fresh.map((r) => `<li><b>${esc(r.name)}</b> ${r.standardFrom === f.year + 1 ? 'is now standard for every company' : 'can now be developed'}.</li>`)];
     el.innerHTML = `<div class="sheet" role="dialog" aria-label="Annual report ${f.year}">
       <div class="mast"><h1>Fjällmarks Energiblad</h1><p>${esc(pick(f, 'tag', TAGLINES))}</p></div>
       <div class="dateline"><span>${pick(f, 'issue', ['New Year issue', 'Annual issue', 'First issue of the year', 'Year-end review'])}</span><span>1 January ${f.year + 1}</span><span>The year ${f.year} in review</span></div>

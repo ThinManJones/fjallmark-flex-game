@@ -6,7 +6,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
 const signed = (kr: number) => (kr < 0 ? '−' : '+') + money(Math.abs(kr));
 
-const INCOME: [string, string, string][] = [['winter', 'Winter peak reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Fast frequency reserve', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional agreements', '#5fd0c0'], ['arbitrage', 'Price trading', '#b79bff']];
+const INCOME: [string, string, string][] = [['winter', 'Winter peak reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Fast frequency reserve', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional agreements', '#5fd0c0'], ['arbitrage', 'Price trading', '#b79bff'], ['grants', 'Board bonuses and grants', '#e8d27a']];
 const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment, service and repairs'], ['recruit', 'Signing customers'], ['capex', 'Batteries, net of sales'], ['research', 'Research'], ['penalties', 'Penalties for failed delivery'], ['interest', 'Interest on overdraft']];
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth'];
 
@@ -85,7 +85,7 @@ function render(s: Snapshot): string {
     <div class="cols"><div><h3>League table</h3><table><tr><th></th><th class="l">Company</th><th>Cash</th><th>Portfolio</th><th class="l">Status</th></tr>${league}</table></div>
       <div><h3>Along the way</h3>
         <div class="kv"><span>Customers won from rivals</span><b>${st.customersWon ?? 0}</b></div><div class="kv"><span>Customers lost to rivals</span><b>${st.customersLost ?? 0}</b></div>
-        <div class="kv"><span>Operations events handled</span><b>${st.incidents ?? 0}</b></div><div class="kv"><span>Rivals taken over</span><b>${takeovers.length ? takeovers.map(esc).join(', ') : 'none'}</b></div>
+        <div class="kv"><span>Operations events handled</span><b>${st.incidents ?? 0}</b></div>${s.player.manual ? `<div class="kv"><span>Goals from the board met</span><b>${s.player.goalsDone ?? 0}</b></div>` : ''}<div class="kv"><span>Rivals taken over</span><b>${takeovers.length ? takeovers.map(esc).join(', ') : 'none'}</b></div>
         <div class="kv"><span>Research: ${mine} paid for, ${tech.length - Math.min(mine, tech.length)} had for free</span><b></b></div>
         <div class="chips">${tech.map((r) => `<span class="${r.state}">${esc(r.name)}</span>`).join('') || '<span class="muted">No technology in use.</span>'}</div></div></div>
     <div class="foot"><button class="primary" data-again>Play again</button><button data-close>Close and look at the map</button></div></div>`;

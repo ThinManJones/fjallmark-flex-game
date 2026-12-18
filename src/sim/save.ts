@@ -1,0 +1,59 @@
+// Saving and restoring a running game. The simulation is plain data apart from its random generators,
+// the bots that run the rivals, and the town specs it points at; those are rebuilt from a fresh game.
+import { newGame } from './bots.ts';
+import * as D from './data.ts';
+import { Rng } from './rng.ts';
+import type { Simulation } from './sim.ts';
+
+export { SAVE_VERSION, readSaveMeta, type SaveMeta } from './saveMeta.ts';
+import { SAVE_VERSION, type SaveMeta } from './saveMeta.ts';
+interface SaveFile { version: number; meta: SaveMeta; state: Record<string, unknown> }
+
+// JSON has no Infinity or NaN; the simulation uses Infinity for "no value yet".
+const NONFINITE = '$nonfinite';
+const replacer = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? { [NONFINITE]: String(v) } : v);
+const reviver = (_k: string, v: unknown) => (v && typeof v === 'object' && NONFINITE in (v as object) ? Number((v as Record<string, string>)[NONFINITE]) : v);
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const rngState = (r: Rng): number => (r as unknown as { s: number }).s;
+const setRngState = (r: Rng, s: number): void => { (r as unknown as { s: number }).s = s >>> 0; };
+
+/** The whole game as a string. Only games run by a person can be restored: the player's company must have no bot. */
+export function saveGame(sim: Simulation, difficulty: D.Difficulty = 'medium'): string {
+  const me = sim.companies[0];
+  const state: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(sim)) {
+    if (v instanceof Rng) state[k] = { $rng: rngState(v) };
+    else if (k === 'companies') state[k] = (v as Simulation['companies']).map(({ bot: _bot, ...c }) => c);
+    else if (k === 'towns') state[k] = (v as Simulation['towns']).map(({ spec, ...t }) => ({ ...t, specId: spec.id }));
+    else state[k] = v;
+  }
+  const file: SaveFile = { version: SAVE_VERSION, meta: { name: me.name, difficulty, date: `${MONTHS[sim.month]} ${sim.year}`, year: sim.year, cash: me.cash }, state };
+  return JSON.stringify(file, replacer);
+}
+
+/** Rebuilds a game from saveGame's string. Throws if the save is from another version or damaged. */
+export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
+  const f = JSON.parse(json, reviver) as SaveFile;
+  if (!f || f.version !== SAVE_VERSION || !f.state) throw new Error(`This save is from another version of the game (${f?.version ?? 'unknown'}).`);
+  const fresh = newGame(Number((f.state as { seed?: number }).seed) || 1, undefined, f.meta.name, f.meta.difficulty);
+  const target = fresh as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(f.state)) {
+    const now = target[k];
+    if (now instanceof Rng) { setRngState(now, (v as { $rng: number }).$rng); continue; }
+    if (k === 'companies') {
+      const bots = new Map(fresh.companies.map((c) => [c.id, c.bot]));
+      target[k] = (v as Simulation['companies']).map((c) => ({ ...c, bot: c.id === 'player' ? undefined : bots.get(c.id) ?? fresh.entrantBot(c.id) }));
+      continue;
+    }
+    if (k === 'towns') {
+      target[k] = (v as ({ specId: string } & Record<string, unknown>)[]).map(({ specId, ...t }) => ({ ...t, spec: D.TOWNS.find((x) => x.id === specId)! }));
+      continue;
+    }
+    target[k] = v;
+  }
+  // The running year's statistics are the last entry of the list, the same object.
+  const stats = target.stats as { year: number }[]; const cur = target.cur as { year: number } | undefined;
+  if (stats?.length && cur && stats[stats.length - 1].year === cur.year) target.cur = stats[stats.length - 1];
+  return { sim: fresh, meta: f.meta };
+}

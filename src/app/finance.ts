@@ -4,10 +4,10 @@ import type { LedgerKey } from '../sim/sim.ts';
 import { FINANCE, START_YEAR, END_YEAR } from '../sim/data.ts';
 import { money } from './ui.ts';
 
-const INCOME: [LedgerKey, string, string][] = [['winter', 'Winter reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Fast reserve', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional', '#5fd0c0'], ['arbitrage', 'Price trading', '#b79bff']];
+const INCOME: [LedgerKey, string, string][] = [['winter', 'Winter reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Fast reserve', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional', '#5fd0c0'], ['arbitrage', 'Price trading', '#b79bff'], ['grants', 'Board bonuses', '#e8d27a']];
 const COSTS: [LedgerKey, string, string][] = [['staff', 'Salaries', '#d6583f'], ['capex', 'Batteries, net of sales', '#b0703c'], ['upkeep', 'Equipment and upkeep', '#c98a5a'], ['recruit', 'Signing customers', '#d9a37a'], ['research', 'Research', '#9a8fc0'], ['overhead', 'Office and systems', '#8c9a94'], ['penalties', 'Penalties and clawbacks', '#e58aa0'], ['interest', 'Interest on overdraft', '#a35a5a'], ['lobbying', 'Lobbying', '#6f8fa0']];
 const ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
-  ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['capex', 'Batteries bought']];
+  ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['capex', 'Batteries bought'], ['grants', 'Board bonuses and grants']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 const mk = (kr: number) => { const a = Math.abs(kr) / 1e6; return `${kr < 0 ? '−' : ''}${a >= 10 ? a.toFixed(0) : a.toFixed(1)}`; };
 /** A round step that gives about four grid lines up to max (kr). */

@@ -1,6 +1,8 @@
 // Headless hourly simulation of the Fjällmark MVP region. No rendering, no browser APIs.
 import { Rng } from './rng.ts';
 import * as D from './data.ts';
+import { CRISIS, crisisLevel, fastSaturation, lateMonth, newLateState, type EntrantSpec } from './lategame.ts';
+import { boardGoals, perkText, type Goal, type Perk } from './goals.ts';
 import type { AssetType, Effect, Incident, IncidentKind, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
 
 type Zone = 'FM3' | 'FM4';
@@ -31,7 +33,7 @@ export interface Negotiation { id: number; town: string; asset: Exclude<AssetTyp
 
 export type Bot = (sim: Simulation, me: Company) => Action[];
 
-export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying'] as const;
+export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying', 'grants'] as const;
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
 export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
@@ -87,6 +89,8 @@ export interface Company {
   wageFactor: number;
   /** Year the company completed all research and was named technology leader. */
   techLeader?: number;
+  /** Goals from the board (hand-run company only): open goals, ids met, ids ever offered, and lasting perks won. */
+  goals?: Goal[]; goalsDone?: string[]; goalsTried?: string[]; perks?: Perk;
   /** Difficulty levers: multipliers on income and event prices, and extra bank credit. */
   ease: { income: number; events: number; credit: number; fees: number };
   bot?: Bot;
@@ -151,8 +155,15 @@ export class Simulation {
   private cur!: YearStats; private fastSupplySum = 0;
 
   /** varyReforms: draw each reform's date around its base year (a real game); otherwise the base years apply exactly. */
-  constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean }) {
-    this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7);
+  /** Newcomers, arrivals queued and rivals already replaced (see lategame.ts). */
+  late = newLateState();
+  /** Companies that may enter late in the game. Not enumerable: it holds bots (functions), and a saved game must not try to store it. */
+  declare readonly entrantPool: EntrantSpec[];
+  /** The seed the game was made from; a saved game is rebuilt from it. */
+  seed = 1;
+  constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean; /** Newcomers that may replace fallen rivals from 2019 on. */ entrants?: EntrantSpec[] }) {
+    Object.defineProperty(this, 'entrantPool', { value: opts.entrants ?? [], enumerable: false });
+    this.seed = opts.seed; this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7);
     // Reforms added after the first two draw from their own generators, so earlier games keep their dates and their luck.
     this.reformMonth = Object.fromEntries(D.REFORM_IDS.map((id, i) => [id, D.REFORMS[id].baseYear * 12 + (opts.varyReforms ? Math.round(((i < 2 ? this.policyRng : new Rng(opts.seed * 15485863 + 29 + i)).next() * 2 - 1) * D.LOBBY.spreadMonths) : 0)])) as Record<D.ReformId, number>;
     this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, dayMax: 0, prevDayMax: 0, alloc: {}, paid: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
@@ -177,6 +188,12 @@ export class Simulation {
 
   // ---------- public helpers (also used by bots and, later, the interface) ----------
   get finished(): boolean { return this.year > D.END_YEAR; }
+  /** Adds a company in the middle of a game (a newcomer); it starts with everything a company has at the start. */
+  addCompany(init: CompanyInit): Company { const c = new Simulation({ seed: 1, companies: [init] }).companies[0]; this.companies.push(c); return c; }
+  /** The scripted behaviour of a company, by id, for companies that joined late (to re-attach after loading a saved game). */
+  entrantBot(id: string): Bot | undefined { return this.entrantPool.find((e) => e.id === id)?.bot; }
+  /** How hard the energy crisis bites right now: 0 outside it, 1 at its worst. */
+  crisis(): number { return crisisLevel(this.monthIndex); }
   active(c: Company): boolean { return !c.bankrupt && !c.acquiredBy && this.year >= c.startYear; }
   /** What a company's contracts, batteries and orders are worth to a buyer, kr. */
   assetValue(c: Company): number {
@@ -193,7 +210,7 @@ export class Simulation {
   /** What the bank would grant today; the limit itself only changes at the yearly review. */
   ratedCredit(c: Company): number { return Math.round((D.FINANCE.creditLimit + c.ease.credit + D.FINANCE.creditAssetShare * this.assetValue(c)) / 100_000) * 100_000; }
   /** Yearly interest on the credit in use: the deeper into the limit, the dearer. */
-  interestRate(c: Company): number { const F = D.FINANCE; return F.interestBase + F.interestSlope * clamp(-c.cash / this.creditLimit(c), 0, 1.2); }
+  interestRate(c: Company): number { const F = D.FINANCE; return Math.max(0.01, F.interestBase - (c.perks?.interest ?? 0)) + F.interestSlope * clamp(-c.cash / this.creditLimit(c), 0, 1.2) + CRISIS.interest * crisisLevel(this.monthIndex); }
   private get monthIndex(): number { return this.year * 12 + this.month; }
   reformOpen(id: D.ReformId): boolean { return this.monthIndex >= this.reformMonth[id]; }
   /** Reforms as the public knows them: the year the opening is expected, to the nearest year. */
@@ -228,11 +245,11 @@ export class Simulation {
   /** How much portfolio the team can look after, in all-rounders. */
   opsCap(c: Company): number { return c.staff + c.team.reduce((n, m) => n + m.ops, 0); }
   /** Contracts the team can sign in a month. */
-  signCap(c: Company): number { return c.staff * D.FINANCE.recruitsPerStaffPerMonth + c.team.reduce((n, m) => n + m.signs, 0); }
+  signCap(c: Company): number { return c.staff * D.FINANCE.recruitsPerStaffPerMonth + c.team.reduce((n, m) => n + m.signs, 0) + (c.perks?.signs ?? 0); }
   /** Extra income from tenders, reserves and trading thanks to market experts. */
   marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0); }
   /** What a signing fee or a lobbying round costs, as a share of the list price. */
-  feeFactor(c: Company): number { return c.ease.fees * (1 - Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
+  feeFactor(c: Company): number { return c.ease.fees * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
   private salesOdds(c: Company): number { return Math.min(D.TEAM.salesOddsMax, c.team.filter((m) => m.role === 'sales').length * D.TEAM.salesOdds); }
   hasRole(c: Company, role: D.Role): boolean { return c.team.some((m) => m.role === role); }
   /** Salaries per month, kr. */
@@ -342,7 +359,7 @@ export class Simulation {
       out.winter = A.mw * A.share * W.krPerMwSeason * price * Math.min(1, W.mwBoughtByZone[z] / (offered + A.mw), (W.maxShare * W.mwBoughtByZone[z]) / (own + A.mw)) - cost;
     }
     if (this.canServe(c, asset, 'fast')) {
-      const rate = this.reformOpen('fast') ? (D.fastReserveBase(this.year) * Math.pow(Math.min(1, D.FAST_RESERVE_NEED_MW / Math.max(1, this.fastSupplyMw || D.backgroundFastSupply(this.year))), D.FAST_SATURATION_EXPONENT)) : 0;
+      const rate = this.reformOpen('fast') ? (D.fastReserveBase(this.year) * fastSaturation(this.fastSupplyMw || D.backgroundFastSupply(this.year), D.FAST_RESERVE_NEED_MW, D.FAST_SATURATION_EXPONENT, this.year)) : 0;
       out.fast = A.mw * A.fastFactor * (A.winterOnly ? 0.5 : 1) * rate * A.share + side + (c && this.has(c, 'trading') ? D.TRADE.whileInFastShare * trade : 0) - cost;
     }
     if (this.canServe(c, asset, 'local')) {
@@ -864,8 +881,24 @@ export class Simulation {
     if (this.month === 0 && this.year > D.START_YEAR) this.reviewCredit();
     if (this.month === 0) for (const id of D.RESEARCH_IDS) if (D.standardFrom(id) === this.year) this.say('world', `${D.RESEARCH[id].name} is now standard equipment: every company has it.`);
     if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. Capacity is up 30%.`); }
+    lateMonth(this, this.entrantPool, this.late, this.monthIndex, (text) => this.say('world', text));
     for (const c of this.companies) if (this.active(c) && c.bot) for (const a of c.bot(this, c)) this.act(c, a);
+    for (const c of this.companies) if (this.active(c) && !c.bot) this.boardReview(c);
     for (const c of this.companies) if (this.active(c) && !c.bot && c.autoAssign && this.has(c, 'autopilot')) this.autopilot(c);
+  }
+  private goalRng = new Rng(1013);
+  /** Goals from the board, once a month: pays for goals met, notes the ones missed, and sets new ones. */
+  private boardReview(c: Company): void {
+    const { met, missed, added } = boardGoals(this, c, () => this.goalRng.next());
+    for (const g of met) {
+      c.cash += g.reward; this.book(c, 'grants', g.reward);
+      if (g.perk) { const p = (c.perks ??= {}); p.signs = (p.signs ?? 0) + (g.perk.signs ?? 0); p.interest = (p.interest ?? 0) + (g.perk.interest ?? 0); p.fees = Math.min(0.3, (p.fees ?? 0) + (g.perk.fees ?? 0)); }
+      this.say('company', `Goal reached: ${g.title}. The board pays a bonus of ${(g.reward / 1e6).toFixed(2)} Mkr${g.perk ? ` and grants ${perkText(g.perk)} from now on` : ''}.`);
+    }
+    if (met.length) c.outcome = { id: ++this.incidentSeq, title: met.length === 1 ? `Goal reached: ${met[0].title}` : `${met.length} goals reached`, choice: 'From the board',
+      text: `${met.map((g) => `${g.title}: ${(g.reward / 1e6).toFixed(2)} Mkr${g.perk ? `, and ${perkText(g.perk)} for good` : ''}.`).join(' ')} The board is pleased, and has set ${added.length === 1 ? 'a new goal' : added.length ? 'new goals' : 'no new goal yet'}.`, tone: 'good' };
+    for (const g of missed) this.say('company', `The board notes that "${g.title}" was not reached in time. It may come back later.`);
+    for (const g of added) if (!met.length) this.say('company', `New goal from the board: ${g.title}, by ${g.deadline % 12 === 11 ? `the end of ${Math.floor(g.deadline / 12)}` : `${Math.floor(g.deadline / 12)}`}. Reward ${(g.reward / 1e6).toFixed(2)} Mkr.`);
   }
   /** Market autopilot: plans a move for every free group to the product that looks best now. Like any change, it applies at the next month start. */
   private autopilot(c: Company): void {
@@ -971,6 +1004,8 @@ export class Simulation {
       const r = (this.loadRatio[z] = sum[z] / design[z]);
       let p = D.priceLevel(this.year) * (0.45 + 1.5 * r ** 3) * (1.25 - 0.5 * this.wind);
       if (z === 'FM4') p *= 1 + (this.year >= 2020 ? 0.25 * r : 0.05);
+      // The energy crisis: dearer everywhere, worst on still evenings and in the south.
+      const cr = crisisLevel(this.monthIndex); if (cr > 0) p *= 1 + cr * (CRISIS.price * (0.4 + (1 - this.wind)) + (z === 'FM4' ? CRISIS.southExtra : 0));
       if (r > 0.92) p *= 1 + (r - 0.92) * 12;
       this.price[z] = p;
       this.dayMin[z] = Math.min(this.dayMin[z], p); this.dayMax[z] = Math.max(this.dayMax[z], p);
@@ -998,8 +1033,9 @@ export class Simulation {
     const offers = this.companies.filter((c) => this.active(c)).map((c) => { const parts: { town: string; asset: AssetType; mw: number }[] = []; return { c, by: this.fastMwByType(c, parts), parts }; });
     let supply = D.backgroundFastSupply(this.year);
     for (const o of offers) for (const a of D.ASSET_TYPES) supply += o.by[a];
-    const sat = Math.pow(Math.min(1, D.FAST_RESERVE_NEED_MW / supply), D.FAST_SATURATION_EXPONENT);
-    const price = (this.fastPriceHour = (D.fastReserveBase(this.year) / HOURS_PER_YEAR) * sat);
+    const sat = fastSaturation(supply, D.FAST_RESERVE_NEED_MW, D.FAST_SATURATION_EXPONENT, this.year);
+    const cr = crisisLevel(this.monthIndex);
+    const price = (this.fastPriceHour = (D.fastReserveBase(this.year) / HOURS_PER_YEAR) * sat * (1 + cr * CRISIS.fast));
     this.fastSupplyMw = supply; this.cur.fastKrPerMwYear += price; this.fastSupplySum += supply;
     const disturbance = this.rng.chance(D.DISTURBANCES_PER_YEAR / HOURS_PER_YEAR);
     if (disturbance) this.cur.disturbances++;
@@ -1007,7 +1043,7 @@ export class Simulation {
       const mw = o.by[a]; if (!mw) continue;
       let net = mw * price * D.ASSETS[a].share;
       this.pay(o.c, 'fast', net);
-      if (disturbance) { const pen = -mw * this.shortfall(o.c, a) * price * D.FAST_PENALTY_HOURS; this.pay(o.c, 'penalties', pen); net += pen; }
+      if (disturbance) { const pen = -mw * this.shortfall(o.c, a) * price * D.FAST_PENALTY_HOURS * (1 + cr * CRISIS.penalties); this.pay(o.c, 'penalties', pen); net += pen; }
       for (const p of o.parts) if (p.asset === a) this.attr(o.c, p.town, a, (net * p.mw) / mw);
     }
   }

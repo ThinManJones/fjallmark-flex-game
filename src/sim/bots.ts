@@ -162,6 +162,39 @@ export const rivalDiscounter: Bot = (sim, me) => {
   return out;
 };
 
+// ----- newcomers (late game, see lategame.ts) -----
+/** Nordvolt: backed by a utility, builds grid batteries as long as one pays back within six years, with no end date. */
+export const entrantBatteryBuilder: Bot = (sim, me) => {
+  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'industry', 1, 3_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0.02), ...autoResearch(sim, me, ['forecasting', 'fastPrequal', 'trading', 'optimizer'], 3_000_000)];
+  const capex = D.batteryCapex(sim.year);
+  const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
+  if (sim.reformOpen('fast') && sim.month % 3 === 1 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 10 && sim.estimateYearly(town, 'battery', me) * 6 > capex && me.cash > capex * 0.6) out.push({ type: 'buyBattery', town, count: 1 });
+  return out;
+};
+/** Hemkraft: an app for households. Signs heat pumps and EV chargers two a month wherever they earn a little, and lives on volume. */
+export const entrantHouseholds: Bot = (sim, me) => {
+  const grab = (asset: Small, target: number) => recruitUpTo(sim, me, asset, target, 2, 800_000, townsByStress, 30_000);
+  return [staffUp(sim, me), ...grab('heatpump', 36), ...grab('ev', 30), ...grab('freezer', 10), ...autoAssign(sim, me), ...autoBid(sim, me, 0.05),
+    ...autoResearch(sim, me, ['metering', 'platform', 'onboarding', 'forecasting', 'fastPrequal', 'baseline'], 2_000_000)];
+};
+/** Bryggan Flex: a trading house. A few batteries in the dearer southern zone, traded hard against the hourly price. */
+export const entrantTrader: Bot = (sim, me) => {
+  const out: Action[] = [staffUp(sim, me), ...autoAssign(sim, me), ...autoBid(sim, me, 0.04), ...autoResearch(sim, me, ['forecasting', 'trading', 'optimizer'], 1_500_000)];
+  const capex = D.batteryCapex(sim.year);
+  const town = [...sim.towns].filter((t) => t.spec.zone === 'FM4').sort((a, b) => b.demandMw / b.limitMw - a.demandMw / a.limitMw)[0]?.spec.id ?? 'T04';
+  if (sim.month % 6 === 2 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 6 && me.cash > capex * 1.2) out.push({ type: 'buyBattery', town, count: 1 });
+  return out;
+};
+/** Newcomers that may take a fallen rival's place, in the order this game will call on them. */
+export function entrants(seed: number): EntrantSpec[] {
+  const all: EntrantSpec[] = [
+    { id: 'nordvolt', name: 'Nordvolt', bot: entrantBatteryBuilder, cash: 25_000_000, from: 2019, pitch: 'Backed by a southern utility, it plans to build grid batteries "for as long as the grid needs them".' },
+    { id: 'hemkraft', name: 'Hemkraft', bot: entrantHouseholds, cash: 12_000_000, aggression: 1.5, from: 2020, pitch: 'An app that pays households to let it steer their heat pumps and car chargers. It wants ten thousand homes by Christmas.' },
+    { id: 'bryggan', name: 'Bryggan Flex', bot: entrantTrader, cash: 15_000_000, from: 2021, pitch: 'A trading house from the coast that buys batteries to trade the hourly price. "Volatility is our friend," says its founder.' },
+  ];
+  const k = seed % all.length; return [...all.slice(k), ...all.slice(0, k)];
+}
+
 export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
   careful: { label: 'Script: sign customers, buy no batteries', bot: careful },
   static: { label: 'Script: sign customers, never reassign or research', bot: carefulStatic },
@@ -179,6 +212,7 @@ export function newGame(seed: number, playerBot?: Bot, playerName = 'Your compan
     { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013, cash: 10_000_000 },
     { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 10_000_000 },
     { id: 'kilowatt', name: 'Kilowatt & Söner', bot: rivalDiscounter, startYear: 2014, cash: 7_000_000, aggression: 2.5, wageFactor: 0.5 },
-  ], varyReforms: true });
+  ], varyReforms: true, entrants: entrants(seed) });
 }
 import { Simulation as SimulationCtor } from './sim.ts';
+import type { EntrantSpec } from './lategame.ts';
