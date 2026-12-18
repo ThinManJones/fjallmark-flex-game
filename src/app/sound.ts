@@ -1,6 +1,6 @@
 // Sound, all synthesised in the browser: a composed waltz theme played by a small synthetic ensemble, and a few quiet interface sounds. Nothing is downloaded.
 const KEY = 'fjallmark.sound', KEY_VOL = 'fjallmark.volume', KEY_TRACK = 'fjallmark.track';
-type Sfx = 'click' | 'ok' | 'bad' | 'alert';
+type Sfx = 'click' | 'ok' | 'bad' | 'alert' | 'coin';
 type Ctx = BaseAudioContext;
 
 const read = <T>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v === null ? d : (JSON.parse(v) as T); } catch { return d; } };
@@ -240,6 +240,8 @@ function play(kind: Sfx): void {
   if (kind === 'click') blip(1250, 700, 0, 0.045, 0.1, 'triangle');
   else if (kind === 'ok') { blip(hz(74), hz(74), 0, 0.16, 0.12); blip(hz(81), hz(81), 0.09, 0.26, 0.12); }
   else if (kind === 'bad') blip(220, 130, 0, 0.22, 0.16, 'triangle');
+  // Two soft high taps, well under the click: income arriving, at most once a month.
+  else if (kind === 'coin') { blip(hz(93), hz(93), 0, 0.09, 0.035); blip(hz(98), hz(98), 0.06, 0.18, 0.03); }
   else { blip(hz(81), hz(81), 0, 0.5, 0.11); blip(hz(77), hz(77), 0.16, 0.6, 0.1); blip(hz(74), hz(74), 0.32, 0.9, 0.1); }
 }
 

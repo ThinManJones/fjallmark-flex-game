@@ -265,3 +265,54 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 #alerts .alert .row { flex-wrap: wrap; }
 #research .note.leader { border-left: 3px solid var(--amber); padding-left: 10px; color: var(--paper); } #research .note.leader.todo { color: var(--muted); border-left-color: var(--gold-dim); }
 .cand small.from { color: var(--amber); }
+
+/* Map floaters (floaters.ts): income and news rising from the towns. Under every panel and modal, never in the way of a click. */
+#floaters { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+#floaters .floater { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform, opacity; opacity: 0; font: 600 14px "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 6px #000c; }
+#floaters .floater.gain, #floaters .floater.loss { padding: 1px 8px; border-radius: 10px; background: #121b1bc4; text-shadow: none; box-shadow: 0 2px 8px #0007; }
+#floaters .floater.gain { color: #f4c766; font-size: 15px; }
+#floaters .floater.loss { color: #ef8f78; }
+#floaters .floater.event, #floaters .floater.lost { padding: 3px 9px; border-radius: 12px; background: #121b1bdd; border: 1px solid var(--green); color: var(--paper); text-shadow: none; box-shadow: 0 3px 10px #0009; font-size: 13px; font-weight: 400; }
+#floaters .floater.event b, #floaters .floater.lost b { font-weight: 600; } #floaters .floater span { color: var(--muted); margin-left: 4px; }
+#floaters .floater.won { border-color: var(--amber); } #floaters .floater.won b { color: var(--amber); }
+#floaters .floater.lost { border-color: #ef8f78; } #floaters .floater.lost b { color: #ef8f78; }
+#floaters .floater .to i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+#floaters .floater-ring { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: 0; border-radius: 50%; border: 2px solid var(--c, var(--green)); will-change: transform, opacity; }
+#floaters .floater-ring::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--c, var(--green)); animation: floater-ring 1.4s ease-out forwards; }
+@keyframes floater-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #floaters .floater-ring::after { animation: none; opacity: 0; } }
+
+/* Save and continue: the Continue button on the title card (savegame.ts, main.ts intro). */
+#intro button.continue { display: block; width: 320px; max-width: 100%; height: auto; margin: 0 auto 6px; padding: 10px 16px; text-align: center; }
+#intro button.continue b { display: block; font-size: 15.5px; font-weight: 600; } #intro button.continue span { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: #3a2c08; }
+#intro small.saved-at { display: block; margin: 0 auto 16px; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--muted); }
+#intro button#intro-go.second { background: none; color: var(--paper); border-color: var(--card-line); font-weight: 500; } #intro button#intro-go.second:hover { background: #ffffff0d; }
+#intro button#intro-go.risk { background: none; color: #e89a86; border-color: #e89a86; }
+
+/* Advisor: one current piece of advice, bottom right of the map above the scale bar (advisor.ts). */
+#advisor { position: absolute; right: 12px; bottom: 54px; width: min(360px, 44%); z-index: 2; display: none; padding: 11px 13px 10px; background: linear-gradient(#1c2a27f5, #151f1df5); border: 1px solid var(--gold-dim); border-left: 3px solid var(--amber); border-radius: 6px; box-shadow: 0 8px 22px #000a; }
+#advisor.open { display: block; animation: advin .25s ease-out; } #advisor.covered { display: none; }
+#advisor.lv-warn { border-color: #e89a8688; border-left-color: #e89a86; } #advisor.lv-news { border-left-color: var(--green); }
+#advisor .adv-head { display: flex; align-items: center; gap: 8px; } #advisor .adv-head .ico { width: 18px; height: 18px; flex: none; color: var(--amber); } #advisor.lv-warn .adv-head .ico { color: #e89a86; } #advisor.lv-news .adv-head .ico { color: var(--green); }
+#advisor .adv-head b { font: 400 15.5px Georgia, serif; color: var(--paper); }
+#advisor p { margin: 6px 0 9px; font-size: 14px; line-height: 1.45; color: #c9d2cd; }
+#advisor .adv-row { display: flex; align-items: center; gap: 12px; } #advisor .adv-row .go { padding: 5px 12px; font-size: 13.5px; font-weight: 600; border-color: var(--amber); color: var(--amber); background: #e2a94b14; } #advisor .adv-row .go:hover { background: #e2a94b2a; }
+#advisor .adv-row .link { margin-left: auto; font-size: 13px; color: var(--muted); } #advisor .adv-row .link:hover { color: var(--paper); }
+@keyframes advin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #advisor.open { animation: none; } }
+#menu #advisor-toggle .ico { width: 16px; height: 16px; }
+
+/* Goals from the board (src/app/goals.ts): three targets in the company panel. */
+.card.goals .goal { padding: 6px 0 7px; border-top: 1px solid var(--card-line); } .card.goals .goal:first-of-type { border-top: 0; padding-top: 0; }
+.card.goals .gt { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .card.goals .gt b { font-size: 14px; font-weight: 600; color: var(--paper); }
+.card.goals .rw { flex: none; font-style: normal; font-size: 12px; color: var(--amber); border: 1px solid var(--gold-dim); border-radius: 10px; padding: 0 7px; white-space: nowrap; }
+.card.goals .gb { margin: 5px 0 3px; height: 6px; } .card.goals .gb i { background: var(--amber); } .card.goals .gb i.good { background: var(--green); }
+.card.goals .fine { font-size: 13px; } .card.goals .perk.gp { color: var(--amber); border-color: var(--gold-dim); }
+
+/* Late game (lategame.ts): the energy crisis marks the price chip on the map. */
+#hud .chip.price.crisis { border-color: #e0664f; background: #3a1712e6; box-shadow: 0 0 0 1px #e0664f55, 0 0 14px #e0664f44; }
+#hud .chip .crisis-tag { margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: #e0664f; color: #1b0d0a; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+
+/* Title card fits short screens; a returning player skips the three-step introduction. */
+#intro .sheet { max-height: calc(100vh - 24px); overflow-y: auto; }
+#intro .sheet.returning ul, #intro .sheet.returning > p { display: none; } #intro .sheet.returning h1 { margin-bottom: 18px; }

@@ -1,6 +1,7 @@
 import type { AssetType, Candidate, Difficulty, Incident, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation, ReformView } from '../sim/sim.ts';
+import type { GoalView } from '../sim/goals.ts';
 export type { ReformView } from '../sim/sim.ts';
 export interface PlayerSnap { manual: boolean; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number;
   /** Hired specialists and this month's candidates; everyone employed; portfolio the team can run (in all-rounders); contracts it can sign a month; salaries per month, kr. */
@@ -22,6 +23,8 @@ export interface PlayerSnap { manual: boolean; /** Founders and all-rounders. */
   bids: { winter: Record<'FM3' | 'FM4', number>; local: Record<string, number> };
   /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
   locked: Record<string, Record<AssetType, boolean>>;
+  /** Goals from the board: the open ones, how many have been met, and the lasting perks won so far. */
+  goals: GoalView[]; goalsDone: number; goalPerks: string[];
   techLeader?: number; research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; /** Running totals for the end-of-run summary. */ stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number; clawbacks: number }; /** Market autopilot: whether the company has the tool, and whether it is switched on. */ autopilot: { has: boolean; on: boolean }; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
 export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
@@ -50,6 +53,7 @@ export interface Snapshot {
   ending?: { kind: 'finished' | 'sold'; buyer?: string; price?: number };
   hour: number; year: number; month: number; day: number; hourOfDay: number; finished: boolean;
   temp: number; wind: number; price: { FM3: number; FM4: number }; loadRatio: { FM3: number; FM4: number };
+  /** Energy crisis strength, 0 (none) to 1 (worst), see lategame.ts. */ crisis: number;
   fastKrPerMwYear: number; fastSupplyMw: number; fastOpen: boolean; localOpen: boolean;
   /** Market reforms as the public knows them: the expected year, never the exact date, until they have opened. */
   reforms: ReformView[];
@@ -66,4 +70,6 @@ export interface Snapshot {
   result?: { ok: boolean; action: Action };
   events: { date: string; kind: string; text: string }[];
 }
-export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; difficulty?: Difficulty } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
+export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; difficulty?: Difficulty; /** The player started this run (not the game behind the title card), so it is saved. */ keep?: boolean } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Restore a game from a save string; the worker answers with a snapshot, or with a SaveMessage whose error is set. */ { type: 'load'; data: string } | /** Ask for a save of the game now (the page is being hidden). */ { type: 'save' } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
+/** Sent by the worker instead of a snapshot: a save of the running game to keep (null: forget the stored one, the run has ended). */
+export interface SaveMessage { save: string | null; error?: string }

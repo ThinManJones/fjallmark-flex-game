@@ -1,0 +1,28 @@
+// The board's goals as a card in the company panel: three targets, each with progress, deadline and reward.
+import type { Snapshot } from './protocol.ts';
+import type { GoalView } from '../sim/goals.ts';
+import { esc, money } from './ui.ts';
+
+const FLAG = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+
+function amount(g: GoalView): { text: string; share: number; tone: string } {
+  if (g.id === 'clean') return g.now > 500 ? { text: `${money(g.now)} in penalties`, share: 0, tone: 'bad' } : { text: 'no penalties so far', share: 1, tone: 'good' };
+  if (g.id === 'profit') return { text: 'judged on 31 December', share: 0, tone: '' };
+  if (g.unit === 'flag') return { text: g.now >= 1 ? 'done' : 'not yet', share: g.now >= 1 ? 1 : 0, tone: '' };
+  const share = Math.max(0, Math.min(1, g.now / Math.max(1e-9, g.target)));
+  if (g.unit === 'MW') return { text: g.target < 1 ? (g.now > 0 ? 'won' : 'not yet') : `${g.now.toFixed(1)} of ${g.target} MW`, share, tone: '' };
+  if (g.unit === 'kr') return { text: `${money(Math.max(0, g.now))} of ${money(g.target)}`, share, tone: '' };
+  return { text: `${Math.floor(g.now)} of ${g.target}`, share, tone: '' };
+}
+
+export function goalsCard(s: Snapshot): string {
+  const p = s.player; if (!p.manual || !p.goals) return '';
+  const rows = p.goals.map((g) => {
+    const a = amount(g); const late = g.monthsLeft <= 2;
+    return `<div class="goal" title="${esc(g.text)}"><div class="gt"><b>${esc(g.title)}</b><i class="rw">+${money(g.reward)}${g.perk ? ` · ${esc(g.perk)}` : ''}</i></div>
+      <div class="vb gb"><i class="${a.tone}" style="width:${(a.share * 100).toFixed(0)}%"></i></div>
+      <div class="fine"><span class="${a.tone === 'bad' ? 'neg' : ''}">${a.text}</span><span class="${late ? 'neg' : ''}">by ${esc(g.due)}${g.monthsLeft <= 12 ? ` · ${g.monthsLeft} mo left` : ''}</span></div></div>`;
+  }).join('');
+  const perks = p.goalPerks.length ? `<div class="perks">${p.goalPerks.map((x) => `<i class="perk gp">${esc(x)}</i>`).join('')}</div>` : '';
+  return `<div class="card goals"><div class="ctitle"><span>${FLAG}Goals from the board</span><b title="Goals met so far">${p.goalsDone ? `${p.goalsDone} met` : ''}</b></div>${rows || '<div class="note">The board is setting new goals.</div>'}${perks}</div>`;
+}
