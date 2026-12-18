@@ -29,3 +29,9 @@
 #report .foot button { padding: 7px 22px; background: #1c2321; color: #ece6d6; border: 0; border-radius: 3px; font: 600 14px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 #report .foot button:hover { background: #33403c; }
 @media (max-height: 760px) { #report .sheet { padding-top: 12px; } #report .mast h1 { font-size: 30px; } #report h2 { font-size: 23px; } #report .story { font-size: 14.5px; } }
+#report .foot .issues { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+#report .foot button.iss { padding: 3px 9px; background: none; color: #1c2321; border: 1px solid #1c232166; border-radius: 3px; font: 600 13px "Segoe UI", system-ui, sans-serif; }
+#report .foot button.iss:hover { background: #1c232114; } #report .foot button.iss.on { background: #1c2321; color: #ece6d6; border-color: #1c2321; }
+#report .foot button.lnk { padding: 0; margin-left: 6px; background: none; color: #1c2321; border: 0; text-decoration: underline; font: 600 13px "Segoe UI", system-ui, sans-serif; }
+#report .foot button.lnk:hover { background: none; color: #6a4a12; }
+#report .sheet.archive .foot { gap: 12px; }

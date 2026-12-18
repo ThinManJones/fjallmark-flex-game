@@ -172,15 +172,40 @@ function letters(f: Facts): Letter[] {
 }
 
 /** The annual report: pauses the game at each new year and shows the year just closed as a newspaper front page. */
-export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpeed: () => number): { update(s: Snapshot): void; isOpen(): boolean } {
+const ARCHIVE_KEY = 'fjallmark.reports.v1';
+/** Every issue of this run, kept so the player can read last year's paper again, also after a reload. */
+function loadArchive(): { year: number; html: string }[] { try { const a = JSON.parse(localStorage.getItem(ARCHIVE_KEY) ?? '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
+function storeArchive(a: { year: number; html: string }[]): void { try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(a)); } catch { /* storage full or blocked: the archive lives for this page only */ } }
+
+export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpeed: () => number): { update(s: Snapshot): void; isOpen(): boolean; openArchive(year?: number): void; clearArchive(): void; hasArchive(): boolean } {
   const el = document.createElement('div'); el.id = 'report'; document.body.appendChild(el);
   let lastHour = -1; let lastYear = -1; let seen: Ev[] = []; let lostAtStart = 0; let wonAtStart = 0; let speedBefore = 0; let open = false;
-  let facts: Facts | undefined; let last: Snapshot | undefined;
+  let facts: Facts | undefined; let last: Snapshot | undefined; let body = '';
+  let archive = loadArchive(); let reading = -1; // the year shown from the archive, or -1 for this year's new issue
 
-  function close(): void { if (!open) return; open = false; el.classList.remove('open'); setSpeed(speedBefore); }
+  /** Keep the issue just read; a later issue of the same year (a reloaded game) replaces it. */
+  function file(): void { if (!facts || !body) return; archive = [...archive.filter((x) => x.year !== facts!.year), { year: facts.year, html: body }].sort((a, b) => a.year - b.year); storeArchive(archive); }
+  function close(): void { if (!open) return; if (reading < 0) file(); open = false; reading = -1; el.classList.remove('open'); setSpeed(speedBefore); }
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
-  el.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button[data-continue]')) close(); });
-  window.addEventListener('keydown', (e) => { if (!open) return; if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.code === 'Space') { e.preventDefault(); e.stopPropagation(); } }, true);
+  el.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('button[data-continue]')) { close(); return; }
+    const y = t.closest<HTMLElement>('[data-issue]'); if (y) { if (reading < 0) file(); reading = Number(y.dataset.issue); paintArchive(); }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!open) return;
+    if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.code === 'Space') { e.preventDefault(); e.stopPropagation(); }
+    else if (reading >= 0 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const i = archive.findIndex((x) => x.year === reading) + (e.key === 'ArrowLeft' ? -1 : 1); if (archive[i]) { reading = archive[i].year; paintArchive(); } e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  /** The row of earlier issues at the foot of the paper. */
+  const issues = (current: number): string => archive.length ? `<span class="issues" role="tablist" aria-label="Issues">${archive.map((x) => `<button class="iss${x.year === current ? ' on' : ''}" data-issue="${x.year}" title="The year ${x.year} in review">${x.year}</button>`).join('')}</span>` : '';
+  function paintArchive(): void {
+    const it = archive.find((x) => x.year === reading) ?? archive[archive.length - 1]; if (!it) return; reading = it.year;
+    const top = el.querySelector('.sheet')?.scrollTop ?? 0;
+    el.innerHTML = `<div class="sheet archive" role="dialog" aria-label="Annual report ${it.year}">${it.html}<div class="foot"><span>Earlier issues ${issues(it.year)}</span><button data-continue>Close</button></div></div>`;
+    el.querySelector('.sheet')!.scrollTop = top;
+  }
 
   function gather(s: Snapshot, year: number): Facts {
     const ledger = (s.player.ledgers[year] ?? {}) as unknown as Record<string, number>;
@@ -210,8 +235,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
     const hasValue = s.companies.some((c) => (c as { value?: number }).value !== undefined);
     const fresh = s.research.filter((r) => r.availableFrom === f.year + 1 || r.standardFrom === f.year + 1);
     const news = [...f.crisis.map((t) => `<li>${esc(t)}</li>`), ...f.entrants.map((t) => `<li>${esc(t)}</li>`), ...f.openings.map((t) => `<li>${esc(t)}</li>`), ...fresh.map((r) => `<li><b>${esc(r.name)}</b> ${r.standardFrom === f.year + 1 ? 'is now standard for every company' : 'can now be developed'}.</li>`)];
-    el.innerHTML = `<div class="sheet" role="dialog" aria-label="Annual report ${f.year}">
-      <div class="mast"><h1>Fjällmarks Energiblad</h1><p>${esc(pick(f, 'tag', TAGLINES))}</p></div>
+    body = `<div class="mast"><h1>Fjällmarks Energiblad</h1><p>${esc(pick(f, 'tag', TAGLINES))}</p></div>
       <div class="dateline"><span>${pick(f, 'issue', ['New Year issue', 'Annual issue', 'First issue of the year', 'Year-end review'])}</span><span>1 January ${f.year + 1}</span><span>The year ${f.year} in review</span></div>
       <div class="cols"><div>
         <h2>${esc(head)}</h2><p class="story">${esc(story)}</p>
@@ -226,17 +250,26 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
         <h3>League table</h3>
         <table>${table.map((c, i) => `<tr class="${c === s.companies[0] ? 'me' : ''}${c.bankrupt ? ' out' : ''}"><td>${c.bankrupt ? '–' : i + 1}. ${esc(c.name)}${c.bankrupt ? ' (bankrupt)' : ''}</td><td>${c.mw.toFixed(1)} MW</td><td>${worth(c) < 0 ? '−' : ''}${money(worth(c))}</td></tr>`).join('')}</table>
         <p class="muted" style="margin:3px 0 0;font:13px 'Segoe UI',system-ui,sans-serif">Ranked by ${hasValue ? 'company value' : 'cash'}.</p>
-      </div></div>
-      <div class="foot"><span>${esc(pick(f, 'close', CLOSERS))} The game is paused while you read; it is now ${MONTHS[s.month] ?? ''} ${s.year}.</span><button data-continue>Continue</button></div></div>`;
+      </div></div>`;
+    const earlier = archive.filter((x) => x.year !== f.year);
+    el.innerHTML = `<div class="sheet" role="dialog" aria-label="Annual report ${f.year}">${body}
+      <div class="foot"><span>${esc(pick(f, 'close', CLOSERS))} The game is paused while you read; it is now ${MONTHS[s.month] ?? ''} ${s.year}.${earlier.length ? ` <button class="lnk" data-issue="${earlier[earlier.length - 1].year}">Earlier issues</button>` : ''}</span><button data-continue>Continue</button></div></div>`;
   }
 
   return {
     isOpen: () => open,
+    hasArchive: () => archive.length > 0,
+    clearArchive(): void { archive = []; storeArchive(archive); },
+    openArchive(year?: number): void {
+      if (open || !archive.length) return;
+      speedBefore = getSpeed(); setSpeed(0); open = true; reading = year ?? archive[archive.length - 1].year; paintArchive(); el.classList.add('open');
+    },
     update(s: Snapshot): void {
-      const restarted = lastHour < 0 || s.hour < lastHour; lastHour = s.hour; last = s;
-      if (restarted) { if (open) { open = false; el.classList.remove('open'); } lastYear = s.year; seen = []; lostAtStart = s.player.stats.customersLost; wonAtStart = s.player.stats.customersWon; return; }
+      // A jump of more than four months (the fastest speed moves about two per tick) is a loaded save, not time passing: no new issue for it (the old ones are in the archive).
+      const restarted = lastHour < 0 || s.hour < lastHour || s.hour - lastHour > 24 * 120; lastHour = s.hour; last = s;
+      if (restarted) { if (open) { open = false; reading = -1; el.classList.remove('open'); } lastYear = s.year; seen = []; lostAtStart = s.player.stats.customersLost; wonAtStart = s.player.stats.customersWon; return; }
       if (s.events.length) seen.push(...s.events);
-      if (open && facts) { // Market openings are announced in the first days of the new year: add them as they arrive.
+      if (open && facts && reading < 0) { // Market openings are announced in the first days of the new year: add them as they arrive.
         const more = s.events.filter((e) => e.kind === 'market' && /\bopens\b|may now buy/.test(e.text)).map((e) => e.text).filter((t) => !facts!.openings.includes(t));
         if (more.length) { facts.openings.push(...more); paint(); }
         return;
