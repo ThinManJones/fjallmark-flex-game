@@ -15,14 +15,26 @@ function amount(g: GoalView): { text: string; share: number; tone: string } {
   return { text: `${Math.floor(g.now)} of ${g.target}`, share, tone: '' };
 }
 
+/** The board's goals in the company panel: one line each, the full terms in the Goals dialog. */
 export function goalsCard(s: Snapshot): string {
   const p = s.player; if (!p.manual || !p.goals) return '';
   const rows = p.goals.map((g) => {
     const a = amount(g); const late = g.monthsLeft <= 2;
-    return `<div class="goal" title="${esc(g.text)}"><div class="gt"><b>${esc(g.title)}</b><i class="rw">+${money(g.reward)}${g.perk ? ` · ${esc(g.perk)}` : ''}</i></div>
+    return `<div class="goal" title="${esc(g.text)}"><div class="gt"><b>${esc(g.title)}</b><span class="${late ? 'neg' : ''}">${g.monthsLeft <= 12 ? `${g.monthsLeft} mo` : esc(g.due)}</span></div><div class="vb gb"><i class="${a.tone}" style="width:${(a.share * 100).toFixed(0)}%"></i></div></div>`;
+  }).join('');
+  return `<div class="card tile goals" data-act="goals" title="Open the board's goals"><div class="ctitle"><span>${FLAG}Board goals</span><b title="Goals met so far">${p.goalsDone ? `${p.goalsDone} met` : ''}</b></div>${rows || '<div class="tw">The board is setting new goals.</div>'}</div>`;
+}
+
+/** The Goals dialog: every goal with its progress, deadline, reward and what it means. */
+export function goalsSheet(s: Snapshot): string {
+  const p = s.player; if (!p.goals) return '<h2>Board goals</h2><p class="note">No goals while a script runs the company.</p>';
+  const rows = p.goals.map((g) => {
+    const a = amount(g); const late = g.monthsLeft <= 2;
+    return `<div class="goal"><div class="gt"><b>${esc(g.title)}</b><i class="rw">+${money(g.reward)}${g.perk ? ` · ${esc(g.perk)}` : ''}</i></div>
+      <p class="gx">${esc(g.text)}</p>
       <div class="vb gb"><i class="${a.tone}" style="width:${(a.share * 100).toFixed(0)}%"></i></div>
       <div class="fine"><span class="${a.tone === 'bad' ? 'neg' : ''}">${a.text}</span><span class="${late ? 'neg' : ''}">by ${esc(g.due)}${g.monthsLeft <= 12 ? ` · ${g.monthsLeft} mo left` : ''}</span></div></div>`;
   }).join('');
-  const perks = p.goalPerks.length ? `<div class="perks">${p.goalPerks.map((x) => `<i class="perk gp">${esc(x)}</i>`).join('')}</div>` : '';
-  return `<div class="card goals"><div class="ctitle"><span>${FLAG}Goals from the board</span><b title="Goals met so far">${p.goalsDone ? `${p.goalsDone} met` : ''}</b></div>${rows || '<div class="note">The board is setting new goals.</div>'}${perks}</div>`;
+  const perks = p.goalPerks.length ? `<h3>Earned so far</h3><div class="perks">${p.goalPerks.map((x) => `<i class="perk gp">${esc(x)}</i>`).join('')}</div>` : '';
+  return `<h2>${FLAG}Goals from the board</h2><p class="lede">The board sets three goals at a time. Meet one before its date for the cash reward and a lasting perk; a new goal takes its place.${p.goalsDone ? ` You have met ${p.goalsDone} so far.` : ''}</p><div class="card goals big">${rows || '<div class="note">The board is setting new goals.</div>'}</div>${perks}`;
 }

@@ -4,10 +4,10 @@ import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { brings, css, esc, icon, memberTitle, money, roleBadge, traitChip } from './ui.ts';
 
-interface Sheet { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void }
+export interface Sheet { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void }
 
 /** A centred sheet that redraws while open and confirms costly buttons with a second press. */
-function sheet(id: string, render: (s: Snapshot, armed: string) => string, act: (key: string) => void, seen?: (s: Snapshot) => void): Sheet {
+export function sheet(id: string, render: (s: Snapshot, armed: string) => string, act: (key: string) => void, seen?: (s: Snapshot) => void): Sheet {
   const root = document.createElement('div'); root.id = id; root.className = 'modal'; document.body.appendChild(root);
   let isOpen = false; let armed = ''; let snap: Snapshot | undefined; let last = '';
   const paint = (): void => {
