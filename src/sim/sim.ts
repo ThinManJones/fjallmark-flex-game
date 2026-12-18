@@ -344,6 +344,44 @@ export class Simulation {
   }
   gridValue(townId: string): number { return D.gridValue(this.town(townId).stress); }
   /** Net kr per site per year in each product at today's prices; null where the asset cannot serve the product now. Pass a company to respect its research. */
+  private planning = false; private planCache?: { key: string; plan: { groups: Record<string, { mw: number; winter: boolean; frac: number }>; room: Record<Zone, number> } };
+  /** What one industrial site earns in the winter reserve per year, before service cost, if a group of mw from c is offered and none of it is over the limit. */
+  private winterGross(c: Company, z: Zone, mw: number): number {
+    const W = D.WINTER_RESERVE; const A = D.ASSETS.industry;
+    const others = this.companies.reduce((n, o) => n + (o !== c && this.active(o) ? this.winterMw(o, z) : 0), 0);
+    const price = clamp(this.incumbentBid[z] - W.expectedDiscount, D.BID.min, D.BID.max);
+    return A.mw * A.share * W.krPerMwSeason * price * Math.min(1, W.mwBoughtByZone[z] / (others + mw));
+  }
+  /** The best split of a company's industrial groups between the winter reserve and everything else, zone by zone:
+   * groups that gain most from the reserve go first, until the most one company may win is filled. Groups committed for the season stay where they are. */
+  winterPlan(c: Company): { groups: Record<string, { mw: number; winter: boolean; frac: number }>; room: Record<Zone, number> } {
+    const A = D.ASSETS.industry; const cost = D.SERVICE_COST.industry;
+    const key = `${this.hour}:${c.id}:${D.TOWNS.map((t) => `${c.holdings[t.id].industry}${this.locked(c, t.id, 'industry') ? c.assign[t.id].industry[0] : ''}`).join(',')}`;
+    if (this.planCache?.key === key) return this.planCache.plan;
+    const groups: Record<string, { mw: number; winter: boolean; frac: number }> = {}; const room = {} as Record<Zone, number>;
+    this.planning = true;
+    try {
+      for (const z of ZONES) {
+        const cap = D.WINTER_RESERVE.maxShare * D.WINTER_RESERVE.mwBoughtByZone[z]; let used = 0;
+        const cands: { id: string; mw: number; gross: number; alt: number }[] = [];
+        for (const t of D.TOWNS) {
+          if (t.zone !== z || !c.holdings[t.id].industry) continue;
+          const mw = c.holdings[t.id].industry * A.mw;
+          if (this.locked(c, t.id, 'industry')) { const on = c.assign[t.id].industry === 'winter'; groups[t.id] = { mw, winter: on, frac: on ? Math.min(1, Math.max(0, cap - used) / mw) : 0 }; if (on) used += mw; continue; }
+          const e = this.estimateByProduct(t.id, 'industry', c); let alt = -cost;
+          for (const p of D.PRODUCTS) if (p !== 'winter' && e[p] !== null && e[p]! > alt) alt = e[p]!;
+          cands.push({ id: t.id, mw, gross: this.winterGross(c, z, mw) * c.ease.income, alt });
+        }
+        cands.sort((a, b) => b.gross - b.alt - (a.gross - a.alt));
+        for (const g of cands) {
+          const frac = Math.min(1, Math.max(0, cap - used) / g.mw); const on = g.gross * frac - cost > g.alt + 1;
+          groups[g.id] = { mw: g.mw, winter: on, frac: on ? frac : 0 }; if (on) used += Math.min(g.mw, cap - used);
+        }
+        room[z] = Math.max(0, cap - used);
+      }
+    } finally { this.planning = false; }
+    const plan = { groups, room }; this.planCache = { key, plan }; return plan;
+  }
   estimateByProduct(townId: string, asset: AssetType, c?: Company): Record<Product, number | null> {
     const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone;
     const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP : 0);
@@ -353,10 +391,18 @@ export class Simulation {
     const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
     if (this.canServe(c, asset, 'tariff')) out.tariff = tariff - cost;
     if (this.canServe(c, asset, 'winter')) {
-      const W = D.WINTER_RESERVE; const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.winterMw(o, z) : 0), 0);
-      // To win, a company must undercut the reserve plants, and nobody may hold more than maxShare of the need.
-      const price = clamp(this.incumbentBid[z] - W.expectedDiscount, D.BID.min, D.BID.max); const own = c ? this.winterMw(c, z) : 0;
-      out.winter = A.mw * A.share * W.krPerMwSeason * price * Math.min(1, W.mwBoughtByZone[z] / (offered + A.mw), (W.maxShare * W.mwBoughtByZone[z]) / (own + A.mw)) - cost;
+      const W = D.WINTER_RESERVE;
+      if (c && !c.bot && !this.planning) {
+        // A person's groups are planned together: only as many megawatts as one company may win go to the reserve.
+        const plan = this.winterPlan(c); const g = plan.groups[townId]; const mw = g ? g.mw : A.mw;
+        const frac = g?.winter ? g.frac : Math.min(1, plan.room[z] / mw);
+        out.winter = this.winterGross(c, z, mw) * frac - cost;
+      } else {
+        const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.winterMw(o, z) : 0), 0);
+        // To win, a company must undercut the reserve plants, and nobody may hold more than maxShare of the need.
+        const price = clamp(this.incumbentBid[z] - W.expectedDiscount, D.BID.min, D.BID.max); const own = c ? this.winterMw(c, z) : 0;
+        out.winter = A.mw * A.share * W.krPerMwSeason * price * Math.min(1, W.mwBoughtByZone[z] / (offered + A.mw), (W.maxShare * W.mwBoughtByZone[z]) / (own + A.mw)) - cost;
+      }
     }
     if (this.canServe(c, asset, 'fast')) {
       const rate = this.reformOpen('fast') ? (D.fastReserveBase(this.year) * fastSaturation(this.fastSupplyMw || D.backgroundFastSupply(this.year), D.FAST_RESERVE_NEED_MW, D.FAST_SATURATION_EXPONENT, this.year)) : 0;

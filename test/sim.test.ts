@@ -390,8 +390,10 @@ test('operations: the quick fix is priced against what waiting would lose', () =
   for (let seed = 1; seed <= 12; seed++) {
     const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0]; sim.step();
     me.holdings.T05.industry = 3;
+    // Priced on what each site earned before the fault took some of them out (the rest of the group may earn more per site afterwards).
+    const each = sim.estimateYearly('T05', 'industry', me);
     const inc = sim.raise(me, 'fault', 'T05', 'link')!; assert.equal(inc.fault, 'link');
-    const F = D.FAULTS.find((f) => f.key === 'link')!; const loss = (sim.estimateYearly('T05', 'industry', me) * inc.count! * F.waitDays) / 365;
+    const F = D.FAULTS.find((f) => f.key === 'link')!; const loss = (each * inc.count! * F.waitDays) / 365;
     const cost = inc.options.find((o) => o.key === 'fix')!.cost!; const [lo, hi] = D.OPS.fault.fixShareOfLoss;
     assert.ok(cost >= Math.floor((loss * lo) / 1000) * 1000 && cost <= Math.ceil((loss * hi) / 1000) * 1000 + F.cost * 2, `fix ${cost} for a loss of ${loss}`);
     assert.ok(/income is lost/.test(inc.options[0].detail));
@@ -834,4 +836,20 @@ test('research: holding every technology pays a grant once and lifts market inco
   for (let i = 0; i < 30; i++) sim.step();
   assert.ok(a.techLeader); assert.equal(sim.marketBonus(a), base + D.RESEARCH_BONUS.market);
   assert.ok(a.cash > cash + D.RESEARCH_BONUS.grant - 500_000); assert.equal(a.outcome?.title, 'Technology leader');
+});
+
+test('placement: the best product for every group, taken together, never puts more in the winter reserve than one company may win', () => {
+  const sim = newGame(4, undefined, 'P'); const me = sim.companies[0];
+  while (sim.year < 2014 || sim.month < 9) sim.step();
+  const fm3 = D.TOWNS.filter((t) => t.zone === 'FM3').map((t) => t.id);
+  for (const id of fm3) { me.holdings[id].industry = 2; me.assign[id].industry = 'tariff'; }
+  const cap = D.WINTER_RESERVE.maxShare * D.WINTER_RESERVE.mwBoughtByZone.FM3; const A = D.ASSETS.industry;
+  const best = (id: string) => { const e = sim.estimateByProduct(id, 'industry', me); let b = 'tariff', v = -Infinity; for (const p of D.PRODUCTS) if (e[p] !== null && e[p]! > v) { v = e[p]!; b = p; } return b; };
+  const toWinter = fm3.filter((id) => best(id) === 'winter');
+  assert.ok(toWinter.length >= 1, 'some group should go to the reserve');
+  const mw = toWinter.reduce((n, id) => n + me.holdings[id].industry * A.mw, 0);
+  assert.ok(mw - Math.max(...toWinter.map((id) => me.holdings[id].industry * A.mw)) < cap, `at most one group straddles the limit (${mw} MW vs ${cap})`);
+  // Moving them all as advised and asking again gives the same answer: no back and forth.
+  for (const id of toWinter) me.assign[id].industry = 'winter';
+  assert.deepEqual(fm3.filter((id) => best(id) === 'winter'), toWinter);
 });

@@ -78,3 +78,5 @@
 #markets .bidline input[type=range] { grid-column: 1 / -1; width: 100%; min-width: 0; margin: 4px 0 0; height: 22px; touch-action: none; }
 #markets .lsvg { aspect-ratio: 336 / 128; background: #101817; border-radius: 4px; overflow: hidden; } #markets .lsvg svg { width: 100%; height: 100%; background: none; }
 #markets .ladder, #markets .tender { contain: layout; }
+
+#markets .spare.calm { border-color: var(--card-line); background: #ffffff08; } #markets .spare.calm b { color: var(--paper); }
