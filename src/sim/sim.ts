@@ -52,7 +52,7 @@ export interface HydroView { level: number; water: number; waterYear: number; ch
   /** The switchyard battery: modules running and on order, when the next order connects, the fee per MW and year, the price of each size (kr, BATTERY_SIZES order) and why it cannot be ordered ('' if it can). */
   dam: { modules: number; onOrder: number; nextHour: number; fee: number; prices: number[]; blocks: string[] };
   /** Spring flood: spilling now, this year's melt is wet, months of the flood, and the chief's call (pay, or why not). */
-  flood: { on: boolean; wet: boolean; pay: number; block: string } }
+  flood: { on: boolean; wet: boolean; pay: number; block: string; /** MW that can run hard at night, and how much of it is batteries. */ mw: number; batteryMw: number } }
 export interface HydroTies { goodwill: number; lunchHour: number; dataHour: number; hedge?: { year: number; share: number; price: number };
   /** Battery modules running at the dam's switchyard, and orders still being connected. */ dam?: number; damOrders?: { modules: number; readyHour: number }[];
   /** Year the chief's flood call was answered. */ floodYear?: number }
@@ -348,7 +348,7 @@ export class Simulation {
       winterMw: D.TOWNS.reduce((n, t) => n + c.holdings[t.id].industry, 0) * D.ASSETS.industry.mw,
       dam: { modules: t?.dam ?? 0, onOrder: (t?.damOrders ?? []).reduce((n, o) => n + o.modules, 0), nextHour: (t?.damOrders ?? []).reduce((m, o) => (m && m < o.readyHour ? m : o.readyHour), 0),
         fee: H.dam.fee, prices: D.BATTERY_SIZES.map((z) => this.damPrice(z.modules)), blocks: D.BATTERY_SIZES.map((z) => this.damBlock(c, z.modules)) },
-      flood: { on: this.floodNow(), wet: this.waterOf(this.year) >= H.flood.wet, pay: this.floodPay(c), block: this.floodBlock(c) } };
+      flood: { on: this.floodNow(), wet: this.waterOf(this.year) >= H.flood.wet, pay: this.floodPay(c), block: this.floodBlock(c), mw: this.floodMw(c), batteryMw: this.floodMw(c, true) } };
   }
   /** The reservoir spills: a wet year's flood months (May and June). */
   floodNow(): boolean { const F = D.HYDRO.flood; return F.months.includes(this.month) && this.waterOf(this.year) >= F.wet; }
@@ -363,13 +363,19 @@ export class Simulation {
   }
   /** What the chief pays for soaking up the flood: per MW of freezers, heat pumps, chargers and batteries. */
   floodPay(c: Company): number {
-    const F = D.HYDRO.flood.call; let mw = (c.hydro?.dam ?? 0) * D.MODULE_MW;
-    for (const t of D.TOWNS) for (const a of ['freezer', 'heatpump', 'ev', 'battery'] as const) mw += c.holdings[t.id][a] * D.ASSETS[a].mw;
-    return Math.round(Math.max(F.min, mw * F.krPerMw) / 1000) * 1000;
+    const F = D.HYDRO.flood.call; const mw = this.floodMw(c);
+    return mw > 0 ? Math.round(Math.max(F.min, mw * F.krPerMw) / 1000) * 1000 : 0;
+  }
+  /** MW that can soak up night power in a flood: freezers, heat pumps, chargers and batteries (or batteries alone). */
+  floodMw(c: Company, batteriesOnly = false): number {
+    let mw = (c.hydro?.dam ?? 0) * D.MODULE_MW;
+    for (const t of D.TOWNS) for (const a of (batteriesOnly ? ['battery'] : ['freezer', 'heatpump', 'ev', 'battery']) as ('freezer' | 'heatpump' | 'ev' | 'battery')[]) mw += c.holdings[t.id][a] * D.ASSETS[a].mw;
+    return mw;
   }
   /** Why the chief's flood call cannot be answered now, or ''. */
   floodBlock(c: Company): string {
     if (c.bot) return 'not for scripts'; if (!this.floodNow()) return 'no flood'; if (c.hydro?.floodYear === this.year) return 'answered';
+    if (this.floodMw(c) <= 0) return 'no night load';
     if ((c.hydro?.goodwill ?? 0) < D.HYDRO.flood.call.from) return 'more goodwill needed'; return '';
   }
   /** Once a month: connect switchyard batteries, pay their fee and upkeep (and the flood bonus), and announce a spring flood. */
