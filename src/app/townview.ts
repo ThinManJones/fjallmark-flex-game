@@ -1,10 +1,10 @@
 // The town close-up: walk the streets of one town, meet its customers and pitch to them, pick a battery plot, and visit
 // the town hall, the sports ground and the grid company. The painter is townscene.ts; this module turns a snapshot into
 // what the painter shows and into the card beside the building you picked. Buttons carry data-act and go through main's onAct.
-import { ASSETS, BATTERY_SIZES, MODULE_MW, OPS, PITCH as ODDS, PLOTS, PRODUCT_LABEL, TOWNS, batteryOrderCost, leadMonths } from '../sim/data.ts';
+import { ASSETS, BATTERY_SIZES, MODULE_MW, OPS, PERKS, PITCH as ODDS, PLOTS, PRODUCT_LABEL, TOWNS, batteryOrderCost, leadMonths } from '../sim/data.ts';
 import { closeBonus, visitsLeft } from '../sim/staff.ts';
 import { CARES, CARE_LABEL, type Care } from '../sim/prospects.ts';
-import { portrait } from './portrait.ts';
+import { portrait } from './portrait.ts'; import { founderFace } from './founder.ts';
 import type { ProspectView } from '../sim/sim.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import { marketingAction } from './marketing.ts';
@@ -156,10 +156,10 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     const sales = s.player.team.filter((m) => m.role === 'sales');
     const doors = s.player.marketing?.[t.id]?.doors ?? 0; const own = s.player.foundersLeft + doors;
     const crew = [...sales.filter((m) => visitsLeft(m) > 0).map((m) => ({ id: m.id, name: m.name ?? 'Sales person', bonus: closeBonus(m, p.asset), left: visitsLeft(m), knack: m.knack === p.asset })).sort((a, b) => b.bonus - a.bonus),
-      ...(own > 0 ? [{ id: 0, name: 'Founder', bonus: 0, left: own, knack: false }] : [])];
+      ...(own > 0 ? [{ id: 0, name: s.player.founder?.name ?? 'Founder', bonus: s.player.founder ? PERKS[s.player.founder.perk].close ?? 0 : 0, left: own, knack: false }] : [])];
     const goes = crew.find((v) => v.id === sender) ?? crew[0];
     const oddsFor = (c: Care): number | undefined => (p.baseOdds && goes ? Math.min(ODDS.maxYes, Math.max(ODDS.minYes, p.baseOdds[c] + goes.bonus)) : p.odds?.[c]);
-    const who = sales.length && crew.length ? `<div class="tvwho"><span class="lb">Who goes</span><div class="vis-row">${crew.map((v) => `<button class="vis${v === goes ? ' on' : ''}" data-tv-by="${v.id}" title="${esc(v.id ? `${v.name}: ${v.bonus ? `+${Math.round(v.bonus * 100)}% on the chance of a yes` : 'no edge here'}${v.knack ? `, knows ${KIND_LABEL[p.asset].split(',')[0].toLowerCase()} best` : ''}. ${v.left} ${v.left === 1 ? 'visit' : 'visits'} left this month.` : `A founder or the door-to-door team: no closing edge. ${v.left} ${v.left === 1 ? 'visit' : 'visits'} left.`)}">${v.id ? portrait(v.name) : `<span class="face fd">${icon('who')}</span>`}<span><b>${esc(v.name.split(' ')[0])}</b><small>${v.bonus ? `+${Math.round(v.bonus * 100)}%` : '+0'}${v.knack ? ' ★' : ''} · ${v.left} left</small></span></button>`).join('')}</div></div>` : '';
+    const who = sales.length && crew.length ? `<div class="tvwho"><span class="lb">Who goes</span><div class="vis-row">${crew.map((v) => `<button class="vis${v === goes ? ' on' : ''}" data-tv-by="${v.id}" title="${esc(v.id ? `${v.name}: ${v.bonus ? `+${Math.round(v.bonus * 100)}% on the chance of a yes` : 'no edge here'}${v.knack ? `, knows ${KIND_LABEL[p.asset].split(',')[0].toLowerCase()} best` : ''}. ${v.left} ${v.left === 1 ? 'visit' : 'visits'} left this month.` : `${s.player.founder ? `${v.name}, the founder, or the door-to-door team` : 'A founder or the door-to-door team'}: ${v.bonus ? `+${Math.round(v.bonus * 100)}% on the chance of a yes` : 'no closing edge'}. ${v.left} ${v.left === 1 ? 'visit' : 'visits'} left.`)}">${v.id ? portrait(v.name) : s.player.founder ? founderFace(s.player.founder) : `<span class="face fd">${icon('who')}</span>`}<span><b>${esc(v.name.split(' ')[0])}</b><small>${v.bonus ? `+${Math.round(v.bonus * 100)}%` : '+0'}${v.knack ? ' ★' : ''} · ${v.left} left</small></span></button>`).join('')}</div></div>` : '';
     const angles = CARES.map((c) => {
       const o = oddsFor(c); const best = known && p.care === c;
       // The label alone names the pitch; the tooltip holds the full sentence, so the two never repeat each other.

@@ -35,8 +35,15 @@ const FIRST = ['Maja', 'Erik', 'Astrid', 'Lars', 'Ingrid', 'Johan', 'Sigrid', 'N
 /** First names for your own staff, kept apart from customers' names. Tagged by gender, so portraits match the person. */
 export const STAFF_WOMEN = ['Linnea', 'Agnes', 'Matilda', 'Ida', 'Klara', 'Wilma', 'Alva', 'Märta', 'Signe', 'Greta'];
 export const STAFF_MEN = ['Viktor', 'Oskar', 'Axel', 'Hugo', 'Emil', 'Ludvig', 'Sixten', 'Måns', 'Edvin', 'Folke'];
-/** Women's first names in FIRST (the rest are men's) and in STAFF_WOMEN, so portraits match the person. */
-const WOMEN = new Set(['Maja', 'Astrid', 'Ingrid', 'Sigrid', 'Karin', 'Elin', 'Hanna', 'Lena', 'Saga', 'Frida', 'Tove', 'Ebba', ...STAFF_WOMEN]);
+/** Names the title card offers for the founder when you let the dice decide. Tagged by gender, so the portrait matches. */
+export const FOUNDER_WOMEN = ['Sofia', 'Elsa', 'Vera', 'Ellen', 'Stina', 'Ylva', 'Britt', 'Moa'];
+export const FOUNDER_MEN = ['Fredrik', 'Karl', 'Magnus', 'Jonas', 'Tor', 'Pontus', 'Rasmus', 'Bengt'];
+export const FOUNDER_LAST = ['Lindgren', 'Bergström', 'Holmberg', 'Ekdahl', 'Sjöberg', 'Nyberg', 'Forsman', 'Lundqvist', 'Wester', 'Dahlin'];
+/** Women's first names in FIRST (the rest are men's), STAFF_WOMEN and FOUNDER_WOMEN, so portraits match the person. */
+const WOMEN = new Set(['Maja', 'Astrid', 'Ingrid', 'Sigrid', 'Karin', 'Elin', 'Hanna', 'Lena', 'Saga', 'Frida', 'Tove', 'Ebba', ...STAFF_WOMEN, ...FOUNDER_WOMEN]);
+const MEN = new Set(['Erik', 'Lars', 'Johan', 'Nils', 'Per', 'Olof', 'Gustav', 'Anders', 'Mats', 'Björn', 'Henrik', 'Arvid', ...STAFF_MEN, ...FOUNDER_MEN]);
+/** A first name the game knows: true for a woman, false for a man, undefined for a name it has never seen. */
+export const knownWoman = (name: string): boolean | undefined => { const f = name.trim().split(' ')[0]; return WOMEN.has(f) ? true : MEN.has(f) ? false : undefined; };
 /** Whether a contact ("First Last") is a woman, by the first name. */
 export const isWoman = (contact: string): boolean => WOMEN.has(contact.split(' ')[0]);
 export const LAST = ['Lund', 'Berg', 'Holm', 'Sjöberg', 'Nyström', 'Ek', 'Lindqvist', 'Forsberg', 'Åberg', 'Dahl', 'Strand', 'Hägg', 'Wikström', 'Falk', 'Norén', 'Sandberg', 'Ljung', 'Bergman', 'Öhman', 'Granlund'];

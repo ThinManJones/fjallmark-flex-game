@@ -8,8 +8,8 @@ import { salesEdge } from '../sim/staff.ts';
 loadTerrain();
 import { initTooltips } from './tooltip.ts'; initTooltips(); // every hover hint as a game plaque, never the browser's own
 import { initSound, sound, TRACKS } from './sound.ts';
-import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, MODULE_MW, MODULES_PER_MW, leadMonths } from '../sim/data.ts';
-import type { AssetType, Difficulty, MarketingKind } from '../sim/data.ts';
+import { ASSETS, PERKS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, MODULE_MW, MODULES_PER_MW, leadMonths } from '../sim/data.ts';
+import type { AssetType, Difficulty, Founder, MarketingKind } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
@@ -26,7 +26,7 @@ import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts'; import { createTutorial } from './tutorial.ts';
 import { createFloaters } from './floaters.ts'; import { portrait as face } from './portrait.ts'; import { persona, personaLine } from '../sim/rivals.ts';
 import { goalsCard, goalsSheet } from './goals.ts'; import { marketingChips, marketingSheet } from './marketing.ts';
-import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts'; import { createDam } from './dam.ts'; import { createDamBadge } from './damBadge.ts'; import { createGoHere } from './goHere.ts'; import { townOrder, chev } from './townview.ts';
+import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts'; import { createDam } from './dam.ts'; import { createDamBadge } from './damBadge.ts'; import { createGoHere } from './goHere.ts'; import { founderFace, founderPicker } from './founder.ts'; import { townOrder, chev } from './townview.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -325,7 +325,7 @@ function paintButtons(): void {
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
-function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName, difficulty, mapSeed: MAP_SEED, keep: started }); send({ type: 'speed', hoursPerSecond: speed }); }
+function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName, difficulty, mapSeed: MAP_SEED, keep: started, ...(founder ? { founder } : {}) }); send({ type: 'speed', hoursPerSecond: speed }); }
 
 function renderTop(s: Snapshot): void {
   const me = s.companies[0];
@@ -407,7 +407,7 @@ function companyBlock(s: Snapshot): string {
   const p = s.player; const me = s.companies[0];
   const order = ranked(s).filter((c) => c.active); const rank = order.findIndex((c) => c.id === 'player') + 1;
   const place = rank && order.length > 1 ? `${['1st', '2nd', '3rd', '4th', '5th', '6th'][rank - 1] ?? rank + 'th'} of ${order.length} by value` : rank ? 'no rivals trading' : '';
-  const head = `<div class="phead"><div><h2>${icon('company')}${esc(me.name)}</h2><span class="chips">${me.bankrupt ? '<i class="bad">bankrupt</i>' : place ? `<button class="chip" data-act="rivals" title="League table and takeovers">${icon('rivals')}${place}</button>` : ''}${p.manual ? '' : '<i>run by script</i>'}</span></div></div>`;
+  const head = `<div class="phead"><div><h2>${p.founder ? `<span class="fhead" title="${esc(`${p.founder.name}, founder · ${PERKS[p.founder.perk].label}: ${PERKS[p.founder.perk].about}`)}">${founderFace(p.founder)}</span>` : icon('company')}${esc(me.name)}</h2><span class="chips">${me.bankrupt ? '<i class="bad">bankrupt</i>' : place ? `<button class="chip" data-act="rivals" title="League table and takeovers">${icon('rivals')}${place}</button>` : ''}${p.manual ? '' : '<i>run by script</i>'}</span></div></div>`;
   if (me.bankrupt) return head + '<div class="card"><div class="note warn">Bankrupt. Open the game menu and start a new game to try again.</div></div>';
   const net = monthlyNet(s); const used = Math.max(0, -me.cash); const usedShare = Math.min(1, used / Math.max(1, p.creditLimit)); const left = me.cash + p.creditLimit;
   const months = net < 0 ? Math.floor(left / -net) : 999;
@@ -583,29 +583,36 @@ if (import.meta.env.DEV) (window as unknown as { townView: typeof townView }).to
 map.onSelect = () => { if (map.selected) map.focus(map.selected, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } };
 const NAME_IDEAS = ['Nordflex', 'Älvkraft Flex', 'Fjällflex', `${TOWNS[3].name} Effekt`, 'Lagom Megawatt', 'Norrsken Flex', 'Tallkraft', `${TOWNS[2].name} Energi`];
 let mapReady = false;
+/** Who runs the company in the run being started (from the title card). */
+let founder: Founder | undefined;
 /** Title card: shown while the map is painted and before every new run. The player names the company, and time stands still until Start. */
 function intro(): void {
   document.getElementById('intro')?.remove();
   const el = document.createElement('div'); el.id = 'intro'; const again = !!snap && mapReady && started; const saved = again ? undefined : storedSave();
   const step = (ic: string, h: string, p: string) => `<li>${icon(ic)}<div><b>${h}</b><span>${p}</span></div></li>`;
   const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
-  el.innerHTML = `<div class="sheet${saved ? ' returning' : ''}"><div class="mark">${icon('brand')}</div><small>A flexibility tycoon</small><h1>Fjällmark</h1>
+  const fp = founderPicker();
+  // Two columns: the story and the game settings on the left, the company and its founder on the right.
+  el.innerHTML = `<div class="sheet wide${saved ? ' returning' : ''}"><div class="ihead"><div class="mark">${icon('brand')}</div><small>A flexibility tycoon</small><h1>Fjällmark</h1></div>
+    <div class="icols"><div class="ileft">
     <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with <span id="intro-cash">${money(DIFFICULTY[difficulty].cash)}</span> in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
     <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
-    ${saved ? `<button id="intro-continue" class="continue"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${money(saved.meta.cash)} in the bank · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button><small class="saved-at">Saved ${savedAgo(saved.at)}. Or start a new company:</small>` : ''}
-    <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
     <div class="setup"><div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="seg">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="${d === difficulty ? 'on' : ''}">${DIFFICULTY[d].label}</button>`).join('')}</div><em id="intro-level">${DIFFICULTY[difficulty].about}</em></div>
     <div class="level mapsel" role="radiogroup" aria-label="Map"><span>Map</span><div class="seg two"><button type="button" role="radio" data-map="std" aria-checked="${!MAP_SEED}" class="${MAP_SEED ? '' : 'on'}">Fjällmark</button><button type="button" role="radio" data-map="rnd" aria-checked="${!!MAP_SEED}" class="${MAP_SEED ? 'on' : ''}">Random</button></div>
       <em id="intro-map">${MAP_SEED ? `No. ${MAP_SEED} · <button type="button" class="link" id="intro-reroll">draw another</button>` : 'The same country every time.'}</em></div></div>
+    </div><div class="iright">
+    ${saved ? `<button id="intro-continue" class="continue"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${money(saved.meta.cash)} in the bank · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button><small class="saved-at">Saved ${savedAgo(saved.at)}. Or start a new company:</small>` : ''}
+    <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
+    ${fp.html}
     ${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map of Fjällmark…</span></div>'}
-    <button id="intro-go" class="${saved ? 'second' : ''}">Start the company</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div>`;
-  document.body.appendChild(el);
+    <button id="intro-go" class="${saved ? 'second' : ''}">Start the company</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div></div></div>`;
+  document.body.appendChild(el); fp.mount(el);
   const input = el.querySelector<HTMLInputElement>('#intro-name')!;
   let replaceArmed = false;
   const go = (): void => {
     // A saved game is only replaced on a second press.
     if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace the saved ${saved.meta.name}? Press again`; return; }
-    if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level);
+    if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level); founder = fp.value();
     if (saved) clearSave(); rememberMap();
     el.remove(); started = true; townView.close(); report.clearArchive(); markets.clearTricks(); advisor.clear(); tutorial.clear(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);

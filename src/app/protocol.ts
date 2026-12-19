@@ -1,4 +1,4 @@
-import type { AssetType, Candidate, Difficulty, Incident, MarketingKind, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
+import type { AssetType, Candidate, Difficulty, Founder, Incident, MarketingKind, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation, ReformView, ProspectView, PlotView, HydroView } from '../sim/sim.ts';
 import type { GoalView } from '../sim/goals.ts';
@@ -7,7 +7,7 @@ export type { ProspectView as ProspectSnap } from '../sim/sim.ts';
 export type { Care } from '../sim/prospects.ts';
 /** The player's marketing in one town: what is running, door-to-door signings left this month, and each option's price and why it cannot be bought now ('' = it can). */
 export interface MarketingSnap { loyalUntil: number; brandUntil: number; doors: number; goodwill: number; options: Record<MarketingKind, { cost: number; block: string; nextHour: number }> }
-export interface PlayerSnap { manual: boolean; /** Marketing per town. */ marketing: Record<string, MarketingSnap>; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number; /** Visits the founders and all-rounders have left this month (sales people count their own). */ foundersLeft: number;
+export interface PlayerSnap { manual: boolean; /** The person running the company (hand-run games started since founders came in). */ founder?: Founder; /** Marketing per town. */ marketing: Record<string, MarketingSnap>; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number; /** Visits the founders and all-rounders have left this month (sales people count their own). */ foundersLeft: number;
   /** Hired specialists and this month's candidates; everyone employed; portfolio the team can run (in all-rounders); contracts it can sign a month; salaries per month, kr. */
   team: Member[]; candidates: Candidate[]; headcount: number; opsCap: number; signCap: number; wages: number;
   /** Share of the list price paid for signing and lobbying (1 = full price), and extra market income (0.08 = 8%). */
@@ -79,6 +79,6 @@ export interface Snapshot {
   result?: { ok: boolean; action: Action };
   events: { date: string; kind: string; text: string }[];
 }
-export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; difficulty?: Difficulty; /** Random map number; 0 or absent for the standard map. */ mapSeed?: number; /** The player started this run (not the game behind the title card), so it is saved. */ keep?: boolean } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Restore a game from a save string; the worker answers with a snapshot, or with a SaveMessage whose error is set. */ { type: 'load'; data: string } | /** Ask for a save of the game now (the page is being hidden). */ { type: 'save' } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
+export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; /** Who runs the company, and their perk. */ founder?: Founder; difficulty?: Difficulty; /** Random map number; 0 or absent for the standard map. */ mapSeed?: number; /** The player started this run (not the game behind the title card), so it is saved. */ keep?: boolean } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Restore a game from a save string; the worker answers with a snapshot, or with a SaveMessage whose error is set. */ { type: 'load'; data: string } | /** Ask for a save of the game now (the page is being hidden). */ { type: 'save' } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
 /** Sent by the worker instead of a snapshot: a save of the running game to keep (null: forget the stored one, the run has ended). */
 export interface SaveMessage { save: string | null; error?: string }
