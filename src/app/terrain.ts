@@ -11,8 +11,8 @@ function noise(x: number, y: number, s: number): number {
 function fbm(x: number, y: number, s: number, oct = 5): number { let v = 0, a = 0.5, n = 0; for (let i = 0; i < oct; i++) { v += a * noise(x, y, s + i); n += a; x *= 2; y *= 2; a *= 0.5; } return v / n; }
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
-/** The land before the towns are set on it: positive on land, negative at sea, in world units. */
-export function coastValue(x0: number, y0: number): number {
+/** The coast before skerries and towns: positive on land, negative at sea, in world units. */
+function coastBase(x0: number, y0: number): number {
   // Warp the coordinates so the coast wanders instead of following straight edges.
   const x = x0 + 190 * (fbm(x0 / 520, y0 / 520, 101, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 102, 3) - 0.5);
   const y = y0 + 190 * (fbm(x0 / 520, y0 / 520, 103, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 104, 3) - 0.5);
@@ -25,18 +25,38 @@ export function coastValue(x0: number, y0: number): number {
     const s = (x0 - f.ox) * f.ux + (y0 - f.oy) * f.uy; if (s >= f.len - 10) continue; const n = -(x0 - f.ox) * f.uy + (y0 - f.oy) * f.ux;
     const width = f.w * (1 - s / f.len) + 7; const centre = f.amp * Math.sin((s + f.ph) / f.per) + f.slope * s + f.off; v = Math.min(v, Math.abs(n - centre) - width);
   }
-  // Islands, plus skerries scattered along the coast.
+  // Islands.
   for (const is of GEO.islands) { const dx = x0 - is.x, dy = y0 - is.y; v = Math.max(v, is.r + 18 * fbm(Math.atan2(dy, dx) * 1.3 + 9, 0.5, 31, 3) - Math.hypot(dx * 0.8, dy * 1.1)); }
+  return v;
+}
+/**
+ * The land before the towns are set on it, as the world generator sees it. Kept exactly as it was when random maps
+ * were first made (a saved game rebuilds its map from this), skerries and all.
+ */
+export function coastValue(x0: number, y0: number): number {
+  let v = coastBase(x0, y0);
   if (v < -8 && v > -170) { const sk = fbm(x0 / 34, y0 / 34, 111, 3) - 0.72 - Math.abs(v) / 1200; if (sk > 0) v = Math.max(v, sk * 160); }
   return v;
 }
-/** Signed distance-like value: positive on land, negative at sea, in world units. Every town and hub stands on solid ground. */
-export function landValue(x0: number, y0: number): number {
-  let v = coastValue(x0, y0);
+/**
+ * Skerries along the coast, for the painter, which works them out per pixel (sampled on the coarse grid they came out as
+ * squares and straight slivers). The sea floor rises smoothly to each one, and they fade out at the edges of the band
+ * where they may sit. Returns the value they lift the sea to (very negative where there are none); `base` is coastBase.
+ */
+export function skerry(x0: number, y0: number, base: number): number {
+  if (!(base < -8 && base > -170)) return -1e9;
+  const sk = fbm(x0 / 34, y0 / 34, 111, 3) - 0.72 - Math.abs(base) / 1200; const fade = smooth(clamp((base + 170) / 45)) * smooth(clamp((-8 - base) / 14));
+  return (sk > 0 ? sk * 160 : sk * 1000) - (1 - fade) * 400;
+}
+/** The coast with every town and hub on solid ground, without skerries. */
+function siteLand(x0: number, y0: number, base: number): number {
+  let v = base;
   for (const s of TOWNS) v = Math.max(v, 46 - Math.hypot(s.x - x0, s.y - y0));
   for (const s of HUBS) v = Math.max(v, 46 - Math.hypot(s.x - x0, s.y - y0));
   return v;
 }
+/** Signed distance-like value: positive on land, negative at sea, in world units. Every town and hub stands on solid ground. */
+export function landValue(x0: number, y0: number): number { const b = coastBase(x0, y0); return Math.max(siteLand(x0, y0, b), skerry(x0, y0, b)); }
 /** 0 in the lowlands, 1 in the mountain range that fills the north-east. */
 export const mountainMask = (x: number, y: number): number => { const m = GEO.mountain; return smooth(clamp((x - m.x) * m.dx + (y - m.y) * m.dy)); };
 const siteDistance = (x: number, y: number) => { let d = 1e9; for (const s of TOWNS) d = Math.min(d, Math.hypot(s.x - x, s.y - y)); for (const s of HUBS) d = Math.min(d, Math.hypot(s.x - x, s.y - y)); return d; };
@@ -101,12 +121,29 @@ const FIELD_TONES = [[146, 174, 94], [168, 188, 106], [216, 202, 132], [224, 212
  * Two passes. The slow shape functions are sampled on a coarse grid, then every output pixel interpolates
  * that grid and applies the colour thresholds itself, so coasts, shores and land-cover edges come out sharp at any size.
  */
-export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTMLCanvasElement } {
-  const G = 5; // world units per coarse cell
+type Coarse = { key: string; done: Uint8Array; V: Float32Array; E: Float32Array; K: Float32Array; R: Float32Array; C: Float32Array; B: Float32Array; F: Float32Array; WX: Float32Array; WY: Float32Array; NS: Int32Array; segs: Float32Array; VC: Float32Array };
+const coarseKept = new Map<string, Coarse>();
+/** Height in pixels of the whole picture at a scale (the bands a painter is asked for are slices of it). */
+export const terrainHeight = (scale: number): number => Math.round((PAINT.y1 - PAINT.y0) * scale);
+/**
+ * Paints the terrain, or one band of rows of it (py0..py1): the coarse grids are only worked out for the rows the band
+ * needs, so several workers can each paint a band at once and the pieces fit together pixel for pixel.
+ */
+export function paintTerrain(scale = 1.35, band?: [number, number], rough = false): { land: HTMLCanvasElement; snow: HTMLCanvasElement } {
+  // World units per coarse cell. A rough picture (shown for a moment while the full one is painted) samples half as finely.
+  const G = rough ? 10 : 5; const gk = 5 / G;
   const gw = Math.ceil((PAINT.x1 - PAINT.x0) / G) + 2, gh = Math.ceil((PAINT.y1 - PAINT.y0) / G) + 2; const N = gw * gh;
-  const V = new Float32Array(N), E = new Float32Array(N), K = new Float32Array(N), Li = new Float32Array(N), R = new Float32Array(N), AO = new Float32Array(N);
-  const C = new Float32Array(N), B = new Float32Array(N), F = new Float32Array(N), WX = new Float32Array(N), WY = new Float32Array(N); const NS = new Int32Array(N);
-  const segs = riverSegments(); const ns = segs.length / 6;
+  const H = terrainHeight(scale); const py0 = band ? Math.max(0, band[0]) : 0, py1 = band ? Math.min(H, band[1]) : H;
+  // Coarse rows the band reads, with room for the two blur passes (±10 rows) and the hillshade.
+  const rowOf = (py: number) => Math.floor((PAINT.y0 + (py + 0.5) / scale - PAINT.y0) / G);
+  const jA = Math.max(0, rowOf(py0) - 12), jB = Math.min(gh, rowOf(Math.max(py0, py1 - 1)) + 14);
+  // The per-cell grids do not depend on the scale, so a painter that is asked for a rough picture and then the full one
+  // (or for several bands) works each coarse row out once and keeps it while the map stays the same.
+  const mapKey = `${GEO.salt}|${TOWNS.map((t) => `${t.x},${t.y}`).join(';')}|${N}`;
+  let coarse = coarseKept.get(mapKey);
+  if (!coarse) { if (coarseKept.size > 3) coarseKept.clear(); coarse = { key: mapKey, done: new Uint8Array(gh), V: new Float32Array(N), E: new Float32Array(N), K: new Float32Array(N), R: new Float32Array(N), C: new Float32Array(N), B: new Float32Array(N), F: new Float32Array(N), WX: new Float32Array(N), WY: new Float32Array(N), NS: new Int32Array(N), segs: riverSegments(), VC: new Float32Array(N) }; coarseKept.set(mapKey, coarse); }
+  const { V, E, K, R, C, B, F, WX, WY, NS, segs, done, VC } = coarse; const Li = new Float32Array(N), AO = new Float32Array(N);
+  const ns = segs.length / 6;
   let nearSeg = 0;
   /** Distance to the nearest river bank (negative inside the water), over the segments q0..q1. */
   const riverAt = (x: number, y: number, q0: number, q1: number): number => {
@@ -120,11 +157,12 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
     }
     return best;
   };
-  for (let j = 0; j < gh; j++) for (let i = 0, lb = 0; i < gw; i++) {
+  for (let j = jA; j < jB; j++) if (!done[j]) for (let i = 0, lb = 0; i < gw; i++) {
+    if (i === gw - 1) done[j] = 1;
     const x = PAINT.x0 + i * G, y = PAINT.y0 + j * G; const k = j * gw + i;
     // Far from any river a lower bound is enough, which skips most of the exact distance work.
     if (lb - G > 110) { lb -= G; NS[k] = -1; } else { lb = riverAt(x, y, 0, ns); NS[k] = nearSeg; }
-    const v = (V[k] = landValue(x, y)); const rd = (R[k] = lb);
+    const cb = (VC[k] = coastBase(x, y)); const v = (V[k] = siteLand(x, y, cb)); const rd = (R[k] = lb);
     if (v < -24) { E[k] = 0.1; K[k] = -1; continue; } // open sea needs nothing else
     let e = elevation(x, y); if (e > 0.1) e = 0.1 + (e - 0.1) * (0.3 + 0.7 * smooth(clamp(rd / 90))); // rivers run in valleys
     E[k] = e;
@@ -137,17 +175,17 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
     WX[k] = 70 * (fbm(x / 240, y / 240, 91, 2) - 0.5); WY[k] = 70 * (fbm(x / 240, y / 240, 92, 2) - 0.5);
   }
   // Hillshade with the light in the north-west: slopes that rise towards the south-east catch it.
-  for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) { const k = j * gw + i; Li[k] = (E[k + gw + 1] - E[k - gw - 1]) * 0.7 + (E[k + 1] - E[k - 1]) * 0.35 + (E[k + gw] - E[k - gw]) * 0.35; }
+  for (let j = Math.max(1, jA); j < Math.min(gh - 1, jB); j++) for (let i = 1; i < gw - 1; i++) { const k = j * gw + i; Li[k] = ((E[k + gw + 1] - E[k - gw - 1]) * 0.7 + (E[k + 1] - E[k - 1]) * 0.35 + (E[k + gw] - E[k - gw]) * 0.35) * gk; }
   // Ambient occlusion: how far a spot lies below its blurred surroundings. Valleys and basins come out positive.
-  { const T1 = new Float32Array(N), rad = 5, win = 2 * rad + 1;
+  { const T1 = new Float32Array(N), rad = Math.max(2, Math.round(5 * gk)), win = 2 * rad + 1; const lo = jA, hi = jB - 1;
     for (let pass = 0; pass < 2; pass++) {
       const src = pass ? AO : E;
-      for (let j = 0; j < gh; j++) { let sum = 0; const r0 = j * gw; for (let i = -rad; i <= rad; i++) sum += src[r0 + Math.min(gw - 1, Math.max(0, i))]; for (let i = 0; i < gw; i++) { T1[r0 + i] = sum / win; sum += src[r0 + Math.min(gw - 1, i + rad + 1)] - src[r0 + Math.max(0, i - rad)]; } }
-      for (let i = 0; i < gw; i++) { let sum = 0; for (let j = -rad; j <= rad; j++) sum += T1[Math.min(gh - 1, Math.max(0, j)) * gw + i]; for (let j = 0; j < gh; j++) { AO[j * gw + i] = sum / win; sum += T1[Math.min(gh - 1, j + rad + 1) * gw + i] - T1[Math.max(0, j - rad) * gw + i]; } }
+      for (let j = lo; j <= hi; j++) { let sum = 0; const r0 = j * gw; for (let i = -rad; i <= rad; i++) sum += src[r0 + Math.min(gw - 1, Math.max(0, i))]; for (let i = 0; i < gw; i++) { T1[r0 + i] = sum / win; sum += src[r0 + Math.min(gw - 1, i + rad + 1)] - src[r0 + Math.max(0, i - rad)]; } }
+      for (let i = 0; i < gw; i++) { let sum = 0; for (let j = lo - rad; j <= lo + rad; j++) sum += T1[Math.min(hi, Math.max(lo, j)) * gw + i]; for (let j = lo; j <= hi; j++) { AO[j * gw + i] = sum / win; sum += T1[Math.min(hi, j + rad + 1) * gw + i] - T1[Math.max(lo, j - rad) * gw + i]; } }
     }
-    for (let k = 0; k < N; k++) AO[k] -= E[k]; }
+    for (let k = jA * gw; k < jB * gw; k++) AO[k] -= E[k]; }
 
-  const w = Math.round((PAINT.x1 - PAINT.x0) * scale), h = Math.round((PAINT.y1 - PAINT.y0) * scale);
+  const w = Math.round((PAINT.x1 - PAINT.x0) * scale), h = py1 - py0;
   // In a worker there is no document, so paint on an offscreen canvas there.
   const make = (): HTMLCanvasElement => { if (typeof document === 'undefined') return new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement; const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const land = make(), snow = make();
@@ -168,12 +206,13 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
   };
   const cx = WORLD.width / 2, cy = WORLD.height / 2; const cosA = Math.cos(0.32), sinA = Math.sin(0.32); const FA = 29, FB = 17;
   const DAMX = GEO.dam.x, DAMY = GEO.dam.y;
-  for (let py = 0; py < h; py++) {
+  for (let py = py0; py < py1; py++) {
     const y = PAINT.y0 + (py + 0.5) / scale; const gy = (y - PAINT.y0) / G; const j = Math.floor(gy); const fy = gy - j;
     for (let px = 0; px < w; px++) {
       const x = PAINT.x0 + (px + 0.5) / scale; const gx = (x - PAINT.x0) / G; const i = Math.floor(gx); const fx = gx - i;
       k = j * gw + i; w00 = (1 - fx) * (1 - fy); w10 = fx * (1 - fy); w01 = (1 - fx) * fy; w11 = fx * fy;
-      const v = at(V); const o = (py * w + px) * 4;
+      let v = at(V); const o = ((py - py0) * w + px) * 4;
+      if (v < -6) { const vc = at(VC); if (vc < -8 && vc > -170) { const sk = skerry(x, y, vc); if (sk > v) v = sk; } }
       let snowA = 0, s0 = 238, s1 = 242, s2 = 248; // the winter layer: its own colour and coverage per pixel
       if (v < 0) {
         // ---- Sea: turquoise shallows grading to navy, long swell from the south-west, foam along the shore.

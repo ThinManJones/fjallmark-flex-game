@@ -29,7 +29,7 @@ export interface TownView { open(town: string, lot?: string): void; close(): voi
 
 export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose: () => void }): TownView {
   const el = document.createElement('div'); el.id = 'townview'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Town view');
-  el.innerHTML = `<div class="tv-head"></div><div class="tv-scene"></div><div class="tv-card side" hidden></div><div class="tv-tip" hidden></div>`;
+  el.innerHTML = `<div class="tv-head"></div><div class="tv-scene"></div><div class="tv-card side" hidden></div><div class="tv-tip gtip pin" hidden></div>`;
   document.body.appendChild(el);
   const head = el.querySelector<HTMLElement>('.tv-head')!, host = el.querySelector<HTMLElement>('.tv-scene')!, card = el.querySelector<HTMLElement>('.tv-card')!, tip = el.querySelector<HTMLElement>('.tv-tip')!;
   let scene: TownScene | null = null; let layout: TownLayout | null = null; let townId: string | null = null; let picked: string | null = null; let hover: string | null = null; let spot: string | null = null;
