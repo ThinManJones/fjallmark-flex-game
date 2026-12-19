@@ -876,6 +876,8 @@ export class TownScene {
   private state: SceneState = { lots: {}, loading: 0, marketOpen: false, hourOfDay: 12, month: 6 };
   private hoverCb: ((id: string | null) => void) | null = null; private pickCb: ((id: string) => void) | null = null;
   private hover: string | null = null; private selected: string | null = null;
+  /** A building picked out from outside the scene (a row in the card); it wins over the pointer's hover. */
+  private spot: string | null = null; private focusId: string | null = null; private focusA = 0; private veilA = 0;
   private fit = { s: 1, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 };
   private ro: ResizeObserver; private raf = 0; private last = 0; private t = 0; private running = false;
   private dark = -1; private shownLoading = -1; private puffs: Puff[] = []; private cars: Car[] = []; private puffClock = 0;
@@ -894,13 +896,15 @@ export class TownScene {
     this.resize();
   }
   show(layout: TownLayout): void {
-    this.layout = layout; this.plan = plan(layout.spec); this.painted = { R: 0 }; this.puffs = []; this.hover = null; this.selected = null;
+    this.layout = layout; this.plan = plan(layout.spec); this.painted = { R: 0 }; this.puffs = []; this.hover = null; this.selected = null; this.spot = null; this.focusId = null; this.focusA = 0; this.veilA = 0;
     this.ensurePaint(); this.makeCars(); this.start();
   }
   update(state: SceneState): void { this.state = state; if (this.layout) { this.ensurePaint(); this.start(); } }
   onHover(cb: (lotId: string | null) => void): void { this.hoverCb = cb; }
   onPick(cb: (lotId: string) => void): void { this.pickCb = cb; }
   select(lotId: string | null): void { this.selected = lotId; }
+  /** Light up one building as if the pointer were on it (null lets go). */
+  spotlight(lotId: string | null): void { this.spot = lotId; }
   /** Where a lot is on screen, in css px relative to the host. */
   screenRect(lotId: string): { x: number; y: number; w: number; h: number } | null {
     const l = this.layout?.lots.find((x) => x.id === lotId); if (!l) return null; const f = this.fit;
@@ -957,6 +961,10 @@ export class TownScene {
     // Light follows the clock slowly, so fast game speeds do not flicker.
     const target = darkness(this.state.hourOfDay, this.state.month); this.dark = this.dark < 0 ? target : this.dark + (target - this.dark) * Math.min(1, dt * 1.5);
     this.shownLoading = this.shownLoading < 0 ? this.state.loading : this.shownLoading + (this.state.loading - this.shownLoading) * Math.min(1, dt * 2);
+    // The focused building: what the card points at, else the pointer, else the selection. The veil fades in and out.
+    const want = this.spot ?? this.hover ?? this.selected; if (want) this.focusId = want;
+    this.focusA += ((want ? 1 : 0) - this.focusA) * Math.min(1, dt * 9);
+    const veil = this.spot || this.hover ? 1 : this.selected ? 0.55 : 0; this.veilA += (veil - this.veilA) * Math.min(1, dt * 7);
     this.puffClock += dt;
     if (this.puffClock > 0.7) { this.puffClock = 0; for (const [x, y] of p.chimneys) if (this.puffs.length < 60) this.puffs.push({ x, y, age: 0, life: 5 + Math.random() * 2, r: 3 }); }
     for (const f of this.puffs) { f.age += dt; f.x += dt * 7; f.y -= dt * 9; f.r += dt * 2.6; }
@@ -1019,6 +1027,7 @@ export class TownScene {
       g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(cx, cy, 10, cx, cy, R); gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0)); g.fillStyle = gr; g.fillRect(cx - R, cy - R, R * 2, R * 2); g.globalCompositeOperation = 'source-over';
     }
     for (const l of this.layout.lots) this.drawLot(l, this.state.lots[l.id]);
+    this.drawFocus();
     g.restore();
     // Soft edges into the chrome.
     g.setTransform(dpr, 0, 0, dpr, 0, 0); const W = this.fit.w, H = this.fit.h, e = 46;
@@ -1050,7 +1059,7 @@ export class TownScene {
       const a = 0.5 + 0.2 * Math.sin(this.t * 3); const o = 2 * u; g.strokeStyle = `rgba(255,226,150,${a})`; g.lineWidth = 5 * u; roundRect(g, x - o, y - o, w + 2 * o, h + 2 * o, r + o); g.stroke();
       g.strokeStyle = `rgba(255,244,210,${a + 0.2})`; g.lineWidth = 1.2 * u; roundRect(g, x - o, y - o, w + 2 * o, h + 2 * o, r + o); g.stroke();
     }
-    if (this.hover === l.id) { g.fillStyle = 'rgba(255,250,235,0.10)'; roundRect(g, x, y, w, h, r); g.fill(); g.strokeStyle = 'rgba(255,250,235,0.9)'; g.lineWidth = 1.8 * u; roundRect(g, x, y, w, h, r); g.stroke(); }
+    if (this.hover === l.id || this.spot === l.id) { g.fillStyle = 'rgba(255,244,214,0.16)'; roundRect(g, x, y, w, h, r); g.fill(); }
     if (this.selected === l.id) {
       const o = 4 * u; g.strokeStyle = '#f0c36c'; g.lineWidth = 2.4 * u; g.setLineDash([8 * u, 5 * u]); g.lineDashOffset = -this.t * 10 * u; roundRect(g, x - o, y - o, w + 2 * o, h + 2 * o, r + o); g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
     }
@@ -1060,6 +1069,34 @@ export class TownScene {
       g.fillStyle = text === '!' ? '#e2a94b' : '#26373a'; roundRect(g, bx - tw / 2, by - bh / 2, tw, bh, bh / 2); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = u; g.stroke();
       g.fillStyle = text === '!' ? '#1b1408' : '#f2eee4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, bx, by + 0.5);
     }
+  }
+  /**
+   * The building in focus stands out: the rest of the town sinks under a soft veil, the building gets a warm glow and a
+   * gold rim, and a gem marker bobs above its roof, so it can be found at a glance.
+   */
+  private drawFocus(): void {
+    const id = this.focusId; const l = id ? this.layout?.lots.find((x) => x.id === id) : undefined; if (!l || this.focusA < 0.02) return;
+    const g = this.g; const u = 1 / this.fit.s; const a = this.focusA; const pad = 7 * u, r = 9 * u;
+    const x = l.x - pad, y = l.y - pad, w = l.w + pad * 2, h = l.h + pad * 2;
+    if (this.veilA > 0.01) {
+      g.fillStyle = `rgba(10,16,20,${0.5 * this.veilA * a})`; g.beginPath(); g.rect(-EXT, -EXT, SCENE_W + 2 * EXT, SCENE_H + 2 * EXT); g.roundRect(x, y, w, h, r); g.fill('evenodd');
+    }
+    const pulse = 0.75 + 0.25 * Math.sin(this.t * 4);
+    g.save(); g.shadowColor = `rgba(255,206,110,${0.95 * a})`; g.shadowBlur = 22 * this.fit.dpr * pulse;
+    g.strokeStyle = `rgba(240,195,108,${a})`; g.lineWidth = 3.4 * u; g.beginPath(); g.roundRect(x, y, w, h, r); g.stroke(); g.stroke(); g.restore();
+    g.strokeStyle = `rgba(255,246,222,${0.85 * a})`; g.lineWidth = 1.1 * u; g.beginPath(); g.roundRect(x + 2.4 * u, y + 2.4 * u, w - 4.8 * u, h - 4.8 * u, r - 2 * u); g.stroke();
+    // The marker: a cut gem on a short gold pin, bobbing above the roof.
+    const s = 1 + 0.15 * (1 - a); const cx = x + w / 2, bob = Math.sin(this.t * 3.2) * 3.5 * u; const tipY = y - 4 * u + bob * 0.4, gy = y - 32 * u * s + bob, R = 13 * u;
+    g.save(); g.globalAlpha = a;
+    g.fillStyle = 'rgba(10,14,16,0.35)'; g.beginPath(); g.ellipse(cx + 2 * u, y + 1 * u, 7 * u, 2.6 * u, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#2a1f0c'; g.lineWidth = 4 * u; g.beginPath(); g.moveTo(cx, gy + R * 0.8); g.lineTo(cx, tipY); g.stroke();
+    g.strokeStyle = '#e8c06a'; g.lineWidth = 2 * u; g.stroke();
+    g.shadowColor = 'rgba(255,200,100,0.8)'; g.shadowBlur = 12 * this.fit.dpr;
+    g.beginPath(); g.moveTo(cx, gy - R); g.lineTo(cx + R * 0.85, gy); g.lineTo(cx, gy + R); g.lineTo(cx - R * 0.85, gy); g.closePath();
+    const gr = g.createLinearGradient(cx - R, gy - R, cx + R, gy + R); gr.addColorStop(0, '#fff1c4'); gr.addColorStop(0.45, '#f0c36c'); gr.addColorStop(1, '#a8742c');
+    g.fillStyle = gr; g.fill(); g.shadowBlur = 0; g.strokeStyle = '#2a1f0c'; g.lineWidth = 1.4 * u; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.moveTo(cx, gy - R + 2.5 * u); g.lineTo(cx + R * 0.38, gy - 0.5 * u); g.lineTo(cx, gy - 0.5 * u); g.closePath(); g.fill();
+    g.restore();
   }
   /** Battery containers on an owned plot: as many as the badge says (1 if none), up to four. */
   private drawBatteries(l: Lot, col: RGB, badge?: string, progress?: number): void {
