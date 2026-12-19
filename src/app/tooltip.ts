@@ -4,7 +4,11 @@
 // A short lead ("Grid value: medium. Peak loading...") becomes the plaque's title line in Fraunces.
 import './tooltip.css';
 
-const SHOW_MS = 220; // hover intent before the first plaque; moving straight on to the next hint shows it at once
+// Hover intent: a plaque only shows once the pointer has rested on a hint, so sweeping across the UI stays quiet.
+const SHOW_MS = 650;  // rest before the first plaque
+const WARM_MS = 300;  // rest before the next one, when a plaque was showing a moment ago
+const WARM_FOR = 900; // how long after a plaque closes the shorter wait applies
+const STILL_PX = 4;   // movement below this counts as resting
 
 /** Title line and body from one hint: a short first clause before ": " or ". " leads, the rest is the body. */
 export function splitTip(text: string): { head?: string; body: string } {
@@ -59,20 +63,29 @@ export function initTooltips(): void {
   const show = (el: Element): void => { const text = el.getAttribute('data-tip'); if (!text) { hide(); return; } paint(text); tip.hidden = false; place(); };
   const pick = (el: Element | null): Element | null => { const t = el?.closest('[data-tip],[title]') ?? null; if (t) adopt(t); return t?.getAttribute('data-tip') ? t : null; };
 
-  const consider = (el: Element | null): void => {
+  let restX = 0, restY = 0;
+  const wait = (): void => {
+    clearTimeout(timer);
+    const ms = performance.now() - lastHidden < WARM_FOR ? WARM_MS : SHOW_MS;
+    timer = window.setTimeout(() => { if (target && target.isConnected) show(target); }, ms);
+  };
+  const consider = (el: Element | null, moved: boolean): void => {
     const t = pick(el);
     // The same hint on a freshly re-rendered element counts as the same: keep the plaque (or the wait for it) going.
     const same = t === target || (!!t && !!target && t.getAttribute('data-tip') === target.getAttribute('data-tip'));
-    if (same) { target = t; if (t && !tip.hidden) show(t); return; }
-    clearTimeout(timer); target = t;
-    if (!t) { hide(); return; }
-    // Straight from one hint to the next: no wait. Otherwise a short hover intent, so plaques do not flicker past.
-    if (!tip.hidden || performance.now() - lastHidden < 300) show(t); else { tip.hidden = true; timer = window.setTimeout(() => { if (target && target.isConnected) show(target); }, SHOW_MS); }
+    if (same) { target = t; if (!t) return; if (!tip.hidden) show(t); else if (moved) wait(); return; }
+    // A different hint (or none): close the plaque at once and wait for the pointer to rest again.
+    hide(); target = t;
+    if (t) wait();
   };
-  document.addEventListener('pointermove', (e) => { px = e.clientX; py = e.clientY; consider(e.target as Element); if (!tip.hidden) place(); }, { passive: true, capture: true });
+  document.addEventListener('pointermove', (e) => {
+    px = e.clientX; py = e.clientY;
+    const moved = Math.abs(px - restX) > STILL_PX || Math.abs(py - restY) > STILL_PX; if (moved) { restX = px; restY = py; }
+    consider(e.target as Element, moved); if (!tip.hidden) place();
+  }, { passive: true, capture: true });
   document.addEventListener('pointerdown', () => hide(), { capture: true });
   document.addEventListener('pointerleave', () => hide());
   window.addEventListener('blur', () => hide()); window.addEventListener('wheel', () => hide(), { passive: true });
   // Panels re-render several times a second: when the hovered element is replaced, find what is under the pointer now.
-  window.setInterval(() => { if (target && !target.isConnected) consider(document.elementFromPoint(px, py)); }, 120);
+  window.setInterval(() => { if (target && !target.isConnected) consider(document.elementFromPoint(px, py), false); }, 120);
 }
