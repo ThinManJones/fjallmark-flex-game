@@ -209,7 +209,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
   const view: TownView = {
     open(id, lot) {
       if (townId !== id) { townId = id; layout = layoutTown(TOWNS.find((t) => t.id === id)!); scene?.destroy(); host.innerHTML = ''; scene = new TownScene(host); scene.show(layout);
-        scene.onPick((l) => pick(l === picked ? null : l));
+        scene.onPick((l) => { if (!l) { if (picked) pick(null); return; } pick(l === picked ? null : l); });
         scene.onHover((l) => { hover = l; showTip(); }); }
       el.classList.add('open'); place(); picked = null; pick(lot ?? null); headKey = '';
       if (snap) render(snap);
