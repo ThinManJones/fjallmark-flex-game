@@ -79,7 +79,7 @@ export interface Company {
   bids: { winter: Record<Zone, number>; local: Record<string, number> };
   /** The market autopilot is switched on (it only works once the research is done or standard). */
   autoAssign?: boolean;
-  research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
+  research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (research engineers) the remaining time was last set with; old saves lack it (1). */ pace?: number } };
   recruitsThisMonth: number; monthsBelow: number; bankrupt: boolean; bankruptAt?: string;
   /** Name of the company that bought this one; it no longer trades. For a hand-run company the run ends with the sale. */
   acquiredBy?: string; soldFor?: number;
@@ -295,6 +295,10 @@ export class Simulation {
     if (c.cash - this.marketingCost(c, kind) < -this.creditLimit(c)) return 'no credit';
     return '';
   }
+  /** Share of the full price and months a research project takes with this company's research engineers (1 = none). */
+  researchFactor(c: Company): number { return 1 - Math.min(D.TEAM.maxResearch, c.team.reduce((n, m) => n + (m.research ?? 0), 0)); }
+  researchCostFor(c: Company, id: ResearchId): number { return Math.round((D.researchCost(id, this.year) * this.researchFactor(c)) / 1000) * 1000; }
+  researchMonthsFor(c: Company, id: ResearchId): number { return Math.max(1, Math.round(D.RESEARCH[id].months * this.researchFactor(c) * 2) / 2); }
   feeFactor(c: Company): number { return c.ease.fees * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
   private salesOdds(c: Company): number { return salesEdge(c.team, D.TEAM.salesOdds, D.TEAM.salesOddsMax); }
   /** Visits the founders and all-rounders (and the board's perks) have left this month: what is not a sales person's own. */
@@ -319,7 +323,7 @@ export class Simulation {
     const T = D.TEAM; const r = this.peopleRng; const ro = role ?? D.ROLE_IDS[Math.floor(r.next() * D.ROLE_IDS.length) % D.ROLE_IDS.length]; const R = D.ROLES[ro];
     const lv = level ?? (r.chance(T.seniorChance) ? 'senior' : 'junior'); const x = r.next(); const tr = trait ?? (x < 0.25 ? 'loyal' : x < 0.5 ? 'ambitious' : 'steady'); const i = lv === 'senior' ? 1 : 0; const pw = D.TRAITS[tr].power;
     const salary = Math.round((R.salary * (lv === 'senior' ? T.seniorSalary : T.juniorSalary) * (1 + (r.next() * 2 - 1) * T.salarySpread)) / 10_000) * 10_000;
-    return dress(this.seed, { id: ++this.memberSeq, role: ro, level: lv, trait: tr, salary, ops: Math.round(R.ops[i] * pw * 2) / 2, signs: Math.round(R.signs[i] * pw), market: Math.round(R.market[i] * pw * 100) / 100, fees: Math.round(R.fees[i] * pw * 100) / 100, fee: Math.round((salary * T.hireFeeShare) / 1000) * 1000 });
+    return dress(this.seed, { id: ++this.memberSeq, role: ro, level: lv, trait: tr, salary, ops: Math.round(R.ops[i] * pw * 2) / 2, signs: Math.round(R.signs[i] * pw), market: Math.round(R.market[i] * pw * 100) / 100, fees: Math.round(R.fees[i] * pw * 100) / 100, ...(R.research ? { research: Math.round(R.research[i] * pw * 100) / 100 } : {}), fee: Math.round((salary * T.hireFeeShare) / 1000) * 1000 });
   }
   /** Adds a specialist straight to the team (events and tests). */
   join(c: Company, role: D.Role, level: D.Level = 'junior', trait: D.Trait = 'steady'): D.Member { const { fee: _fee, ...m } = this.candidate(role, level, trait); const mem = { ...m, sinceHour: this.hour, askedHour: this.hour, hired: m.salary }; c.team.push(mem); return mem; }
@@ -384,7 +388,7 @@ export class Simulation {
       const r = D.RESEARCH[id]; const requires = r.requires ?? [];
       const state: ResearchView['state'] = c.research.done.includes(id) ? 'done' : this.year >= D.standardFrom(id) ? 'standard' : c.research.active?.id === id ? 'active'
         : this.year < r.availableFrom ? 'future' : requires.some((q) => !this.has(c, q)) ? 'needs' : 'available';
-      return { id, name: r.name, description: r.description, effect: r.effect, cost: D.researchCost(id, this.year), months: r.months, availableFrom: r.availableFrom, standardFrom: D.standardFrom(id), requires, state };
+      return { id, name: r.name, description: r.description, effect: r.effect, cost: this.researchCostFor(c, id), full: D.researchCost(id, this.year), months: this.researchMonthsFor(c, id), availableFrom: r.availableFrom, standardFrom: D.standardFrom(id), requires, state };
     });
   }
   freeSites(townId: string, asset: Exclude<AssetType, 'battery'>): number {
@@ -680,11 +684,11 @@ export class Simulation {
     if (a.type === 'research') {
       const r = D.RESEARCH[a.id];
       if (!r || c.research.active || this.has(c, a.id) || this.year < r.availableFrom || (r.requires ?? []).some((q) => !this.has(c, q))) return false;
-      const cost = D.researchCost(a.id, this.year);
+      const cost = this.researchCostFor(c, a.id); const months = this.researchMonthsFor(c, a.id);
       if (c.cash - cost < -this.creditLimit(c)) return false;
       c.cash -= cost; this.book(c, 'research', -cost);
-      c.research.active = { id: a.id, startHour: this.hour, readyHour: this.hour + r.months * 730 };
-      if (!c.bot) this.say('company', `${c.name} starts developing ${r.name.toLowerCase()}. It takes ${r.months} months.`);
+      c.research.active = { id: a.id, startHour: this.hour, readyHour: this.hour + Math.round(months * 730), pace: this.researchFactor(c) };
+      if (!c.bot) this.say('company', `${c.name} starts developing ${r.name.toLowerCase()}. It takes ${months} months.`);
       return true;
     }
     const cap = this.signCap(c);
@@ -944,7 +948,7 @@ export class Simulation {
     const w = pool.map((m) => D.TRAITS[m.trait].asks); let r = this.peopleRng.next() * w.reduce((a, b) => a + b, 0); let i = 0; while (i < pool.length - 1 && r > w[i]) r -= w[i++];
     const m = pool[i]; const S = D.ROLES[m.role]; const more = Math.round((m.salary * R.raiseShare) / 10_000) * 10_000; const bonus = Math.round((m.salary * c.wageFactor * R.bonusMonths) / 12 / 1000) * 1000;
     const quit = Math.min(0.9, R.quitIfRefused * D.TRAITS[m.trait].quit * (m.sour ? 1.5 : 1)); const years = Math.max(1, Math.round((this.hour - m.sinceHour) / HOURS_PER_YEAR));
-    const quotes: Record<D.Role, string> = { operator: 'I am on call every other weekend and the portfolio has doubled. The pay has not.', sales: 'Look at what I signed this year. I know what other firms would pay for that.', analyst: 'My bids earned you more than my salary last winter. I would like to see some of it.', bizdev: 'The grid companies pick up when I call. That took years, and it is worth something.' };
+    const quotes: Record<D.Role, string> = { operator: 'I am on call every other weekend and the portfolio has doubled. The pay has not.', sales: 'Look at what I signed this year. I know what other firms would pay for that.', analyst: 'My bids earned you more than my salary last winter. I would like to see some of it.', bizdev: 'The grid companies pick up when I call. That took years, and it is worth something.', researcher: 'Every project I run comes in early and under budget. Somebody should notice.' };
     return { ...base, member: m.id, tone: 'people', who: { icon: S.icon, label: `Your ${this.memberName(m)}` }, quote: quotes[m.role], title: `Your ${S.label.toLowerCase()} asks for a raise`,
       text: `After ${years} ${years === 1 ? 'year' : 'years'} with you, your ${this.memberName(m)} (${this.kkr(m.salary)} a year, ${D.TRAITS[m.trait].label.toLowerCase()}) wants ${Math.round(R.raiseShare * 100)}% more.${c.payFrozen ? ' With salaries frozen, the timing could not be worse.' : ''}`, options: [
         { key: 'refuse', label: 'Refuse', odds: Math.round((1 - quit) * 100), detail: 'If it goes badly they resign on the spot. If they stay, they stay unhappy and may still leave later.' },
@@ -1229,6 +1233,10 @@ export class Simulation {
   private commission(): void {
     for (const c of this.companies) {
       const r = c.research.active;
+      // Hiring or losing a research engineer mid-project changes the pace of the time that is left; the progress made so far stays.
+      if (r && r.readyHour > this.hour) { const pace = this.researchFactor(c), was = r.pace ?? 1;
+        if (Math.abs(pace - was) > 1e-6) { const done = (this.hour - r.startHour) / Math.max(1, r.readyHour - r.startHour); const left = Math.max(1, Math.round((r.readyHour - this.hour) * (pace / was)));
+          r.readyHour = this.hour + left; r.startHour = done < 1 ? Math.round(this.hour - (done * left) / (1 - done)) : this.hour; r.pace = pace; } }
       if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research.active = undefined; if (r.id === 'autopilot') c.autoAssign = true; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`);
         if (!c.bot && !c.techLeader && D.RESEARCH_IDS.every((id) => this.has(c, id))) { const B = D.RESEARCH_BONUS; c.techLeader = this.year; c.cash += B.grant; this.book(c, 'research', B.grant); this.say('company', `${c.name} now holds every technology in the trade. The innovation agency names it technology leader, with a grant of ${(B.grant / 1e6).toFixed(1)} Mkr, and buyers pay ${Math.round(B.market * 100)}% more for its market deliveries from now on.`);
           c.outcome = { id: ++this.incidentSeq, title: 'Technology leader', choice: 'Every research project finished', text: `The innovation agency awards ${c.name} a grant of ${(B.grant / 1e6).toFixed(1)} Mkr for holding every technology in the trade. Buyers now trust your deliveries: income from reserves, local markets and trading is ${Math.round(B.market * 100)}% higher for the rest of the run.`, tone: 'good' }; } }

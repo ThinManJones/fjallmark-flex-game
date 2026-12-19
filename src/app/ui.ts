@@ -59,7 +59,7 @@ const KNACK_LABEL: Record<string, string> = { industry: 'industrial sites', free
 /** A team role as a round badge: its own icon and its own colour, so neither carries the meaning alone. */
 export const roleBadge = (role: Role | 'all' | 'founder', cls = '') => `<span class="rb r-${role} ${cls}" title="${role === 'all' ? 'All-rounder' : role === 'founder' ? 'Founder' : ROLES[role].label}">${icon(role === 'all' || role === 'founder' ? 'who' : ROLES[role].icon)}</span>`;
 /** What a specialist adds, in plain numbers. */
-export function brings(m: { role?: Role; ops: number; signs: number; market: number; fees: number; close?: number; knack?: string; reads?: boolean; won?: number }): string[] {
+export function brings(m: { role?: Role; ops: number; signs: number; market: number; fees: number; research?: number; close?: number; knack?: string; reads?: boolean; won?: number }): string[] {
   const out: string[] = [];
   if (m.ops) out.push(`Runs as much portfolio as ${m.ops} all-rounders`);
   if (m.role === 'sales') {
@@ -71,6 +71,7 @@ export function brings(m: { role?: Role; ops: number; signs: number; market: num
   } else if (m.signs) out.push(`Makes ${m.signs} customer ${m.signs === 1 ? 'visit' : 'visits'} a month`);
   if (m.market) out.push(`+${Math.round(m.market * 100)}% income from reserves, local markets and trading`);
   if (m.fees) out.push(`−${Math.round(m.fees * 100)}% on signing fees and lobbying`);
+  if (m.research) out.push(`Research projects cost ${Math.round(m.research * 100)}% less and finish ${Math.round(m.research * 100)}% sooner`);
   return out;
 }
 export const memberTitle = (m: { role: Role; level: string }) => `${m.level === 'senior' ? 'Senior' : 'Junior'} ${ROLES[m.role].label.toLowerCase()}`;
