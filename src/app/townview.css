@@ -13,14 +13,19 @@
 #townview .tvc-h { display: flex; gap: 10px; align-items: center; padding-right: 22px; margin-bottom: 9px; } #townview .tvc-h .aico { width: 28px; height: 28px; color: var(--amber); flex: none; }
 #townview .tvc-h h3 { margin: 0 0 2px; font-size: 16.5px; color: var(--paper); } #townview .tvc-h span { color: var(--muted); font-size: 13px; }
 #townview h4 { margin: 10px 0 5px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--amber); font-weight: 600; }
-#townview .who { padding: 8px 10px; background: #0f1716; border-left: 3px solid var(--gold-dim); border-radius: 0 6px 6px 0; margin-bottom: 9px; font-size: 13.5px; color: var(--muted); } #townview .who b { color: var(--paper); }
-#townview .who q { display: block; margin-top: 4px; color: var(--paper); font-style: italic; quotes: '“' '”'; }
+#townview .who { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; } #townview .who .face { width: 50px; height: 50px; flex: none; filter: drop-shadow(0 2px 3px #000a); }
+#townview .who .say { position: relative; flex: 1; padding: 7px 11px 8px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 10px; box-shadow: 0 2px 0 #a8915e, 0 4px 10px #0008; font-size: 13.5px; }
+#townview .who .say::before { content: ''; position: absolute; left: -7px; top: 15px; border: 7px solid transparent; border-left: 0; border-right-color: #efe5cd; }
+#townview .who .nm { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; } #townview .who .nm b { color: #2a2318; font-size: 14px; } #townview .who .nm span { color: #6b5d45; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+#townview .who q { display: block; margin-top: 3px; color: #2a2318; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 14px; line-height: 1.35; quotes: '“' '”'; }
 #townview .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 9px; font-size: 13.5px; } #townview .kv span { color: var(--muted); } #townview .kv b { text-align: right; font-weight: 600; }
 #townview .care { margin: 4px 0 7px; font-size: 13.5px; } #townview .care b { color: var(--amber); } #townview .care.dim { color: var(--muted); font-size: 13px; }
 #townview .pitches { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #townview .pitch { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; text-align: left; min-height: 52px; } #townview .pitch b { font-size: 14px; } #townview .pitch small { font-size: 12px; color: var(--muted); line-height: 1.25; }
 #townview .pitch.best { border-color: var(--amber); } #townview .pitch.best small { color: var(--amber); }
-#townview .tvs { margin: 8px 0; padding: 7px 10px; border-radius: 6px; background: #ffffff08; border-left: 3px solid var(--c, var(--blue)); font-size: 13.5px; } #townview .tvs.warn { --c: var(--amber); } #townview .tvs.bad { --c: var(--red); } #townview .tvs.dim { --c: var(--line); color: var(--muted); }
+#townview .tvs { position: relative; margin: 8px 0; padding: 7px 10px 7px 30px; font-size: 13.5px; --c: var(--blue); background: linear-gradient(#22312d, #19241f) padding-box, linear-gradient(#6f8172, #3d4c46) border-box; border: 1px solid transparent; border-radius: 3px; box-shadow: inset 0 1px 0 #ffffff12, 0 2px 4px #0006; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px); }
+#townview .tvs::before { content: ''; position: absolute; left: 10px; top: 11px; width: 9px; height: 9px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, var(--c) 45%, #0008 120%); border: 1px solid #000a; box-shadow: 0 0 6px var(--c); }
+#townview .tvs.warn { --c: var(--amber); } #townview .tvs.bad { --c: var(--red); } #townview .tvs.dim { --c: #7d8a84; color: var(--muted); }
 #townview .fine { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.35; }
 #townview button.wide { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 8px; padding: 8px; font-size: 14px; } #townview button.wide .ico { width: 15px; height: 15px; }
 #townview .tvrow { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 9px; padding: 6px 8px; margin-bottom: 4px; text-align: left; } #townview .tvrow .aico { width: 20px; height: 20px; color: var(--amber); }

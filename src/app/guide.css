@@ -15,7 +15,8 @@
 #guide article small { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 #guide article h1 { margin: 4px 0 14px; font: 600 26px Georgia, serif; color: var(--paper); }
 #guide article p { margin: 0 0 14px; max-width: 58ch; font-size: 14.5px; line-height: 1.6; color: var(--paper); }
-#guide article p.game { padding: 10px 14px; background: #e2a94b14; border-left: 3px solid var(--amber); border-radius: 0 4px 4px 0; }
+#guide article p.game { position: relative; padding: 10px 14px 10px 34px; background: linear-gradient(#e2a94b1c, #e2a94b0c) padding-box, linear-gradient(#e2a94b99, #e2a94b33) border-box; border: 1px solid transparent; border-radius: 3px; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
+#guide article p.game::before { content: ''; position: absolute; left: 13px; top: 15px; width: 9px; height: 9px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, var(--amber) 45%, #0008 120%); border: 1px solid #000a; }
 #guide article p.game b { color: var(--amber); }
 #guide article a { color: var(--blue); text-decoration: none; border-bottom: 1px solid #7fb2c966; }
 #guide article a:hover { border-bottom-color: var(--blue); }

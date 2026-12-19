@@ -263,7 +263,7 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 
 /* Playtest fixes: offer buttons wrap, tender table fits its card, research leader note, staff from a takeover. */
 #alerts .alert .row { flex-wrap: wrap; }
-#research .note.leader { border-left: 3px solid var(--amber); padding-left: 10px; color: var(--paper); } #research .note.leader.todo { color: var(--muted); border-left-color: var(--gold-dim); }
+#research .note.leader { position: relative; padding: 8px 10px 8px 30px; color: var(--paper); --c: var(--amber); background: linear-gradient(#22312d, #19241f) padding-box, linear-gradient(#6f8172, #3d4c46) border-box; border: 1px solid transparent; border-radius: 3px; clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px); } #research .note.leader::before { content: ''; position: absolute; left: 11px; top: 13px; width: 9px; height: 9px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, var(--c) 45%, #0008 120%); border: 1px solid #000a; box-shadow: 0 0 6px var(--c); } #research .note.leader.todo { color: var(--muted); --c: var(--gold-dim); }
 .cand small.from { color: var(--amber); }
 
 /* Map floaters (floaters.ts): income and news rising from the towns. Under every panel and modal, never in the way of a click. */
