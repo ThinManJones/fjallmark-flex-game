@@ -61,7 +61,7 @@ function card(s: Snapshot, r: Item, x: number, y: number): string {
     foot = `<div class="foot"><button data-research="${esc(r.id)}" ${why ? 'disabled' : ''} title="The price falls each year until ${r.standardFrom}, when it is free for everyone.">${why ? esc(why) : `Start · ${money(r.cost)}`}</button><span class="muted">${r.months} months · free from ${r.standardFrom}</span></div>`;
   }
   return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${CARD_W}px;height:${CARD_H}px">
-    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${r.early && r.state === 'available' ? 'Available a year early' : STATE_LABEL[r.state]}${cut && (r.state === 'available' || r.state === 'needs') ? ` · <b class="cut" title="Your research engineers: list price ${money(r.full ?? r.cost)}">−${Math.round((1 - r.cost / (r.full ?? r.cost)) * 100)}%</b>` : ''}</span></div><span class="year">${r.availableFrom}</span></div>
+    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${r.early && r.state === 'available' ? '<span title="Open a year before it arrives, thanks to your research engineer">Early access</span>' : STATE_LABEL[r.state]}${cut && (r.state === 'available' || r.state === 'needs') ? ` · <b class="cut" title="Your research engineers: list price ${money(r.full ?? r.cost)}">−${Math.round((1 - r.cost / (r.full ?? r.cost)) * 100)}%</b>` : ''}</span></div><span class="year">${r.availableFrom}</span></div>
     <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
 }
 
