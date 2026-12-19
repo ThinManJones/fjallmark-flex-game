@@ -14,10 +14,11 @@
 #dam .dwater b.w-low { color: #e0a55a; } #dam .dwater b.w-normal { color: var(--paper); } #dam .dwater b.w-brimming { color: #8fc9e6; }
 #dam .dwater span { grid-column: 1 / -1; color: var(--muted); font-size: 13px; line-height: 1.4; }
 #dam .dchief { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-#dam .who { display: flex; align-items: center; gap: 10px; } #dam .who .face { width: 56px; height: 56px; display: block; filter: drop-shadow(0 2px 3px #000a); }
-#dam .who b { display: block; font-family: 'Fraunces', Georgia, serif; font-size: 16px; } #dam .who small { color: var(--muted); font-size: 13px; }
-#dam .say { position: relative; margin-left: 24px; padding: 8px 12px 9px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 10px; box-shadow: 0 2px 0 #a8915e, 0 4px 10px #0008; font-size: 13.5px; line-height: 1.4; }
-#dam .say::before { content: ''; position: absolute; left: 10px; top: -7px; border: 7px solid transparent; border-top: 0; border-bottom-color: #f3ebd6; }
+#dam .who { display: flex; align-items: flex-start; gap: 10px; } #dam .who .face { width: 56px; height: 56px; flex: none; filter: drop-shadow(0 2px 3px #000a); }
+#dam .say { position: relative; flex: 1; padding: 7px 11px 8px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 10px; box-shadow: 0 2px 0 #a8915e, 0 4px 10px #0008; font-size: 13.5px; }
+#dam .say::before { content: ''; position: absolute; left: -7px; top: 15px; border: 7px solid transparent; border-left: 0; border-right-color: #efe5cd; }
+#dam .say .nm { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; } #dam .say .nm b { color: #2a2318; font-size: 14px; } #dam .say .nm span { color: #6b5d45; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+#dam .say q { display: block; margin-top: 3px; color: #2a2318; font-family: 'Fraunces', Georgia, serif; font-style: italic; font-size: 14px; line-height: 1.35; quotes: '“' '”'; }
 #dam .dgood { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; }
 #dam .dgood .lab { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; }
 #dam .dgood .meter { position: relative; height: 10px; background: #0b1110; border: 1px solid #3a4f4a; border-radius: 5px; }
