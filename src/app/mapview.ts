@@ -183,6 +183,8 @@ export class MapView {
     const t = TOWNS.find((x) => x.id === id); if (!t || !this.el) return undefined;
     return { x: t.x * this.world.scale.x + this.world.x, y: t.y * this.world.scale.y + this.world.y };
   }
+  /** How big a town's dot is on screen right now, in pixels. */
+  dotRadius(id: string): number { const t = TOWNS.find((x) => x.id === id); return t ? this.radius(t.peakMw) * this.world.scale.x : 0; }
   /** Where a map point sits on screen right now; undefined before the map is ready. */
   screenAt(x: number, y: number): { x: number; y: number } | undefined { if (!this.el) return undefined; return { x: x * this.world.scale.x + this.world.x, y: y * this.world.scale.y + this.world.y }; }
   private panTo?: { x: number; y: number };

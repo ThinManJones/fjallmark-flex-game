@@ -8,11 +8,20 @@ const SORTS: [Sort, string, string][] = [['value', 'Value', 'Where helping the g
 
 export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { update(s: Snapshot, selected?: string): void } {
   let sort: Sort = 'value'; let last = ''; let snap: Snapshot | undefined; let sel: string | undefined;
-  el.innerHTML = `<div class="pane-head"><h2>${icon('town')}Towns</h2><div class="seg" id="town-sort">${SORTS.map(([k, l, t]) => `<button data-sort="${k}" title="${t}">${l}</button>`).join('')}</div></div><div class="town-list" id="town-list"></div>`;
+  // David: the list is rarely needed and costs map room on small screens, so it folds to a thin rail and back. The choice is kept.
+  const FOLD_KEY = 'fjallmark.townlist.hidden';
+  const fold = (hide: boolean): void => {
+    localStorage.setItem(FOLD_KEY, hide ? '1' : '0'); document.getElementById('app')?.classList.toggle('towns-hidden', hide);
+    window.dispatchEvent(new Event('resize')); // the map canvas follows its box only on resize
+  };
+  const CHEV = (d: string) => `<svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  el.innerHTML = `<button class="tl-rail" data-fold="0" title="Show the town list">${CHEV('M3 2l5 6-5 6')}${icon('town')}<span>Towns</span></button><div class="pane-head"><h2>${icon('town')}Towns<button class="tl-fold" data-fold="1" title="Hide the town list for more map">${CHEV('M7 2L2 8l5 6')}</button></h2><div class="seg" id="town-sort">${SORTS.map(([k, l, t]) => `<button data-sort="${k}" title="${t}">${l}</button>`).join('')}</div></div><div class="town-list" id="town-list"></div>`;
   const list = el.querySelector<HTMLElement>('#town-list')!;
+  document.getElementById('app')?.classList.toggle('towns-hidden', localStorage.getItem(FOLD_KEY) === '1');
   // pointerdown, not click: rows are redrawn while the game runs.
   el.addEventListener('pointerdown', (e) => {
-    const t = e.target as HTMLElement; const s = t.closest<HTMLElement>('[data-sort]');
+    const t = e.target as HTMLElement; const f = t.closest<HTMLElement>('[data-fold]'); if (f) { fold(f.dataset.fold === '1'); return; }
+    const s = t.closest<HTMLElement>('[data-sort]');
     if (s) { sort = s.dataset.sort as Sort; last = ''; if (snap) api.update(snap, sel); return; }
     const row = t.closest<HTMLElement>('[data-town]'); if (!row) return;
     onPick(row.dataset.town === sel ? undefined : row.dataset.town);

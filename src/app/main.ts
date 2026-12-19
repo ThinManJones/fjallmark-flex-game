@@ -26,7 +26,7 @@ import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts'; import { createTutorial } from './tutorial.ts';
 import { createFloaters } from './floaters.ts'; import { portrait as face } from './portrait.ts'; import { persona, personaLine } from '../sim/rivals.ts';
 import { goalsCard, goalsSheet } from './goals.ts'; import { marketingChips, marketingSheet } from './marketing.ts';
-import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts'; import { createDam } from './dam.ts'; import { createDamBadge } from './damBadge.ts';
+import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts'; import { createDam } from './dam.ts'; import { createDamBadge } from './damBadge.ts'; import { createGoHere } from './goHere.ts'; import { townOrder, chev } from './townview.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -180,7 +180,7 @@ function buildChrome(): void {
     else if (t === $('postmortem') || t.closest('[data-close]')) $('postmortem').className = '';
   });
   $('panel').addEventListener('pointerdown', onAct); onActRef = onAct;
-  townPanel.addEventListener('pointerdown', (e) => { e.stopPropagation(); onAct(e); });
+  townPanel.addEventListener('pointerdown', (e) => { e.stopPropagation(); const st = (e.target as HTMLElement).closest<HTMLElement>('[data-step]'); if (st) { const id = st.dataset.step!; map.selected = id; map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, id); } return; } onAct(e); });
   townPanel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && map.selected && snap && !document.querySelector('.modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #bell.open, #menu.open')) { map.selected = undefined; renderPanel(snap); towns.update(snap, undefined); } });
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
@@ -539,7 +539,8 @@ function renderPanel(s: Snapshot): void {
   const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk" title="Local flexibility market open this winter">local market · ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk" title="Local tender on 1 November">tender 1 Nov · ${sel.needMw.toFixed(1)} MW</i>` : ''
   const cond = sel.conditionalOffered ? `<i class="mk" title="The grid company offers conditional agreements here. Assign a group to one in Markets.">conditional${sel.conditionalMw > 0.05 ? ` · ${sel.conditionalMw.toFixed(1)} MW` : ''}</i>` : '';
   const free = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => `<tr><td>${short(ASSETS[a].label)}</td><td>${sel.freeSites[a]} of ${spec.sites[a]}</td><td>${(sel.freeSites[a] * ASSETS[a].mw).toFixed(1)}</td></tr>`).join('');
-  el.innerHTML = `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2><button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Fed from ${esc(hub.name)}">Zone ${spec.zone}</i>${status}${cond}</span></div>
+  el.innerHTML = `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2>${(() => { const o = townOrder(s); const at = o.indexOf(sel.id); const pv = o[(at - 1 + o.length) % o.length], nx = o[(at + 1) % o.length]; const nm = (id: string) => esc(TOWNS.find((x) => x.id === id)!.name);
+      return `<button class="x tstep" data-step="${pv}" title="Previous town: ${nm(pv)}">${chev('M7 2L2 8l5 6')}</button><button class="x tstep" data-step="${nx}" title="Next town: ${nm(nx)}">${chev('M3 2l5 6-5 6')}</button>`; })()}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Fed from ${esc(hub.name)}">Zone ${spec.zone}</i>${status}${cond}</span></div>
     <div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${speed === 0 ? `${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW now` : `${sel.limitMw.toFixed(0)} MW limit`}</b></div>
       <div class="gauge" title="Highest loading last year, against the transformer limit"><i class="${peak > 1 ? 'over' : peak > 0.85 ? 'warn' : ''}" style="width:${(peak / 1.25 * 100).toFixed(0)}%"></i><u></u></div>
       <div class="fine tline"><span>Peak last year ${(sel.stress * 100).toFixed(0)}%${sel.reinforceYear ? ` · <span class="warnc">new transformer ${sel.reinforceYear}</span>` : ''}</span><span class="gvi" title="Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.">Grid value ${pips(lv)}<b class="gv${lv}">${gvWord(sel.gridValue)}</b></span></div>
@@ -563,7 +564,8 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
   scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap); advisor.update(snap); tutorial.update(snap);
 };
 buildChrome();
-const townView = createTownView({ onAct: (e) => onActRef?.(e), onClose: () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } } });
+const townView = createTownView({ onAct: (e) => onActRef?.(e), onClose: () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } }, onTown: (id) => { map.selected = id; } });
+createGoHere($('map'), map, () => (map.selected && snap?.player.manual && !townView.isOpen() ? map.selected : undefined), (id) => townView.open(id));
 window.addEventListener('keydown', (e) => { if (e.key === 'Enter' && map.selected && !townView.isOpen() && snap?.player.manual && !(e.target as HTMLElement).closest('input, textarea, button, select') && !document.querySelector('#intro, .modal.open')) townView.open(map.selected); });
 const tutorial = createTutorial({
   town: (id) => { if (paneHidden) setPane(false); map.selected = id; map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, id); } },

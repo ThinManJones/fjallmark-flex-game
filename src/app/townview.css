@@ -60,3 +60,6 @@
 #townview .bsz { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 7px 4px; min-height: 66px; text-align: center; min-width: 0; }
 #townview .bsz b { font-size: 14px; } #townview .bsz span { font-size: 12px; color: var(--muted); white-space: nowrap; }
 #townview .bsz small { font-size: 12.5px; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } #townview .bsz small.neg { color: var(--muted); }
+/* Town stepper in the header: small arrows either side of the name. */
+#townview .tvstep { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; background: #1b2725; border: 1px solid var(--card-line); border-radius: 6px; color: var(--amber); flex: none; }
+#townview .tvstep:hover { border-color: var(--gold-dim); background: #22302d; } #townview .tvstep .chev { width: 9px; height: 14px; }
