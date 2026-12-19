@@ -56,10 +56,10 @@ export const chargerGame: QualGame = (host, opts) => {
     </div>
     <p class="qc-quote"><span class="gem"></span><span><b>${esc(opts.contact)}:</b> <q>The buses leave on time, test or no test. Mind the clocks.</q></span></p>
     <div class="qc-mid">
-      <div class="qc-trace"><canvas></canvas><div class="qc-start"><button type="button">Start test</button><small>Click a bay, or press 1 to ${BAYS}, to step it full, half, paused.</small></div></div>
+      <div class="qc-trace"><canvas></canvas><div class="qc-start"><button type="button">Start test</button><small>Each clock counts down to that vehicle's departure; its bar must reach the tick by then. Click a bay, or press 1 to ${BAYS}, to step it full, half, paused.</small></div></div>
       <div class="qc-read"><small>Measured cut</small><strong class="cut">0</strong><span class="unit">kW</span><small class="tg">target ${target} ± ${Math.round(target * BAND)}</small><div class="qc-gauge"><i class="band"></i><i class="needle"></i></div></div>
     </div>
-    <div class="qc-bays">${bays.map((b, i) => `<button type="button" class="qc-bay" data-i="${i}" disabled><span class="hd"><b>${i + 1}</b>${b.bus ? bus : van}</span><span class="lv">${clock}<span class="dp"></span></span><span class="ch"><i></i><b></b></span><span class="kw">${b.kw} kW</span><span class="st"></span></button>`).join('')}</div>`;
+    <div class="qc-bays">${bays.map((b, i) => `<button type="button" class="qc-bay" data-i="${i}" disabled><span class="hd"><b>${i + 1}</b>${b.bus ? bus : van}</span><span class="lv" title="Leaves in">${clock}<span class="dp"></span></span><span class="ch" title="Charge, and the tick it needs before it leaves"><i></i><b></b></span><span class="kw">${b.kw} kW</span><span class="st"></span></button>`).join('')}</div>`;
   host.appendChild(root);
 
   const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
