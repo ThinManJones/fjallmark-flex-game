@@ -31,3 +31,22 @@ test('hiring a research engineer mid-project speeds up the time left, keeping pr
   assert.ok(Math.abs(f1 - f0) < 0.01, `progress kept ${f0} ${f1}`);
   assert.ok(D.ROLE_IDS.includes('researcher'));
 });
+
+test('a research engineer runs two projects at once and opens technologies a year early', () => {
+  const s = fresh(); const p = s.companies[0];
+  assert.equal(s.act(p, { type: 'research', id: 'baseline' }), false, 'baseline arrives 2015');
+  assert.ok(s.act(p, { type: 'research', id: 'metering' }));
+  assert.equal(s.act(p, { type: 'research', id: 'forecasting' }), false, 'one slot without an engineer');
+  s.join(p, 'researcher', 'junior');
+  while (!p.research.done.includes('metering')) s.step();
+  while (s.year < 2014) s.step();
+  // Baseline and forecasting arrive in 2015; with an engineer both open in 2014 and run side by side.
+  assert.equal(s.researchView(p).find((r) => r.id === 'baseline')!.early, true);
+  assert.ok(s.act(p, { type: 'research', id: 'baseline' }), 'baseline a year early');
+  assert.ok(s.act(p, { type: 'research', id: 'forecasting' }), 'second slot');
+  assert.ok(p.research.active && p.research.also, 'two at once');
+  const third = s.researchView(p).find((r) => r.state === 'available');
+  if (third) assert.equal(s.act(p, { type: 'research', id: third.id }), false, 'no third');
+  while (p.research.active || p.research.also) s.step();
+  assert.ok(p.research.done.includes('baseline') && p.research.done.includes('forecasting'));
+});

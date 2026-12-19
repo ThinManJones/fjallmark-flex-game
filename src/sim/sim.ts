@@ -47,6 +47,8 @@ export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
 
 const INCOME_KEYS = new Set<string>(['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage']);
+/** A research project under way. */
+export interface Project { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (research engineers) the remaining time was last set with; old saves lack it (1). */ pace?: number }
 export interface Company {
   id: string; name: string; cash: number; /** Founders and all-rounders. Specialists are in team. */ staff: number; startYear: number;
   /** Hired specialists, and the people who could be hired this month. */
@@ -79,7 +81,7 @@ export interface Company {
   bids: { winter: Record<Zone, number>; local: Record<string, number> };
   /** The market autopilot is switched on (it only works once the research is done or standard). */
   autoAssign?: boolean;
-  research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (research engineers) the remaining time was last set with; old saves lack it (1). */ pace?: number } };
+  research: { done: ResearchId[]; active?: Project; /** A second project, run alongside the first while a research engineer is on the team. */ also?: Project };
   recruitsThisMonth: number; monthsBelow: number; bankrupt: boolean; bankruptAt?: string;
   /** Name of the company that bought this one; it no longer trades. For a hand-run company the run ends with the sale. */
   acquiredBy?: string; soldFor?: number;
@@ -259,7 +261,7 @@ export class Simulation {
     // Capacity already sold in this season's tenders follows the assets.
     for (const z of ZONES) if (this.winterAlloc[z][target.id]) { const mw = this.winterAlloc[z][target.id], kr = this.winterPaid[z][target.id] ?? 0; const have = this.winterAlloc[z][buyer.id] ?? 0; this.winterPaid[z][buyer.id] = have + mw ? ((this.winterPaid[z][buyer.id] ?? 0) * have + kr * mw) / (have + mw) : 0; this.winterAlloc[z][buyer.id] = have + mw; delete this.winterAlloc[z][target.id]; }
     for (const t of this.towns) if (t.alloc[target.id]) { const mw = t.alloc[target.id], kr = t.paid[target.id] ?? 0; const have = t.alloc[buyer.id] ?? 0; t.paid[buyer.id] = ((t.paid[buyer.id] ?? 0) * have + kr * mw) / (have + mw); t.alloc[buyer.id] = have + mw; delete t.alloc[target.id]; }
-    target.negotiations = []; target.incidents = []; target.research.active = undefined;
+    target.negotiations = []; target.incidents = []; target.research.active = undefined; target.research.also = undefined;
   }
   company(id: string): Company { return this.companies.find((c) => c.id === id)!; }
   count(c: Company, asset: AssetType): number { return D.TOWNS.reduce((n, t) => n + c.holdings[t.id][asset], 0); }
@@ -297,6 +299,11 @@ export class Simulation {
   }
   /** Share of the full price and months a research project takes with this company's research engineers (1 = none). */
   researchFactor(c: Company): number { return 1 - Math.min(D.TEAM.maxResearch, c.team.reduce((n, m) => n + (m.research ?? 0), 0)); }
+  /** Projects that may run at once: two with a research engineer on the team. */
+  researchSlots(c: Company): number { return c.team.some((m) => m.role === 'researcher') ? 2 : 1; }
+  /** Years before release a technology may be started: one with a research engineer. */
+  researchEarly(c: Company): number { return c.team.some((m) => m.role === 'researcher') ? D.TEAM.researchEarly : 0; }
+  projects(c: Company): Project[] { return [c.research.active, c.research.also].filter((p): p is Project => !!p); }
   researchCostFor(c: Company, id: ResearchId): number { return Math.round((D.researchCost(id, this.year) * this.researchFactor(c)) / 1000) * 1000; }
   researchMonthsFor(c: Company, id: ResearchId): number { return Math.max(1, Math.round(D.RESEARCH[id].months * this.researchFactor(c) * 2) / 2); }
   feeFactor(c: Company): number { return c.ease.fees * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
@@ -386,9 +393,9 @@ export class Simulation {
   researchView(c: Company): ResearchView[] {
     return D.RESEARCH_IDS.map((id) => {
       const r = D.RESEARCH[id]; const requires = r.requires ?? [];
-      const state: ResearchView['state'] = c.research.done.includes(id) ? 'done' : this.year >= D.standardFrom(id) ? 'standard' : c.research.active?.id === id ? 'active'
-        : this.year < r.availableFrom ? 'future' : requires.some((q) => !this.has(c, q)) ? 'needs' : 'available';
-      return { id, name: r.name, description: r.description, effect: r.effect, cost: this.researchCostFor(c, id), full: D.researchCost(id, this.year), months: this.researchMonthsFor(c, id), availableFrom: r.availableFrom, standardFrom: D.standardFrom(id), requires, state };
+      const state: ResearchView['state'] = c.research.done.includes(id) ? 'done' : this.year >= D.standardFrom(id) ? 'standard' : this.projects(c).some((p) => p.id === id) ? 'active'
+        : this.year < r.availableFrom - this.researchEarly(c) ? 'future' : requires.some((q) => !this.has(c, q)) ? 'needs' : 'available';
+      return { id, name: r.name, description: r.description, effect: r.effect, cost: this.researchCostFor(c, id), full: D.researchCost(id, this.year), months: this.researchMonthsFor(c, id), availableFrom: r.availableFrom, standardFrom: D.standardFrom(id), requires, state, early: state !== 'done' && state !== 'standard' && this.year < r.availableFrom };
     });
   }
   freeSites(townId: string, asset: Exclude<AssetType, 'battery'>): number {
@@ -683,11 +690,13 @@ export class Simulation {
     }
     if (a.type === 'research') {
       const r = D.RESEARCH[a.id];
-      if (!r || c.research.active || this.has(c, a.id) || this.year < r.availableFrom || (r.requires ?? []).some((q) => !this.has(c, q))) return false;
+      const running = this.projects(c);
+      if (!r || running.length >= this.researchSlots(c) || running.some((p) => p.id === a.id) || this.has(c, a.id) || this.year < r.availableFrom - this.researchEarly(c) || (r.requires ?? []).some((q) => !this.has(c, q))) return false;
       const cost = this.researchCostFor(c, a.id); const months = this.researchMonthsFor(c, a.id);
       if (c.cash - cost < -this.creditLimit(c)) return false;
       c.cash -= cost; this.book(c, 'research', -cost);
-      c.research.active = { id: a.id, startHour: this.hour, readyHour: this.hour + Math.round(months * 730), pace: this.researchFactor(c) };
+      const project: Project = { id: a.id, startHour: this.hour, readyHour: this.hour + Math.round(months * 730), pace: this.researchFactor(c) };
+      if (c.research.active) c.research.also = project; else c.research.active = project;
       if (!c.bot) this.say('company', `${c.name} starts developing ${r.name.toLowerCase()}. It takes ${months} months.`);
       return true;
     }
@@ -1232,14 +1241,17 @@ export class Simulation {
   /** Moves signed sites and ordered batteries into operation once qualified, tested or connected. */
   private commission(): void {
     for (const c of this.companies) {
-      const r = c.research.active;
+      for (const slot of ['active', 'also'] as const) {
+      const r = c.research[slot];
       // Hiring or losing a research engineer mid-project changes the pace of the time that is left; the progress made so far stays.
       if (r && r.readyHour > this.hour) { const pace = this.researchFactor(c), was = r.pace ?? 1;
         if (Math.abs(pace - was) > 1e-6) { const done = (this.hour - r.startHour) / Math.max(1, r.readyHour - r.startHour); const left = Math.max(1, Math.round((r.readyHour - this.hour) * (pace / was)));
           r.readyHour = this.hour + left; r.startHour = done < 1 ? Math.round(this.hour - (done * left) / (1 - done)) : this.hour; r.pace = pace; } }
-      if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research.active = undefined; if (r.id === 'autopilot') c.autoAssign = true; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`);
+      if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research[slot] = undefined; if (r.id === 'autopilot') c.autoAssign = true; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`);
         if (!c.bot && !c.techLeader && D.RESEARCH_IDS.every((id) => this.has(c, id))) { const B = D.RESEARCH_BONUS; c.techLeader = this.year; c.cash += B.grant; this.book(c, 'research', B.grant); this.say('company', `${c.name} now holds every technology in the trade. The innovation agency names it technology leader, with a grant of ${(B.grant / 1e6).toFixed(1)} Mkr, and buyers pay ${Math.round(B.market * 100)}% more for its market deliveries from now on.`);
           c.outcome = { id: ++this.incidentSeq, title: 'Technology leader', choice: 'Every research project finished', text: `The innovation agency awards ${c.name} a grant of ${(B.grant / 1e6).toFixed(1)} Mkr for holding every technology in the trade. Buyers now trust your deliveries: income from reserves, local markets and trading is ${Math.round(B.market * 100)}% higher for the rest of the run.`, tone: 'good' }; } }
+      }
+      if (!c.research.active && c.research.also) { c.research.active = c.research.also; c.research.also = undefined; }
       if (!c.pipeline.length) continue;
       const still: Pending[] = [];
       for (const p of c.pipeline) {
@@ -1574,7 +1586,7 @@ export class Simulation {
       if (c.monthsBelow >= F.monthsBelowLimitToBankrupt) {
         c.bankrupt = true; c.bankruptAt = this.dateLabel(); this.say('company', `${c.name} is declared bankrupt.`);
         for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) c.holdings[t.id][a] = 0;
-        c.pipeline = []; c.incidents = []; c.research.active = undefined;
+        c.pipeline = []; c.incidents = []; c.research.active = undefined; c.research.also = undefined;
       }
     }
   }

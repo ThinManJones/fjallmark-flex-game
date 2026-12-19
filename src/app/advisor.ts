@@ -111,7 +111,7 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
   }
   const pl = placement(s);
   if (pl.gap > 30_000 && pl.example) out.push({ key: 'placement', level: pl.gap > 300_000 ? 'news' : 'tip', title: `${money(pl.gap)} a year left on the table`, text: `${pl.groups === 1 ? 'One group earns' : `${pl.groups} groups earn`} less than they could at today's prices. For example, ${SHORT[pl.example.asset]} in ${townName(pl.example.town)} would earn ${money(pl.example.kr)} more a year in ${PRODUCT_NAME[pl.example.to]}. Prices move every year, so it pays to look each month.`, label: 'Open Markets', act: { kind: 'open', w: 'markets' } });
-  if (!p.research.active && (sites >= 2 || s.year >= 2013)) {
+  if (!p.research.active && !p.research.also && (sites >= 2 || s.year >= 2013)) {
     const avail = s.research.filter((r) => r.state === 'available').sort((a, b) => RESEARCH_ORDER.indexOf(a.id) - RESEARCH_ORDER.indexOf(b.id));
     const r = avail[0];
     if (r && me.cash - r.cost > 1_000_000 && net > -60_000) out.push({ key: 'research', level: 'tip', title: 'The research desk is idle', text: `${r.name} costs ${money(r.cost)} and takes ${r.months} months. ${RESEARCH[r.id]?.effect ?? r.effect} Every technology gets cheaper each year, but being early is what buys the advantage.`, label: 'Open Research', act: { kind: 'open', w: 'research' } });
