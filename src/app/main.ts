@@ -11,7 +11,6 @@ import { initSound, sound, TRACKS } from './sound.ts';
 import { ASSETS, PERKS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, MODULE_MW, MODULES_PER_MW, leadMonths } from '../sim/data.ts';
 import type { AssetType, Difficulty, Founder, MarketingKind } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
-import { PLAYER_BOTS } from '../sim/bots.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { createMarkets } from './markets.ts';
@@ -46,7 +45,7 @@ const scores = createScores(); const qualGame = createQualGame((id, choice, scor
 let towns: ReturnType<typeof createTowns>; let bell: ReturnType<typeof createBell>;
 /** Cash at each month start, for the sparkline in the company view. */
 let hist: { k: number; cash: number }[] = [];
-let snap: Snapshot | undefined; let speed = 168; let strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0; /** Speed to return to once the player has answered the event that paused the game. */ let resumeSpeed = 0;
+let snap: Snapshot | undefined; let speed = 168; const strategy = 'manual'; let financeOpen = false; let portfolioOpen = false; let seed = 1; let lastPanel = 0; /** Speed to return to once the player has answered the event that paused the game. */ let resumeSpeed = 0;
 
 const SPEEDS: [string, number][] = [['Pause', 0], ['Day', 24], ['Week', 168], ['Month', 720], ['Year', 4380]];
 const LENSES: [Lens, string, string, string, [string, string]][] = [
@@ -90,8 +89,7 @@ function buildChrome(): void {
     <span class="nav">${nav('portfolio-btn', 'assets', 'Assets', 'Every group of assets you hold, worst first')}${nav('markets-btn', 'markets', 'Markets', 'Choose which product each asset group serves, and set your bids')}<button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button>${nav('finance-btn', 'finance', 'Finances', 'Income, costs and cash year by year')}${nav('rivals-btn', 'rivals', 'Rivals', 'League table and takeovers')}${nav('policy-btn', 'policy', 'Policy', 'Reforms, lobbying and the fast reserve market')}</span>
     <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="sound-btn" class="icon-only" aria-haspopup="true" title="Music and sound: ${sound.isOn() ? 'on' : 'off'}" aria-label="Music and sound">${navIcon(sound.isOn() ? 'soundOn' : 'soundOff')}</button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
   const menu = document.createElement('div'); menu.id = 'menu';
-  menu.innerHTML = `<label>${navIcon('who')}<span>Company run by</span><select id="strategy"><option value="manual">You</option>${Object.entries(PLAYER_BOTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</select></label>
-    <button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="reports-btn">${navIcon('news')}Yearly reports</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
+  menu.innerHTML = `<button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="reports-btn">${navIcon('news')}Yearly reports</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
   document.body.appendChild(menu);
   const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
   bell = createBell($('bell-btn'), drawer);
@@ -129,8 +127,6 @@ function buildChrome(): void {
   for (const el of [lenses, hud, legend]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
   $('speed').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; speed = Number(b.dataset.v); resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); });
   lenses.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; map.lens = b.dataset.l as Lens; paintButtons(); });
-  ($('strategy') as HTMLSelectElement).value = strategy;
-  $('strategy').addEventListener('change', (e) => { strategy = (e.target as HTMLSelectElement).value; menu.className = ''; start(); });
   $('restart').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); if (speed) { speed = 0; send({ type: 'speed', hoursPerSecond: 0 }); paintButtons(); } intro(); });
   $('reports-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); if (report.hasArchive()) report.openArchive(); else toast('No yearly report yet. Energibladet comes out every 1 January.', false, 4500); });
   $('scores-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); scores.open(); });
@@ -618,7 +614,7 @@ function intro(): void {
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   let level: Difficulty = carried.level && carried.level in DIFFICULTY ? (carried.level as Difficulty) : difficulty;
-  el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-level')!.textContent = DIFFICULTY[level].about; el.querySelector('#intro-cash')!.textContent = money(DIFFICULTY[level].cash); }));
+  el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-level')!.textContent = DIFFICULTY[level].about; const ic = el.querySelector<HTMLElement>('#intro-cash')!; ic.textContent = money(DIFFICULTY[level].cash); ic.classList.remove('bump'); void ic.offsetWidth; ic.classList.add('bump'); }));
   el.querySelector('#intro-go')!.addEventListener('click', go);
   // A page holds one map: another map reloads the page, after saving the run in progress.
   const toMap = (n: number, extra: Carry = {}): void => { el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true)); const em = el.querySelector('#intro-map'); if (em) em.textContent = n ? 'Drawing a new map…' : 'Unrolling the map of Fjällmark…'; reloadTo(n, { name: input.value, level, ...extra }); };

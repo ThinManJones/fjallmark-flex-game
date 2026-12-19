@@ -507,3 +507,6 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 #intro .sheet.wide.returning .ihead { margin-bottom: 10px; } #intro .sheet.wide.returning .ihead h1 { font-size: 38px; }
 #intro .iright small.saved-at { margin-bottom: 10px; } #intro .sheet.wide.returning .founder { margin-bottom: 10px; } #intro .sheet.wide.returning .iright .name { margin-bottom: 10px; }
 #panel .phead h2 .fhead .face { width: 30px; height: 30px; display: block; margin: -4px 2px -4px 0; filter: drop-shadow(0 1px 2px #000a); } #panel .phead h2 .fhead { flex: none; }
+#intro-cash { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 17px; color: var(--amber); white-space: nowrap; padding: 0 3px; text-shadow: 0 0 12px #e2a94b55; display: inline-block; }
+#intro-cash.bump { animation: cashbump .45s ease-out; }
+@keyframes cashbump { 0% { transform: scale(1.25); color: #fff1c9; } 100% { transform: scale(1); } }
