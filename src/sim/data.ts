@@ -143,6 +143,29 @@ export const MARKETING: Record<MarketingKind, { label: string; lead: string; eff
   sponsor: { label: 'Sponsor the local club', lead: 'Your name on the ice-hockey shirts and the midsummer stage.', effect: 'For two years, signing fees here are 30% lower and fewer new customers fail their first test.', cost: 220_000, months: 24, cooldownMonths: 24 },
   partner: { label: 'Joint study with the grid company', lead: 'Your analysts and theirs, one winter of data, one shared report.', effect: 'Goodwill with the grid company here rises by 35 points: peak-shaving income here goes up, fading as goodwill does.', cost: 300_000, months: 0, cooldownMonths: 12, needsCustomers: true },
 };
+/** Fjällkraft's hydro dam. The spring melt sets how full the reservoir is for the year (0 dry, 1 brimming); Fjällkraft
+ * bids high in the winter tender after a dry melt (the water is worth more held back) and low after a wet one.
+ * Its dispatch chief can be visited at the dam: goodwill buys a hint of the coming bid and joint deals (hand-run company only). */
+export const HYDRO = {
+  fill: { mean: 0.55, spread: 0.32, carry: 0.35, min: 0.08, max: 1 },
+  /** Month the melt is measured and the year's bid decided (0 = January): 1 June. */
+  meltMonth: 5,
+  /** How much of next winter's bid follows the water rather than last year's bid, and the price noise around it. */
+  bidWeight: 0.7, noise: 0.035,
+  /** Where Fjällkraft's bid lands for a bone-dry and a brimming year, as a fraction of the ceiling. */
+  dryBid: 0.97, wetBid: 0.62,
+  /** Goodwill (0..100) fades by this much a month. */
+  decay: 2,
+  lunch: { cost: 15_000, gain: 15, months: 3 },
+  /** Sharing your load data needs hourly metering. */
+  data: { gain: 20, months: 12 },
+  /** From this goodwill the chief hints at the coming bid; the band narrows from wide to narrow as goodwill rises to 100. */
+  hint: { from: 20, wide: 0.3, narrow: 0.05 },
+  /** Winter hedge: from this goodwill, 1 June to 31 October, Fjällkraft buys a share of your winter megawatts at a fixed price
+   * (fraction of the ceiling), before the tender. The price creeps up with goodwill. */
+  hedge: { from: 40, price: 0.79, bonus: 0.03, shares: [0.5, 1] as number[], lastMonth: 9 },
+  chief: 'Ingrid Wallén',
+};
 export const MARKETING_EFFECT = { loyalOffers: 0.35, loyalTalk: 0.25, brandFees: 0.7, brandTests: 0.5, partnerGoodwill: 0.35, doorsSigns: 4 };
 /** Pitching to one named customer (hand-run company). Chance of yes = (right ? right : wrong) + interestWeight × (interest − startInterest) + goodwill × goodwill + loyal/branded bonuses + sales people − rivalPenalty × share of these sites a rival holds; clamped to [minYes, maxYes].
  *  Of the rest, laterShare say "come back next month" (interest up), the others say no and will not see you for coolMonths. A sales specialist reads people: with one on the team you know what a customer cares about before the first visit. */

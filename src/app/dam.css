@@ -1,0 +1,58 @@
+/* Fjällkraft's dam dialog: reservoir cross-section, the dispatch chief, the bid scale, past winters and the hedge. */
+#dam .sheet { width: min(760px, 95vw); }
+#dam .dtop { display: grid; grid-template-columns: 300px 1fr; gap: 16px; margin-top: 6px; }
+#dam .dres { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: linear-gradient(#1a2a2c, #121c1d); border: 1px solid var(--line); border-radius: 8px; box-shadow: inset 0 1px 0 #ffffff0d; }
+#dam .tank { width: 100%; height: 150px; display: block; }
+#dam .tank .rock { fill: #4a5a4c; stroke: #10181a; stroke-width: 1.5; }
+#dam .tank .water { fill: #4f8fb3; opacity: 0.92; }
+#dam .tank .surf { stroke: #cfe8f5; stroke-width: 2; stroke-dasharray: 6 4; }
+#dam .tank .mk { stroke: #e9e2cf55; stroke-width: 1; stroke-dasharray: 2 3; }
+#dam .tank .wall { fill: #cfc8b2; stroke: #10181a; stroke-width: 1.5; } #dam .tank .crest { stroke: #f3ecd8; stroke-width: 2; } #dam .tank .joint { stroke: #9c957f; stroke-width: 1; }
+#dam .dwater { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; }
+#dam .dwater small { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; }
+#dam .dwater b { font-family: 'Fraunces', Georgia, serif; font-size: 18px; justify-self: end; }
+#dam .dwater b.w-low { color: #e0a55a; } #dam .dwater b.w-normal { color: var(--paper); } #dam .dwater b.w-brimming { color: #8fc9e6; }
+#dam .dwater span { grid-column: 1 / -1; color: var(--muted); font-size: 13px; line-height: 1.4; }
+#dam .dchief { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#dam .who { display: flex; align-items: center; gap: 10px; } #dam .who .face { width: 56px; height: 56px; display: block; filter: drop-shadow(0 2px 3px #000a); }
+#dam .who b { display: block; font-family: 'Fraunces', Georgia, serif; font-size: 16px; } #dam .who small { color: var(--muted); font-size: 13px; }
+#dam .say { position: relative; margin-left: 24px; padding: 8px 12px 9px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 10px; box-shadow: 0 2px 0 #a8915e, 0 4px 10px #0008; font-size: 13.5px; line-height: 1.4; font-style: italic; }
+#dam .say::before { content: ''; position: absolute; left: 10px; top: -7px; border: 7px solid transparent; border-top: 0; border-bottom-color: #f3ebd6; }
+#dam .dgood { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; }
+#dam .dgood .lab { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; }
+#dam .dgood .meter { position: relative; height: 10px; background: #0b1110; border: 1px solid #3a4f4a; border-radius: 5px; }
+#dam .dgood .meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #c98f35, var(--amber)); box-shadow: 0 0 6px #e2a94b66; }
+#dam .dgood .meter b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #e9e2cf; }
+#dam .dgood .ml { position: relative; height: 16px; } #dam .dgood .ml span { position: absolute; top: 2px; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+#dam .dacts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#dam .dacts button, #dam .dbtns button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 8px; min-height: 44px; justify-content: center; }
+#dam .dacts button small, #dam .dbtns button small { color: var(--muted); font-size: 12px; } #dam button.risk small { color: inherit; }
+#dam .dbid { margin-top: 14px; padding: 10px 14px 8px; background: #101817aa; border: 1px solid var(--line); border-radius: 8px; }
+#dam .dbh { display: flex; align-items: baseline; gap: 12px; } #dam .dbh b { font-family: 'Fraunces', Georgia, serif; font-size: 15px; white-space: nowrap; } #dam .dbh small { color: var(--muted); font-size: 13px; }
+#dam .dscale { margin-top: 22px; }
+#dam .dscale .rail { position: relative; height: 12px; background: linear-gradient(90deg, #233330, #2c3a33); border: 1px solid #3a4f4a; border-radius: 6px; }
+#dam .dscale .band { position: absolute; top: -4px; bottom: -4px; background: #e2a94b55; border: 1px solid var(--amber); border-radius: 6px; box-shadow: 0 0 10px #e2a94b55; }
+#dam .dscale .tick { position: absolute; top: -6px; bottom: -6px; width: 2px; margin-left: -1px; }
+#dam .dscale .tick b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; font-size: 11.5px; font-weight: 400; white-space: nowrap; }
+#dam .dscale .tick.last { background: #e9e2cf; } #dam .dscale .tick.last b { color: var(--muted); }
+#dam .dscale .tick.hedge { background: #8fd16a; } #dam .dscale .tick.hedge b { color: #8fd16a; top: 100%; bottom: auto; margin: 2px 0 0; }
+#dam .dscale .ends { display: flex; justify-content: space-between; margin-top: 16px; color: var(--muted); font-size: 11.5px; }
+#dam .dlow { display: grid; grid-template-columns: 270px 1fr; gap: 16px; margin-top: 12px; align-items: stretch; }
+#dam .dhistw .cap { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 4px; }
+#dam .dhist { width: 100%; height: auto; display: block; } #dam .dhist .wcol { fill: #4f8fb3; opacity: .8; } #dam .dhist .bline { fill: none; stroke: var(--amber); stroke-width: 1.5; opacity: .7; } #dam .dhist .bdot { fill: var(--amber); stroke: #10181a; stroke-width: 1; }
+#dam .dhist text { fill: var(--muted); font-size: 10px; text-anchor: middle; }
+#dam .dleg { display: flex; gap: 12px; color: var(--muted); font-size: 11.5px; margin-top: 2px; } #dam .dleg i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: -1px; } #dam .dleg i.w { background: #4f8fb3; } #dam .dleg i.b { background: var(--amber); border-radius: 50%; }
+#dam .dnote { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 0; }
+#dam .ddeal { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-content: start; padding: 10px 12px; background: linear-gradient(#2a3530, #1d2824); border: 1px solid var(--gold-dim, #6d5a2c); border-radius: 8px; }
+#dam .ddeal > .ico { width: 22px; height: 22px; color: var(--amber); margin-top: 2px; }
+#dam .ddeal b { font-family: 'Fraunces', Georgia, serif; font-size: 15px; } #dam .ddeal small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 2px; }
+#dam .ddeal.off { border-color: var(--line); opacity: .8; } #dam .ddeal.off > .ico { color: var(--muted); }
+#dam .ddeal.done { border-color: #5f8f58; } #dam .ddeal.done > .ico { color: var(--green, #8fd16a); }
+#dam .dbtns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Map plaque beside the dam. */
+#dambadge { position: absolute; left: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px 0 6px; background: #121b1ae6; border: 1px solid var(--card-line, #2f423d); border-radius: 7px; box-shadow: 0 3px 10px #0007; color: var(--paper); cursor: pointer; font: inherit; will-change: transform; }
+#dambadge:hover { border-color: var(--amber); }
+#dambadge .gauge { position: relative; width: 10px; height: 22px; background: #0b1110; border: 1px solid #3a4f4a; border-radius: 2px; overflow: hidden; }
+#dambadge .gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#8fc9e6, #4f8fb3); }
+#dambadge .txt { display: flex; flex-direction: column; line-height: 1.1; text-align: left; } #dambadge small { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; } #dambadge b { font-size: 13px; font-weight: 600; }
+#dambadge .ping { position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, #f0c36c 45%, #0008 120%); border: 1px solid #000a; box-shadow: 0 0 6px #f0c36c; }

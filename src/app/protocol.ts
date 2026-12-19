@@ -1,6 +1,6 @@
 import type { AssetType, Candidate, Difficulty, Incident, MarketingKind, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
-import type { Action, Ledger, Pending, Negotiation, ReformView, ProspectView, PlotView } from '../sim/sim.ts';
+import type { Action, Ledger, Pending, Negotiation, ReformView, ProspectView, PlotView, HydroView } from '../sim/sim.ts';
 import type { GoalView } from '../sim/goals.ts';
 export type { ReformView } from '../sim/sim.ts';
 export type { ProspectView as ProspectSnap } from '../sim/sim.ts';
@@ -64,6 +64,8 @@ export interface Snapshot {
   towns: TownSnap[]; companies: CompanySnap[]; player: PlayerSnap;
   /** Latest result of each seasonal tender (winter reserve per zone, local market per town). */
   tenders: TenderResult[];
+  /** Fjällkraft's dam: reservoir, goodwill, hint and hedge. */
+  hydro: HydroView;
   /** Ceiling price of the winter reserve tender, kr per MW per season. */
   winterCeiling: number;
   /** MW the winter reserve buys per zone. */

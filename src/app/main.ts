@@ -26,7 +26,7 @@ import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts';
 import { createFloaters } from './floaters.ts';
 import { goalsCard, goalsSheet } from './goals.ts'; import { marketingChips, marketingSheet } from './marketing.ts';
-import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts';
+import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts'; import { createDam } from './dam.ts'; import { createDamBadge } from './damBadge.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -42,7 +42,7 @@ const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSe
 const guide = createGuide();
 /** Income and news rising from the towns on the map. */
 const floaters = createFloaters($('map'), (id) => map.screenOf(id), () => speed, () => sound.play('coin'));
-const scores = createScores(); const qualGame = createQualGame((id, choice, score) => send({ type: 'act', action: { type: 'respond', id, choice, ...(score !== undefined ? { score } : {}) } })); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send); const goals = sheet('goals', (s) => goalsSheet(s), () => {});
+const scores = createScores(); const qualGame = createQualGame((id, choice, score) => send({ type: 'act', action: { type: 'respond', id, choice, ...(score !== undefined ? { score } : {}) } })); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send); const dam = createDam(send); const damBadge = createDamBadge($('map'), (x, y) => map.screenAt(x, y), () => { if (snap) { dam.open(); dam.update(snap); } }); const goals = sheet('goals', (s) => goalsSheet(s), () => {});
 let towns: ReturnType<typeof createTowns>; let bell: ReturnType<typeof createBell>;
 /** Cash at each month start, for the sparkline in the company view. */
 let hist: { k: number; cash: number }[] = [];
@@ -243,6 +243,7 @@ function announce(s: Snapshot): void {
   if (a.type === 'respond') { if (!r.ok) toast('You cannot afford that.', true, 5000); else resumeIfClear(s); return; }
   if (a.type === 'negotiate') { resumeIfClear(s); const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
   if (a.type === 'research') { const r0 = s.research.find((x) => x.id === a.id); toast(r.ok ? `Research started: ${r0?.name ?? a.id}, ready in about ${r0?.months ?? '?'} months.` : 'That research could not be started.', !r.ok); return; }
+  if (a.type === 'hydro') { const e = s.events[s.events.length - 1]; toast(r.ok ? (a.kind === 'lunch' ? 'Lunch with the dispatch chief: goodwill at the dam rises.' : a.kind === 'data' ? 'Load data shared with Fjällkraft: goodwill at the dam rises.' : e?.text ?? 'Hedge agreed.') : 'That cannot be done at the dam right now.', !r.ok, 4500); if (r.ok) sound.play(a.kind === 'hedge' ? 'coin' : 'ok'); return; }
   const town = TOWNS.find((t) => t.id === a.town)!.name;
   if (a.type === 'poach') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The offer could not be made.', !r.ok || /matched your offer/.test(e?.text ?? ''), 4500); return; }
   if (a.type === 'assign') { if (!r.ok) toast(`That group in ${town} cannot switch product now.`, true); return; }
@@ -528,7 +529,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
   if (snap.autoPaused) force = true;
   if (snap.autoPaused) { sound.play('alert'); resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
   map.setSnapshot(snap); floaters.update(snap); renderTop(snap); addEvents(snap); announce(snap); lastStaff = snap.player.staff; renderHud(snap);
-  const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); rivals.update(snap); policy.update(snap); team.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (dlg) renderTownDialog(); }
+  const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); rivals.update(snap); policy.update(snap); team.update(snap); dam.update(snap); damBadge.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (dlg) renderTownDialog(); }
   scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap); advisor.update(snap);
 };
 buildChrome();

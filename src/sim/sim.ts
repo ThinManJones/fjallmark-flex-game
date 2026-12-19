@@ -24,6 +24,7 @@ export type Action =
   | { type: 'assign'; town: string; asset: AssetType; product: Product }
   | { type: 'bid'; market: 'winter' | 'local'; key: string; level: number }
   | { type: 'research'; id: ResearchId }
+  | { type: 'hydro'; kind: 'lunch' | 'data' | 'hedge'; share?: number }
   | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
   | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> }
   | { type: 'respond'; id: number; choice: string; /** A mini game's result, 0..1 (qualification jobs). */ score?: number }
@@ -47,6 +48,8 @@ export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
 
 const INCOME_KEYS = new Set<string>(['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage']);
+export interface HydroView { level: number; water: number; waterYear: number; chief: string; goodwill: number; lunchHour: number; dataHour: number; canData: boolean; hint?: { lo: number; hi: number }; hedgeOffer?: number; hedge?: { year: number; share: number; price: number }; lastBid: number; log: { year: number; water: number; bid: number }[]; winterMw: number }
+export interface HydroTies { goodwill: number; lunchHour: number; dataHour: number; hedge?: { year: number; share: number; price: number } }
 /** A research project under way. */
 export interface Project { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (research engineers) the remaining time was last set with; old saves lack it (1). */ pace?: number }
 export interface Company {
@@ -103,6 +106,8 @@ export interface Company {
   goals?: Goal[]; goalsDone?: string[]; goalsTried?: string[]; perks?: Perk;
   /** Marketing per town (hand-run company): until when each effect lasts, door-to-door signings left this month, and when each option may be used again. Missing in saves from before marketing. */
   marketing?: Record<string, TownMarketing>;
+  /** Relations with Fjällkraft's dam (hand-run company): goodwill 0..100, when lunch and data sharing may be repeated, and this year's winter hedge. */
+  hydro?: HydroTies;
   /** What the hand-run company knows about each named customer, by 'town:asset:slot'. Missing in saves from before the town view. */
   prospects?: Record<string, ProspectMemory>;
   /** Batteries (running and on order) on each plot per town, hand-run company. Missing in saves from before plots. */
@@ -167,6 +172,12 @@ export class Simulation {
   winterPaid: Record<Zone, Record<string, number>> = { FM3: {}, FM4: {} };
   /** What Fjällkraft's reserve plants bid in the latest winter tender, as a fraction of the ceiling. Next year's bid drifts from here. */
   incumbentBid: Record<Zone, number> = { FM3: D.WINTER_RESERVE.incumbent.start, FM4: D.WINTER_RESERVE.incumbent.start };
+  /** Reservoir fill after each spring melt, from 2011 (index 0) on: drawn up front from its own stream, so the water does not move any other luck. */
+  water: number[] = [];
+  /** Fjällkraft's bid for the coming winter tender, decided at the melt; and where the chief's hint band sits around it (0..1). */
+  incumbentNext?: { year: number; bid: Record<Zone, number>; skew: number };
+  /** Each winter tender's water and Fjällkraft's bid (average of the zones), for the chart at the dam. */
+  hydroLog: { year: number; water: number; bid: number }[] = [];
   /** Latest result of each seasonal tender. */
   tenders: TenderResult[] = [];
   /** Average daily price spread a battery can trade on, kr per MWh, over the last full year per zone. */
@@ -192,6 +203,7 @@ export class Simulation {
   constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean; /** Newcomers that may replace fallen rivals from 2019 on. */ entrants?: EntrantSpec[] }) {
     Object.defineProperty(this, 'entrantPool', { value: opts.entrants ?? [], enumerable: false });
     this.seed = opts.seed; this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7); this.pitchRng = new Rng(opts.seed * 49979687 + 17); this.qualRng = new Rng(opts.seed * 15485863 + 29);
+    { const F = D.HYDRO.fill; const wr = new Rng(opts.seed * 3571 + 41); let w = F.mean; for (let y = D.START_YEAR - 1; y <= D.END_YEAR; y++) { w = clamp(F.mean + (w - F.mean) * F.carry + (wr.next() * 2 - 1) * F.spread, F.min, F.max); this.water.push(Math.round(w * 100) / 100); } }
     // Reforms added after the first two draw from their own generators, so earlier games keep their dates and their luck.
     this.reformMonth = Object.fromEntries(D.REFORM_IDS.map((id, i) => [id, D.REFORMS[id].baseYear * 12 + (opts.varyReforms ? Math.round(((i < 2 ? this.policyRng : new Rng(opts.seed * 15485863 + 29 + i)).next() * 2 - 1) * D.LOBBY.spreadMonths) : 0)])) as Record<D.ReformId, number>;
     this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, dayMax: 0, prevDayMax: 0, alloc: {}, paid: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
@@ -299,6 +311,38 @@ export class Simulation {
   }
   /** Share of the full price and months a research project takes with this company's research engineers (1 = none). */
   researchFactor(c: Company): number { return 1 - Math.min(D.TEAM.maxResearch, c.team.reduce((n, m) => n + (m.research ?? 0), 0)); }
+  /** Reservoir fill (0..1) after the melt of this year; before June the year before's water still counts. */
+  waterOf(year: number): number { return this.water[Math.max(0, Math.min(this.water.length - 1, year - (D.START_YEAR - 1)))] ?? D.HYDRO.fill.mean; }
+  /** The water that sets this year's winter bid: this year's melt from June, last year's before it. */
+  waterNow(): number { return this.waterOf(this.month >= D.HYDRO.meltMonth ? this.year : this.year - 1); }
+  /** Decides Fjällkraft's coming winter bid from the water: dry years high, wet years low. Draws the same tender numbers as before, only earlier. */
+  private planIncumbent(): void {
+    const H = D.HYDRO, I = D.WINTER_RESERVE.incumbent; const target = H.wetBid + (H.dryBid - H.wetBid) * (1 - this.waterOf(this.year));
+    const bid = {} as Record<Zone, number>;
+    for (const z of ZONES) bid[z] = Math.round(clamp(this.incumbentBid[z] * (1 - H.bidWeight) + target * H.bidWeight + (this.tenderRng.next() * 2 - 1) * H.noise, I.min, I.max) * 100) / 100;
+    this.incumbentNext = { year: this.year, bid, skew: new Rng(this.seed * 911 + this.year * 7).next() };
+  }
+  /** Everything the dam dialog and the map badge show. */
+  hydroView(c: Company): HydroView {
+    const H = D.HYDRO; const since = (this.month - H.meltMonth + 12) % 12; const waterYear = this.month >= H.meltMonth ? this.year : this.year - 1; const water = this.waterOf(waterYear);
+    const t = c.hydro; const offer = this.hedgeOffer(c);
+    return { level: Math.round(water * (1 - (0.5 * since) / 11) * 100) / 100, water, waterYear, chief: H.chief, goodwill: Math.round(t?.goodwill ?? 0), lunchHour: t?.lunchHour ?? 0, dataHour: t?.dataHour ?? 0,
+      canData: this.has(c, 'metering'), hint: this.hydroHint(c), ...(offer !== undefined ? { hedgeOffer: offer } : {}), ...(t?.hedge?.year === this.year ? { hedge: t.hedge } : {}),
+      lastBid: Math.round(((this.incumbentBid.FM3 + this.incumbentBid.FM4) / 2) * 100) / 100, log: this.hydroLog.slice(-8), winterMw: this.winterMw(c, 'FM3') + this.winterMw(c, 'FM4') };
+  }
+  hydroTies(c: Company): HydroTies { return (c.hydro ??= { goodwill: 0, lunchHour: 0, dataHour: 0 }); }
+  /** The chief's hint of the coming winter bid (fractions of the ceiling), once goodwill allows and the melt is in. */
+  hydroHint(c: Company): { lo: number; hi: number } | undefined {
+    const H = D.HYDRO.hint; const g = c.hydro?.goodwill ?? 0; const n = this.incumbentNext;
+    if (c.bot || g < H.from || !n || n.year !== this.year || this.month < D.HYDRO.meltMonth || this.month > 10) return undefined;
+    const bid = (n.bid.FM3 + n.bid.FM4) / 2; const w = H.wide - ((H.wide - H.narrow) * (g - H.from)) / (100 - H.from);
+    const lo = clamp(bid - w * (0.2 + 0.6 * n.skew), 0, 1); return { lo: Math.round(lo * 100) / 100, hi: Math.round(Math.min(1, lo + w) * 100) / 100 };
+  }
+  /** Fixed price Fjällkraft offers for hedged winter megawatts this year, or undefined when no hedge is on offer. */
+  hedgeOffer(c: Company): number | undefined {
+    const H = D.HYDRO.hedge; const t = c.hydro; if (c.bot || !t || t.goodwill < H.from || this.month < D.HYDRO.meltMonth || this.month > H.lastMonth || t.hedge?.year === this.year) return undefined;
+    return Math.round((H.price + (H.bonus * (t.goodwill - H.from)) / (100 - H.from)) * 100) / 100;
+  }
   /** Projects that may run at once: two with a research engineer on the team. */
   researchSlots(c: Company): number { return c.team.some((m) => m.role === 'researcher') ? 2 : 1; }
   /** Years before release a technology may be started: one with a research engineer. */
@@ -687,6 +731,14 @@ export class Simulation {
       c.cash -= cost; this.book(c, 'recruit', -cost); from.holdings[a.town][a.asset]--; c.stats.customersWon++;
       c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + D.POACH.switchMonths * 730, retested: true });
       this.say('company', `${c.name} wins ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label} in ${name} from ${from.name}. The switch takes ${D.POACH.switchMonths} month.`); return true;
+    }
+    if (a.type === 'hydro') {
+      if (c.bot) return false; const H = D.HYDRO; const t = this.hydroTies(c);
+      if (a.kind === 'lunch') { if (t.lunchHour > this.hour || c.cash - H.lunch.cost < -this.creditLimit(c)) return false; this.pay(c, 'marketing', -H.lunch.cost); t.goodwill = Math.min(100, t.goodwill + H.lunch.gain); t.lunchHour = this.hour + H.lunch.months * 730; return true; }
+      if (a.kind === 'data') { if (t.dataHour > this.hour || !this.has(c, 'metering')) return false; t.goodwill = Math.min(100, t.goodwill + H.data.gain); t.dataHour = this.hour + H.data.months * 730; return true; }
+      const price = this.hedgeOffer(c); const share = a.share ?? 0;
+      if (price === undefined || !H.hedge.shares.includes(share)) return false;
+      t.hedge = { year: this.year, share, price }; this.say('market', `${c.name} agrees a winter hedge with Fjällkraft: ${share === 1 ? 'all' : 'half'} of its winter reserve megawatts at ${Math.round(price * 100)}% of the ceiling, whatever the tender says.`); return true;
     }
     if (a.type === 'research') {
       const r = D.RESEARCH[a.id];
@@ -1181,6 +1233,8 @@ export class Simulation {
     }
     if (this.month === 2) { this.winterAlloc = { FM3: {}, FM4: {} }; this.winterPaid = { FM3: {}, FM4: {} }; }
     if (this.month === 3) for (const t of this.towns) { t.marketOpen = false; t.alloc = {}; t.paid = {}; }
+    if (this.month === D.HYDRO.meltMonth) { this.planIncumbent(); const w = this.waterOf(this.year); this.say('world', `Spring melt: Fjällkraft's reservoir is ${w < 0.35 ? 'low. A dry year: the water is worth holding back' : w > 0.75 ? 'brimming. A wet year: there is water to spare' : 'at a normal level'}.`); }
+    for (const c of this.companies) if (c.hydro) c.hydro.goodwill = Math.max(0, c.hydro.goodwill - D.HYDRO.decay);
     if (this.month === 10) { this.runWinterTender(); this.runLocalTenders(); }
     if (this.month === 9) this.announceLocalTenders();
     for (const id of D.REFORM_IDS) if (this.monthIndex === this.reformMonth[id]) { this.reformOpenedAt[id] = this.dateLabel(); this.say('market', D.REFORMS[id].opened); }
@@ -1391,12 +1445,20 @@ export class Simulation {
     const W = D.WINTER_RESERVE; const I = W.incumbent;
     for (const z of ZONES) {
       // The reserve plants' price drifts with fuel and maintenance costs; nobody knows it until the tender is opened.
-      this.incumbentBid[z] = Math.round(clamp(this.incumbentBid[z] + (this.tenderRng.next() * 2 - 1) * I.drift, I.min, I.max) * 100) / 100;
-      const offers: { c?: Company; id?: string; name?: string; mw: number; bid: number }[] = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.winterMw(c, z), bid: c.bids.winter[z] }));
-      offers.push({ id: I.id, name: I.name, mw: W.mwBoughtByZone[z], bid: this.incumbentBid[z] });
-      const r = this.clear('winter', z, `Winter peak reserve tender, zone ${z}`, W.mwBoughtByZone[z], W.krPerMwSeason, offers, W.maxShare * W.mwBoughtByZone[z]);
+      // Fjällkraft's price was set by the water at the melt (a save from before the dam decides it now).
+      if (this.incumbentNext?.year !== this.year) this.planIncumbent();
+      this.incumbentBid[z] = this.incumbentNext!.bid[z];
+      // Hedged megawatts were sold to Fjällkraft at a fixed price before the tender: they leave the tender, and so does the need they cover.
+      const cap = W.maxShare * W.mwBoughtByZone[z]; const hedged: Record<string, { mw: number; price: number }> = {};
+      for (const c of this.companies) { const h = c.hydro?.hedge; if (!this.active(c) || h?.year !== this.year) continue; const mw = Math.round(Math.min(cap, h.share * this.winterMw(c, z)) * 10) / 10; if (mw > 0) hedged[c.id] = { mw, price: h.price }; }
+      const hedgedMw = Object.values(hedged).reduce((n, h) => n + h.mw, 0); const need = Math.max(0, W.mwBoughtByZone[z] - hedgedMw);
+      const offers: { c?: Company; id?: string; name?: string; mw: number; bid: number }[] = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: hedged[c.id] ? Math.max(0, Math.min(this.winterMw(c, z), cap) - hedged[c.id].mw) : this.winterMw(c, z), bid: c.bids.winter[z] }));
+      offers.push({ id: I.id, name: I.name, mw: need, bid: this.incumbentBid[z] });
+      const r = this.clear('winter', z, `Winter peak reserve tender, zone ${z}`, need, W.krPerMwSeason, offers, cap);
+      for (const [id, h] of Object.entries(hedged)) { const got = r.alloc[id] ?? 0; r.paid[id] = got + h.mw > 0 ? (got * (r.paid[id] ?? 0) + h.mw * h.price * W.krPerMwSeason) / (got + h.mw) : 0; r.alloc[id] = got + h.mw; }
       this.winterAlloc[z] = r.alloc; this.winterPaid[z] = r.paid;
     }
+    this.hydroLog.push({ year: this.year, water: this.waterOf(this.year), bid: Math.round(((this.incumbentBid.FM3 + this.incumbentBid.FM4) / 2) * 100) / 100 });
   }
   private winterReserve(): void {
     if (!(this.month === 11 || this.month <= 1)) return;
