@@ -123,11 +123,15 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
   return out;
 }
 
-export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update(s: Snapshot): void } {
+/** Tips already answered, kept per run so a reloaded game does not repeat them; cleared when a new game starts. */
+const SNOOZE_KEY = 'fjallmark.advisor.snooze.v1';
+export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update(s: Snapshot): void; clear(): void } {
   const el = document.createElement('div'); el.id = 'advisor'; el.setAttribute('role', 'status'); mapEl.appendChild(el);
   let on = (() => { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } })();
   /** Tip keys and the game hour until which each stays quiet. */
-  const snooze = new Map<string, number>(); let quietGrowUntil = 0; let lastHour = -1; let html = ''; let current: Tip | undefined; let lastPaint = 0; let last: Snapshot | undefined;
+  const snooze = new Map<string, number>((() => { try { const v = JSON.parse(localStorage.getItem(SNOOZE_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })());
+  const keep = (): void => { try { localStorage.setItem(SNOOZE_KEY, JSON.stringify([...snooze])); } catch { /* storage blocked: remembered for this page only */ } };
+  let quietGrowUntil = 0; let lastHour = -1; let html = ''; let current: Tip | undefined; let lastPaint = 0; let last: Snapshot | undefined;
 
   // A switch in the gear menu, above New game.
   const menu = document.getElementById('menu'); const restart = document.getElementById('restart');
@@ -138,7 +142,7 @@ export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update
 
   el.addEventListener('pointerdown', (e) => {
     e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b || !current) return;
-    if (b.dataset.adv === 'ok') { snooze.set(current.key, lastHour + (current.level === 'warn' ? 30 : 120) * HOURS_DAY); html = ''; el.className = ''; lastPaint = 0; if (last) api.update(last); return; }
+    if (b.dataset.adv === 'ok') { snooze.set(current.key, lastHour + (current.level === 'warn' ? 30 : 120) * HOURS_DAY); keep(); html = ''; el.className = ''; lastPaint = 0; if (last) api.update(last); return; }
     const a = current.act; if (!a) return;
     if (a.kind === 'town') hooks.town(a.id); else hooks.open(a.w);
   });
@@ -148,16 +152,17 @@ export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update
   window.setInterval(() => { if (last) { lastPaint = 0; api.update(last); } }, 400);
   const blocked = (): boolean => !!document.querySelector('#intro, .modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #report.open, #summary.open, #postmortem.open');
   const api = {
+    clear(): void { snooze.clear(); keep(); quietGrowUntil = 0; lastHour = -1; },
     update(s: Snapshot): void {
       last = s;
-      if (s.hour < lastHour) { snooze.clear(); quietGrowUntil = 0; } // a new game has started
+      if (s.hour < lastHour) { snooze.clear(); keep(); quietGrowUntil = 0; } // a new game has started
       lastHour = s.hour;
       const r = s.result; if (r?.ok && r.action.type === 'recruit') quietGrowUntil = s.hour + HOURS_MONTH - (s.hour % HOURS_MONTH) + HOURS_DAY * 3;
       const now = performance.now(); if (now - lastPaint < 250 && !r) return; lastPaint = now;
       const me = s.companies[0];
       if (!on || !s.player.manual || me.bankrupt || s.ending || blocked()) { if (el.className) { el.className = ''; html = ''; } return; }
       // Reforms are news only for a few months after they open.
-      for (const ref of s.reforms) if (ref.opened && !snooze.has(`reform-${ref.id}`) && !snooze.has(`seen-${ref.id}`)) snooze.set(`seen-${ref.id}`, s.hour);
+      for (const ref of s.reforms) if (ref.opened && !snooze.has(`reform-${ref.id}`) && !snooze.has(`seen-${ref.id}`)) { snooze.set(`seen-${ref.id}`, s.hour); keep(); }
       const fresh = (t: Tip) => { const m = /^reform-(.+)$/.exec(t.key); if (m && s.hour - (snooze.get(`seen-${m[1]}`) ?? s.hour) > 120 * HOURS_DAY) return false; return (snooze.get(t.key) ?? -1) <= s.hour; };
       // Experienced players hear only what matters: warnings and news.
       const net = monthlyNet(s); const seasoned = s.year >= 2016 || (operating(s) >= 6 && net > 0);
