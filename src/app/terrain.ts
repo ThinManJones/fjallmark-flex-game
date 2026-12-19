@@ -12,7 +12,7 @@ function fbm(x: number, y: number, s: number, oct = 5): number { let v = 0, a = 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 /** The coast before skerries and towns: positive on land, negative at sea, in world units. */
-function coastBase(x0: number, y0: number): number {
+function coastBase(x0: number, y0: number, roundTips = true): number {
   // Warp the coordinates so the coast wanders instead of following straight edges.
   const x = x0 + 190 * (fbm(x0 / 520, y0 / 520, 101, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 102, 3) - 0.5);
   const y = y0 + 190 * (fbm(x0 / 520, y0 / 520, 103, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 104, 3) - 0.5);
@@ -22,8 +22,18 @@ function coastBase(x0: number, y0: number): number {
   // Bays and fjords.
   for (const b of GEO.bays) v = Math.min(v, Math.hypot((x0 - b.x) * b.sx, (y0 - b.y) * b.sy) - b.r);
   for (const f of GEO.fjords) {
-    const s = (x0 - f.ox) * f.ux + (y0 - f.oy) * f.uy; if (s >= f.len - 10) continue; const n = -(x0 - f.ox) * f.uy + (y0 - f.oy) * f.ux;
-    const width = f.w * (1 - s / f.len) + 7; const centre = f.amp * Math.sin((s + f.ph) / f.per) + f.slope * s + f.off; v = Math.min(v, Math.abs(n - centre) - width);
+    const s = (x0 - f.ox) * f.ux + (y0 - f.oy) * f.uy; const n = -(x0 - f.ox) * f.uy + (y0 - f.oy) * f.ux;
+    if (!roundTips) {
+      // The first random maps cut the fjord off square at its head; the world generator still sees it that way (see coastValue).
+      if (s >= f.len - 10) continue;
+      const width = f.w * (1 - s / f.len) + 7; const centre = f.amp * Math.sin((s + f.ph) / f.per) + f.slope * s + f.off; v = Math.min(v, Math.abs(n - centre) - width);
+      continue;
+    }
+    // The head ends in a rounded cove: past the old square cut the water is a half disc around the end of the centre line,
+    // so the shore and its beach run round the end instead of stopping in a straight edge.
+    const end = f.len - 10; const sc = Math.min(s, end);
+    const width = f.w * (1 - sc / f.len) + 7; const centre = f.amp * Math.sin((sc + f.ph) / f.per) + f.slope * sc + f.off;
+    v = Math.min(v, s <= end ? Math.abs(n - centre) - width : Math.hypot(n - centre, s - end) - width);
   }
   // Islands.
   for (const is of GEO.islands) { const dx = x0 - is.x, dy = y0 - is.y; v = Math.max(v, is.r + 18 * fbm(Math.atan2(dy, dx) * 1.3 + 9, 0.5, 31, 3) - Math.hypot(dx * 0.8, dy * 1.1)); }
@@ -34,7 +44,7 @@ function coastBase(x0: number, y0: number): number {
  * were first made (a saved game rebuilds its map from this), skerries and all.
  */
 export function coastValue(x0: number, y0: number): number {
-  let v = coastBase(x0, y0);
+  let v = coastBase(x0, y0, false);
   if (v < -8 && v > -170) { const sk = fbm(x0 / 34, y0 / 34, 111, 3) - 0.72 - Math.abs(v) / 1200; if (sk > 0) v = Math.max(v, sk * 160); }
   return v;
 }

@@ -460,10 +460,10 @@ function riskAttr(s: Snapshot, why: string, cost: number, months: number): strin
   return r ? `class="risky" data-risk="${esc(r)}" title="${esc(r)}"` : '';
 }
 /** Small squares for the sites of one type in a town: yours, yours in qualification, taken by rivals, and free. */
-function siteDots(mine: number, pend: number, free: number, total: number): string {
-  const taken = Math.max(0, total - mine - pend - free); const cap = 24; const k = total > cap ? cap / total : 1;
+function siteDots(mine: number, pend: number, free: number, total: number, cool = 0): string {
+  const taken = Math.max(0, total - mine - pend - free); const ready = Math.max(0, free - cool); const cap = 24; const k = total > cap ? cap / total : 1;
   const run = (n: number, cls: string) => `<i class="${cls}"></i>`.repeat(Math.max(0, Math.round(n * k)));
-  return `<span class="sites" title="${mine} yours${pend ? `, ${pend} in qualification` : ''}, ${taken} with rivals, ${free} free of ${total}">${run(mine, 'me')}${run(pend, 'pd')}${run(taken, 'rv')}${run(free, 'fr')}</span>`;
+  return `<span class="sites" title="${mine} yours${pend ? `, ${pend} in qualification` : ''}, ${taken} with rivals, ${ready} ready to see you${cool ? `, ${cool} not ready yet` : ''} of ${total}">${run(mine, 'me')}${run(pend, 'pd')}${run(taken, 'rv')}${run(ready, 'fr')}${run(cool, 'cl')}</span>`;
 }
 /** The town pane for a company run by hand: what the town holds, at a glance. Every action happens inside the town view;
  * a row only opens the town at that kind of customer. */
@@ -475,8 +475,12 @@ function townSummary(s: Snapshot, townId: string): string {
     const A = ASSETS[a]; const free = t.freeSites[a]; const total = spec.sites[a]; const pend = t.pendingMine[a];
     if (!total) return '';
     if (s.year < A.firstYear) return `<div class="trow2 off">${icon(a, 'aico')}<b>${short(A.label)}</b><span>from ${A.firstYear}</span></div>`;
-    return `<button class="trow2" data-act="visit:${townId}:${a}" title="Open the town at a ${esc(short(A.label).toLowerCase())}">${icon(a, 'aico')}<span class="tn"><b>${short(A.label)}</b>${siteDots(mine[a], pend, free, total)}</span>
-      <span class="tv"><b class="${t.estimate[a] < 0 ? 'neg' : 'pos'}">${free ? `${t.estimate[a] < 0 ? '−' : '+'}${money(Math.abs(t.estimate[a]))}/yr` : '–'}</b><small>${free ? `${free} free` : 'none free'}${mine[a] + pend ? ` · ${mine[a] + pend} yours` : ''}</small></span></button>`;
+    // Free customers who turned you down or asked you to come back later are not ready to see you yet: shown apart, so a trip into town is not wasted.
+    const waiting = t.prospects.filter((p) => p.asset === a && !p.owner && p.coolUntil); const cool = Math.min(free, waiting.length); const ready = free - cool;
+    const next = cool ? Math.min(...waiting.map((p) => p.coolUntil!)) : 0;
+    const note = ready ? `${ready} ready${cool ? ` · ${cool} later` : ''}` : cool ? `none ready until ${readyLabel(next)}` : 'none free';
+    return `<button class="trow2${!ready && cool ? ' cool' : ''}" data-act="visit:${townId}:${a}" title="${esc(!ready && cool ? `Every free ${short(A.label).toLowerCase()} here has said no or asked you to wait. The first will see you again in ${readyLabel(next)}.` : `Open the town at a ${short(A.label).toLowerCase()}`)}">${icon(a, 'aico')}<span class="tn"><b>${short(A.label)}</b>${siteDots(mine[a], pend, free, total, cool)}</span>
+      <span class="tv"><b class="${!ready ? '' : t.estimate[a] < 0 ? 'neg' : 'pos'}">${ready ? `${t.estimate[a] < 0 ? '−' : '+'}${money(Math.abs(t.estimate[a]))}/yr` : '–'}</b><small>${note}${mine[a] + pend ? ` · ${mine[a] + pend} yours` : ''}</small></span></button>`;
   };
   const B = ASSETS.battery; const used = t.plots.reduce((n, p) => n + p.mine, 0); const room = t.plots.reduce((n, p) => n + p.cap, 0);
   const battery = s.year < B.firstYear ? `<div class="trow2 off">${icon('battery', 'aico')}<b>Battery plots</b><span>from ${B.firstYear}</span></div>`
