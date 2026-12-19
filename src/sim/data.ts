@@ -123,12 +123,15 @@ export const CHURN = { basePerMonth: 0.004, perActivationHour: 0.0005 };
 export type MarketingKind = 'meeting' | 'sponsor' | 'partner' | 'doors';
 export const MARKETING_KINDS: MarketingKind[] = ['doors', 'meeting', 'sponsor', 'partner'];
 export const MARKETING: Record<MarketingKind, { label: string; lead: string; effect: string; cost: number; months: number; cooldownMonths: number; needsCustomers?: boolean }> = {
-  doors: { label: 'Door-to-door campaign', lead: 'Two weeks of knocking on factory gates and warehouse doors.', effect: 'Sign up to 4 more customers here this month, on top of what your team can sign.', cost: 100_000, months: 1, cooldownMonths: 6 },
+  doors: { label: 'Door-to-door campaign', lead: 'Two weeks of knocking on factory gates and warehouse doors.', effect: 'Four more customer visits here this month, on top of what your team can manage.', cost: 100_000, months: 1, cooldownMonths: 6 },
   meeting: { label: 'Town meeting and coffee', lead: 'An evening in the community hall: what flexibility is, and what it pays.', effect: 'For a year, rivals here tempt your customers about a third as often, and talking a wavering customer round works more often.', cost: 80_000, months: 12, cooldownMonths: 12, needsCustomers: true },
   sponsor: { label: 'Sponsor the local club', lead: 'Your name on the ice-hockey shirts and the midsummer stage.', effect: 'For two years, signing fees here are 30% lower and fewer new customers fail their first test.', cost: 220_000, months: 24, cooldownMonths: 24 },
   partner: { label: 'Joint study with the grid company', lead: 'Your analysts and theirs, one winter of data, one shared report.', effect: 'Goodwill with the grid company here rises by 35 points: peak-shaving income here goes up, fading as goodwill does.', cost: 300_000, months: 0, cooldownMonths: 12, needsCustomers: true },
 };
 export const MARKETING_EFFECT = { loyalOffers: 0.35, loyalTalk: 0.25, brandFees: 0.7, brandTests: 0.5, partnerGoodwill: 0.35, doorsSigns: 4 };
+/** Pitching to one named customer (hand-run company). Chance of yes = (right ? right : wrong) + interestWeight × (interest − startInterest) + goodwill × goodwill + loyal/branded bonuses + sales people − rivalPenalty × share of these sites a rival holds; clamped to [minYes, maxYes].
+ *  Of the rest, laterShare say "come back next month" (interest up), the others say no and will not see you for coolMonths. A sales specialist reads people: with one on the team you know what a customer cares about before the first visit. */
+export const PITCH = { startInterest: 0.45, right: 0.6, wrong: 0.2, interestWeight: 0.5, goodwill: 0.15, loyal: 0.05, branded: 0.1, rivalPenalty: 0.15, minYes: 0.05, maxYes: 0.95, laterShare: 0.55, laterInterest: 0.2, noInterest: -0.1, coolMonths: 6 };
 export const RETENTION = { noticeMonths: 1, bonusShare: 0.5, talkChance: { offer: 0.5, fatigue: 0.3 } };
 /** Poaching a rival's customer: the offer costs this share of the normal signing cost, a failed offer loses failLossShare of it, and the switch takes switchMonths. */
 export const POACH = { costShare: 1.5, successChance: 0.6, failLossShare: 0.35, switchMonths: 1 };

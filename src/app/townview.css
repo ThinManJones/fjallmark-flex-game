@@ -1,0 +1,32 @@
+/* Town view: covers the town list and the map; header strip, the painted town, a card beside the picked building. */
+#townview { position: fixed; display: none; z-index: 3; background: #141d1c; border-right: 1px solid #000; }
+#townview.open { display: block; }
+#townview .tv-scene { position: absolute; left: 0; right: 364px; top: 52px; bottom: 0; }
+#townview .tv-head { position: absolute; left: 0; right: 0; top: 0; height: 52px; display: flex; align-items: center; gap: 18px; padding: 0 10px 0 14px; background: linear-gradient(#1f2d2a, #172220); border-bottom: 1px solid var(--gold-dim); box-shadow: 0 4px 12px #0007; z-index: 2; }
+#townview .tvt { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; } #townview .tvt > .ico { width: 20px; height: 20px; color: var(--amber); } #townview .tvt > b { font: 600 19px/1 Georgia, 'Times New Roman', serif; letter-spacing: .04em; color: var(--paper); white-space: nowrap; }
+#townview .tvt .chips { flex-wrap: nowrap; overflow: hidden; }
+#townview .tvg { display: grid; grid-template-columns: auto 120px auto; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); } #townview .tvg b { color: var(--paper); font-size: 14px; min-width: 38px; }
+#townview .tvv { display: flex; align-items: baseline; gap: 7px; font-size: 13px; color: var(--muted); } #townview .tvv b { font-size: 18px; color: var(--amber); } #townview .tvv b.neg { color: var(--red); }
+#townview .tvx { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 14px; } #townview .tvx .ico { width: 15px; height: 15px; }
+#townview .tv-card { position: absolute; right: 0; top: 52px; bottom: 0; width: 364px; overflow-y: auto; padding: 14px 14px 14px; background: linear-gradient(90deg, #1b2725, #18221f); border-left: 1px solid var(--gold-dim); box-shadow: -10px 0 30px #0009; z-index: 2; font-size: 14px; }
+#townview .tv-card .back { position: absolute; right: 8px; top: 8px; padding: 3px; background: none; border: 0; color: var(--muted); } #townview .tv-card .back .ico { width: 16px; height: 16px; } #townview .tv-card .back:hover { color: var(--paper); }
+#townview .tvc-h { display: flex; gap: 10px; align-items: center; padding-right: 22px; margin-bottom: 9px; } #townview .tvc-h .aico { width: 28px; height: 28px; color: var(--amber); flex: none; }
+#townview .tvc-h h3 { margin: 0 0 2px; font-size: 16.5px; color: var(--paper); } #townview .tvc-h span { color: var(--muted); font-size: 13px; }
+#townview h4 { margin: 10px 0 5px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--amber); font-weight: 600; }
+#townview .who { padding: 8px 10px; background: #0f1716; border-left: 3px solid var(--gold-dim); border-radius: 0 6px 6px 0; margin-bottom: 9px; font-size: 13.5px; color: var(--muted); } #townview .who b { color: var(--paper); }
+#townview .who q { display: block; margin-top: 4px; color: var(--paper); font-style: italic; quotes: '“' '”'; }
+#townview .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 9px; font-size: 13.5px; } #townview .kv span { color: var(--muted); } #townview .kv b { text-align: right; font-weight: 600; }
+#townview .care { margin: 4px 0 7px; font-size: 13.5px; } #townview .care b { color: var(--amber); } #townview .care.dim { color: var(--muted); font-size: 13px; }
+#townview .pitches { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#townview .pitch { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; text-align: left; min-height: 52px; } #townview .pitch b { font-size: 14px; } #townview .pitch small { font-size: 12px; color: var(--muted); line-height: 1.25; }
+#townview .pitch.best { border-color: var(--amber); } #townview .pitch.best small { color: var(--amber); }
+#townview .tvs { margin: 8px 0; padding: 7px 10px; border-radius: 6px; background: #ffffff08; border-left: 3px solid var(--c, var(--blue)); font-size: 13.5px; } #townview .tvs.warn { --c: var(--amber); } #townview .tvs.bad { --c: var(--red); } #townview .tvs.dim { --c: var(--line); color: var(--muted); }
+#townview .fine { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.35; }
+#townview button.wide { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 8px; padding: 8px; font-size: 14px; } #townview button.wide .ico { width: 15px; height: 15px; }
+#townview .tvrow { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 9px; padding: 6px 8px; margin-bottom: 4px; text-align: left; } #townview .tvrow .aico { width: 20px; height: 20px; color: var(--amber); }
+#townview .tvrow b { display: block; font-size: 14px; font-weight: 600; } #townview .tvrow small { color: var(--muted); font-size: 12px; } #townview .tvrow em { font-style: normal; color: var(--amber); font-size: 13px; }
+#townview .tvact { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--card-line); } #townview .tvact .aico { width: 22px; height: 22px; color: var(--amber); align-self: start; margin-top: 2px; }
+#townview .tvact b { font-size: 14px; } #townview .tvact p { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.3; } #townview .tvact span { display: block; margin-top: 3px; font-size: 12.5px; }
+#townview .tvact .mkb { display: flex; flex-direction: column; align-items: center; min-width: 76px; padding: 6px 8px; } #townview .tvact .mkb small { font-size: 12px; color: var(--muted); }
+#townview .tv-tip { position: absolute; transform: translate(-50%, -100%); padding: 3px 9px; background: #0f1716ee; border: 1px solid var(--gold-dim); border-radius: 5px; color: var(--paper); font-size: 13px; white-space: nowrap; pointer-events: none; z-index: 2; }
+#townpanel .phead .enter { display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 13.5px; border-color: var(--amber); color: var(--paper); background: #3a3320; white-space: nowrap; } #townpanel .phead .enter .ico { width: 15px; height: 15px; color: var(--amber); }

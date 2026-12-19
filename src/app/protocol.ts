@@ -1,8 +1,10 @@
 import type { AssetType, Candidate, Difficulty, Incident, MarketingKind, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
-import type { Action, Ledger, Pending, Negotiation, ReformView } from '../sim/sim.ts';
+import type { Action, Ledger, Pending, Negotiation, ReformView, ProspectView } from '../sim/sim.ts';
 import type { GoalView } from '../sim/goals.ts';
 export type { ReformView } from '../sim/sim.ts';
+export type { ProspectView as ProspectSnap } from '../sim/sim.ts';
+export type { Care } from '../sim/prospects.ts';
 /** The player's marketing in one town: what is running, door-to-door signings left this month, and each option's price and why it cannot be bought now ('' = it can). */
 export interface MarketingSnap { loyalUntil: number; brandUntil: number; doors: number; goodwill: number; options: Record<MarketingKind, { cost: number; block: string; nextHour: number }> }
 export interface PlayerSnap { manual: boolean; /** Marketing per town. */ marketing: Record<string, MarketingSnap>; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number;
@@ -29,7 +31,7 @@ export interface PlayerSnap { manual: boolean; /** Marketing per town. */ market
   goals: GoalView[]; goalsDone: number; goalPerks: string[];
   techLeader?: number; research: { done: ResearchId[]; active?: { id: ResearchId; startHour: number; readyHour: number } };
   pipeline: Pending[]; /** Customers that have given notice. */ negotiations: Negotiation[]; /** Operational events waiting for a decision, and how long standby or extra effort still lasts (hour numbers). */ incidents: Incident[]; /** Running totals for the end-of-run summary. */ stats: { customersLost: number; customersWon: number; incidents: number; takeovers: string[]; peakMw: number; clawbacks: number }; /** Market autopilot: whether the company has the tool, and whether it is switched on. */ autopilot: { has: boolean; on: boolean }; readyUntil: number; pushUntil: number; ledgers: Record<number, Ledger>; cashAtYearEnd: Record<number, number> }
-export interface TownSnap { id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
+export interface TownSnap { /** The town's named customers, one per site, as the player sees them. */ prospects: ProspectView[]; id: string; demandMw: number; limitMw: number; marketOpen: boolean; needMw: number; activeNow: boolean; reinforceYear?: number; freeMw: number; freeSites: Record<string, number>; mwByCompany: Record<string, number>; holdings: Record<string, Record<AssetType, number>>;
   /** Last year's highest transformer loading (1 = at limit) and the income multiplier it gives peak shaving (0.1 to 2). */
   stress: number; gridValue: number;
   /** The grid company's goodwill towards the player here, 0 to 1; it lifts peak-shaving income. */

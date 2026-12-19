@@ -1,0 +1,63 @@
+// The customers behind each town's sites: who they are, who you talk to, and what makes them say yes.
+// Everything here is derived from the town, the asset type and the slot number, so it needs no saving.
+import { TOWNS, type AssetType } from './data.ts';
+import { Rng } from './rng.ts';
+
+export type SiteAsset = Exclude<AssetType, 'battery'>;
+/** What a customer cares about most. Pitching to it is what wins them. */
+export type Care = 'savings' | 'comfort' | 'green' | 'certainty';
+export const CARES: Care[] = ['savings', 'comfort', 'green', 'certainty'];
+export const CARE_LABEL: Record<Care, string> = { savings: 'Lower bills', comfort: 'Nothing noticeable', green: 'Helping the town', certainty: 'A sure income' };
+export interface Prospect { name: string; contact: string; role: string; care: Care; line: string }
+
+const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+/** A fixed shuffle of a list, the same every time for the same key. */
+function shuffled<T>(list: T[], key: string): T[] {
+  const r = new Rng(hash(key)); const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)) % (i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+
+// {T} is the town's name. Each list is longer than the most sites any town has of that type.
+const NAMES: Record<SiteAsset, string[]> = {
+  industry: ['{T} sawmill', '{T} paper mill', 'Nordberg rolling mill', '{T} pulp works', 'Fjällmark Cement kiln', '{T} smelter', 'Hällström foundry', '{T} brick works'],
+  freezer: ['{T} dairy cold store', 'Nordfrys warehouse', 'Fiskeby frozen fish store', '{T} ice rink', 'Kylhuset logistics', 'Bärgården berry freezers', 'Coop cold store {T}', '{T} meat packers', 'Isberga ice cream plant', 'Havsfrukt freezer quay', 'Polarlager depot', '{T} school kitchen freezers'],
+  heatpump: ['Björkgården housing co-op', 'Granbacken homes', 'Solsidan terraces', 'Älvkanten flats', 'Tallåsen housing co-op', 'Ekhagen row houses', 'Lingonvägen homes', 'Måsens housing co-op', 'Stenbacka terraces', 'Rönnvägen flats', 'Hagaliden homes', 'Kyrkbacken housing co-op', 'Sjöudden villas', 'Furulund homes'],
+  ev: ['Torget charging hub', '{T} bus depot', 'Hamnparken chargers', '{T} taxi depot', 'Köpcentrum car park', 'Station car park {T}', '{T} hospital car park', 'Postens van depot', 'Idrottsplatsen chargers', 'Kommunhuset fleet', 'Färjeläget chargers', 'Snabbladd {T}'],
+};
+const ROLES: Record<SiteAsset, string[]> = {
+  industry: ['site manager', 'energy manager', 'plant director', 'owner'],
+  freezer: ['facilities manager', 'owner', 'operations manager', 'site manager'],
+  heatpump: ['co-op chair', 'property manager', 'co-op treasurer', 'caretaker'],
+  ev: ['fleet manager', 'owner', 'depot manager', 'property manager'],
+};
+const FIRST = ['Maja', 'Erik', 'Astrid', 'Lars', 'Ingrid', 'Johan', 'Sigrid', 'Nils', 'Karin', 'Per', 'Elin', 'Olof', 'Hanna', 'Gustav', 'Lena', 'Anders', 'Saga', 'Mats', 'Frida', 'Björn', 'Tove', 'Henrik', 'Ebba', 'Arvid'];
+const LAST = ['Lund', 'Berg', 'Holm', 'Sjöberg', 'Nyström', 'Ek', 'Lindqvist', 'Forsberg', 'Åberg', 'Dahl', 'Strand', 'Hägg', 'Wikström', 'Falk', 'Norén', 'Sandberg', 'Ljung', 'Bergman', 'Öhman', 'Granlund'];
+/** How likely each care is for a kind of customer, in CARES order. */
+const CARE_WEIGHT: Record<SiteAsset, number[]> = { industry: [4, 3, 1, 3], freezer: [3, 3, 2, 2], heatpump: [2, 4, 3, 1], ev: [2, 1, 4, 3] };
+// What they say when you first walk in. It hints at what they care about without naming it.
+const LINES: Record<Care, string[]> = {
+  savings: ['Our electricity bill is the biggest cost we have after wages.', 'If it lowers what we pay the grid company, I am listening.', 'Show me what it is worth per year, not slogans.', 'Every krona counts here. Times are tight.'],
+  comfort: ['Whatever you do, nobody here may notice a thing.', 'Our work comes first. If anything stops here, we lose more than you could ever pay.', 'If the people who rely on us notice anything at all, the deal is off.', 'I do not want a single complaint on my desk.'],
+  green: ['Our owners want us to help the energy transition, and to be seen doing it.', 'We put solar panels on the roof last year. What is the next step?', 'If this helps the town keep the lights on, we want to be part of it.', 'The young people here care about the climate. So do I.'],
+  certainty: ['I need to know what we get each month, not maybe.', 'We signed with an energy company once and it went bust. Who are you?', 'A fixed sum in the contract. That is what the board will sign.', 'I have heard a lot of promises. What is guaranteed?'],
+};
+
+const cache = new Map<string, Prospect>();
+/** The customer behind one site. The same town, asset type and slot always give the same customer, and names never repeat in a town. */
+export function prospect(townId: string, asset: SiteAsset, slot: number): Prospect {
+  const key = `${townId}:${asset}:${slot}`; const hit = cache.get(key); if (hit) return hit;
+  const town = TOWNS.find((t) => t.id === townId)?.name ?? townId;
+  const names = shuffled(NAMES[asset], `${townId}:${asset}:names`);
+  const name = (names[slot % names.length] + (slot >= names.length ? ` ${Math.floor(slot / names.length) + 1}` : '')).replace('{T}', town);
+  // People are drawn per town, so nobody runs two places in the same town.
+  const people = shuffled(FIRST.flatMap((f) => LAST.map((l) => `${f} ${l}`)), `${townId}:people`);
+  const order = ['industry', 'freezer', 'heatpump', 'ev'].indexOf(asset);
+  const contact = people[(order * 40 + slot) % people.length];
+  const r = new Rng(hash(key));
+  const role = ROLES[asset][Math.floor(r.next() * ROLES[asset].length) % ROLES[asset].length];
+  const w = CARE_WEIGHT[asset]; const total = w.reduce((a, b) => a + b, 0); let x = r.next() * total; let care: Care = CARES[CARES.length - 1];
+  for (let i = 0; i < CARES.length; i++) { x -= w[i]; if (x < 0) { care = CARES[i]; break; } }
+  const line = LINES[care][Math.floor(r.next() * LINES[care].length) % LINES[care].length];
+  const p = { name, contact, role, care, line }; cache.set(key, p); return p;
+}
