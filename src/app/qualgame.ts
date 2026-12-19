@@ -1,8 +1,10 @@
 // The do-it-yourself qualification job: a framed dialog that hosts one mini game (the meter wiring at an industrial site,
-// the activation test at a freezer warehouse), then shows how it went and sends the score to the sim.
+// the activation test at a freezer warehouse, the frequency test of a grid battery, the activation of a charging depot), then shows how it went and sends the score to the sim.
 import type { Incident } from '../sim/data.ts';
 import { QUALJOB } from '../sim/data.ts';
 import { activationGame } from './qualActivation.ts';
+import { batteryGame } from './qualBattery.ts';
+import { chargerGame } from './qualCharger.ts';
 import { meterGame } from './qualMeter.ts';
 import { esc, icon, money } from './ui.ts';
 import './qualgame.css';
@@ -31,13 +33,13 @@ export function createQualGame(answer: (id: number, choice: 'diy' | 'installer',
   return {
     isOpen: () => !!inc,
     open(i, s) {
-      close(); inc = i; save = s; const meter = i.game === 'meter';
-      root.innerHTML = `<div class="sheet qg"><div class="qg-head"><span class="qg-ico">${icon(meter ? 'wrench' : 'freezer')}</span><div><em>${meter ? 'Fit the meter yourselves' : 'Run the test yourselves'} · up to ${money(s)} to keep</em><h2>${esc(i.site ?? '')}</h2></div>
+      close(); inc = i; save = s; const meter = i.game === 'meter'; const G = i.game === 'battery' ? { ico: 'battery', play: batteryGame, em: 'Run the frequency test yourselves' } : i.game === 'charger' ? { ico: 'ev', play: chargerGame, em: 'Run the test yourselves' } : meter ? { ico: 'wrench', play: meterGame, em: 'Fit the meter yourselves' } : { ico: 'freezer', play: activationGame, em: 'Run the test yourselves' };
+      root.innerHTML = `<div class="sheet qg"><div class="qg-head"><span class="qg-ico">${icon(G.ico)}</span><div><em>${G.em} · up to ${money(s)} to keep</em><h2>${esc(i.site ?? '')}</h2></div>
         <button class="qg-out" data-qg="installer" title="Leave it to the professionals; the test goes as usual">${icon('x')}<span>${meter ? 'Call the installer' : 'Call the test firm'}</span></button></div>
         <div class="qg-host"></div><div class="qg-end"></div></div>`;
       root.classList.add('open');
       const host = root.querySelector<HTMLElement>('.qg-host')!;
-      stop = (meter ? meterGame : activationGame)(host, { site: i.site ?? '', contact: i.contact ?? '', mw: i.mw ?? 1, seed: i.id * 977 + (i.signed ?? 0), done: finish });
+      stop = G.play(host, { site: i.site ?? '', contact: i.contact ?? '', mw: i.mw ?? 1, seed: i.id * 977 + (i.signed ?? 0), done: finish });
     },
   };
 }

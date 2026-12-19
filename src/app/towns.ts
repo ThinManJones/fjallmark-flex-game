@@ -23,7 +23,7 @@ export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { u
       const rows = s.towns.map((t) => {
         const spec = TOWNS.find((x) => x.id === t.id)!; const mine = t.mwByCompany.player ?? 0;
         const rival = Object.entries(t.mwByCompany).reduce((n, [k, v]) => n + (k === 'player' ? 0 : v), 0);
-        const pend = Object.values(t.pendingMine).reduce((n, v) => n + v, 0);
+        const pend = Object.entries(t.pendingMine).reduce((n, [a, v]) => n + (a === 'battery' ? (v > 0 ? 1 : 0) : v), 0); // a battery order counts once, whatever its modules
         return { t, spec, mine, rival, pend };
       });
       rows.sort((a, b) => sort === 'name' ? a.spec.name.localeCompare(b.spec.name, 'sv') : sort === 'free' ? b.t.freeMw - a.t.freeMw : sort === 'mine' ? b.mine - a.mine || b.pend - a.pend || b.t.gridValue - a.t.gridValue : b.t.gridValue - a.t.gridValue);

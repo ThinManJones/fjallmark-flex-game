@@ -3,7 +3,7 @@
 import { ASSETS, TOWNS, type AssetType } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot } from './protocol.ts';
-import { css, esc } from './ui.ts';
+import { css, esc, mwOf } from './ui.ts';
 
 type Where = (id: string) => { x: number; y: number } | undefined;
 interface Float { el: HTMLElement; town: string; born: number; life: number; dy: number; lift: number; ring?: boolean }
@@ -92,7 +92,7 @@ export function createFloaters(map: HTMLElement, where: Where, speed: () => numb
     // 2. What happened: megawatts coming online, batteries connected, customers lost, tenders won.
     for (const t of s.towns) {
       const now = t.mwByCompany.player ?? 0; const was = mw[t.id] ?? 0; const b = t.holdings.player?.battery ?? 0; const wasB = bat[t.id] ?? 0;
-      if (b > wasB) add(t.id, `<b>${b - wasB === 1 ? 'Battery' : `${b - wasB} batteries`} online</b>`, 'event', 3600, 'var(--amber)');
+      if (b > wasB) add(t.id, `<b>${mwOf(b - wasB)} battery online</b>`, 'event', 3600, 'var(--amber)');
       const smallUp = now - was - (b - wasB) * ASSETS.battery.mw;
       if (smallUp > 0.05) add(t.id, `<b>+${smallUp.toFixed(smallUp < 1 ? 1 : 0)} MW online</b>`, 'event', 3400, 'var(--green)');
       mw[t.id] = now; bat[t.id] = b;

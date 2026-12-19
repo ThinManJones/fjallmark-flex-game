@@ -1,7 +1,7 @@
 // The town close-up: walk the streets of one town, meet its customers and pitch to them, pick a battery plot, and visit
 // the town hall, the sports ground and the grid company. The painter is townscene.ts; this module turns a snapshot into
 // what the painter shows and into the card beside the building you picked. Buttons carry data-act and go through main's onAct.
-import { ASSETS, OPS, PITCH as ODDS, PLOTS, PRODUCT_LABEL, TOWNS, leadMonths } from '../sim/data.ts';
+import { ASSETS, BATTERY_SIZES, MODULE_MW, OPS, PITCH as ODDS, PLOTS, PRODUCT_LABEL, TOWNS, batteryOrderCost, leadMonths } from '../sim/data.ts';
 import { closeBonus, visitsLeft } from '../sim/staff.ts';
 import { CARES, CARE_LABEL, type Care } from '../sim/prospects.ts';
 import { portrait } from './portrait.ts';
@@ -11,7 +11,7 @@ import { marketingAction } from './marketing.ts';
 import type { Snapshot, TownSnap } from './protocol.ts';
 import { TownScene, layoutTown } from './townscene.ts';
 import type { LotState, SceneState, SiteAsset, TownLayout } from './townTypes.ts';
-import { css, esc, gvWord, icon, money } from './ui.ts';
+import { css, esc, gvWord, icon, money, mwOf } from './ui.ts';
 import './townscene.css'; import './townview.css';
 
 /** What the player says when pitching to each care. */
@@ -26,6 +26,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const when = (h: number) => `${MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${2012 + Math.floor(h / 8760)}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const PLAYER = '#e0a23a';
+
+/** Battery modules as a short badge in quarters of a MW: 1 → ¼, 6 → 1½. */
+const quarters = (modules: number): string => { const w = Math.floor(modules / 4); const q = ['', '¼', '½', '¾'][modules % 4]; return w > 9 ? '9+' : `${w || !q ? w : ''}${q}`; };
 
 export interface TownView { open(town: string, lot?: string): void; close(): void; isOpen(): boolean; town(): string | null; update(s: Snapshot): void }
 
@@ -89,7 +92,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
       if (!pl.mine) { if (pl.block === 'plot full') lots[`plot:${i}`] = { dim: true }; return; }
       // The newest orders sit on the cheapest plots, which is where a fresh order most often goes; good enough for scaffolding.
       const waiting = Math.min(pend, pl.mine); pend -= waiting;
-      lots[`plot:${i}`] = { owner: PLAYER, mine: true, badge: String(Math.min(9, pl.mine)), progress: waiting >= pl.mine ? 0.5 : undefined, active: t.activeNow };
+      lots[`plot:${i}`] = { owner: PLAYER, mine: true, badge: quarters(pl.mine), progress: waiting >= pl.mine ? 0.5 : undefined, active: t.activeNow };
     });
     const load = t.demandMw / t.limitMw;
     lots.substation = { badge: t.marketOpen || t.localAnnounced ? 'kr' : undefined, active: t.activeNow };
@@ -159,19 +162,25 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
       ${reveal}${who}<div class="pitches">${angles}</div>${blocked ? `<div class="tvs dim">${esc(blocked === 'no visits left this month' ? 'No visits left this month. Door-to-door at the town hall adds four.' : blocked === 'not ready to see you' ? `Not ready to see you until ${when(p.coolUntil ?? s.hour)}.` : blocked[0].toUpperCase() + blocked.slice(1) + '.')}</div>` : '<div class="fine">A visit uses one of this month\'s visits, whatever they answer. The fee is paid only on a yes.</div>'}`;
   }
   function plotCard(s: Snapshot, t: TownSnap, i: number): string {
-    const P = PLOTS[i]; const v = t.plots[i]; const me = s.companies[0]; const price = s.player.batteryPrice + v.cable;
-    const why = me.bankrupt ? 'bankrupt' : v.block;
-    const net = t.estimate.battery - v.lease;
-    const top = `<div class="tvc-h">${icon('battery', 'aico')}<div><h3>${esc(P.name)}</h3><span>Battery plot ${i + 1} · room for ${v.cap}</span></div></div>`;
+    const P = PLOTS[i]; const v = t.plots[i]; const me = s.companies[0]; const p = s.player;
+    const perMw = t.estimate.battery / MODULE_MW; const net = perMw - v.lease;
+    const top = `<div class="tvc-h">${icon('battery', 'aico')}<div><h3>${esc(P.name)}</h3><span>Battery plot ${i + 1} · room for ${mwOf(v.cap)}</span></div></div>`;
     const queue = v.months - leadMonths('battery', s.year) - P.months;
-    return `${top}<div class="kv"><span>Land lease</span><b>${money(v.lease)}/yr per battery</b><span>Cable to the substation</span><b>${v.cable ? money(v.cable) : 'none needed'}</b><span>Running after</span><b>~${v.months} months</b><span>Worth to you</span><b class="${net < 0 ? 'neg' : 'pos'}">~${money(net)}/yr after lease</b><span>Yours on this plot</span><b>${v.mine} of ${v.cap}</b></div>
+    const sizes = BATTERY_SIZES.map((z) => {
+      const price = batteryOrderCost(s.year, z.modules) + z.modules * MODULE_MW * v.cable;
+      const why = me.bankrupt ? 'bankrupt' : v.block && v.block !== 'plot full' && v.block !== 'no credit' ? v.block : v.mine + z.modules > v.cap ? 'no room' : me.cash - price < -p.creditLimit ? 'no credit' : '';
+      const risk = `A ${mwOf(z.modules)} battery on ${P.name.toLowerCase()} in ${spec().name}: ${money(price)} now, ${money(v.lease * z.modules * MODULE_MW)} a year in lease, running in ~${v.months} months.`;
+      return `<button class="bsz" data-calm data-act="battery:${t.id}:${i}:${z.modules}" ${why ? 'disabled' : ''} data-risk="${esc(risk)}" data-confirm="${esc(`Press again to buy · ${money(price)}`)}" title="${esc(z.priceFactor > 1 ? 'Small batteries cost more per MW' : z.priceFactor < 1 ? 'A bulk order: cheapest per MW' : 'The usual size')}"><b>${z.label}</b><span>${mwOf(z.modules)}</span><small class="${why ? 'neg' : ''}">${why ? esc(why) : money(price)}</small></button>`;
+    }).join('');
+    const held = Math.min(v.mine, t.holdings.player?.battery ?? 0); const sell = Math.min(held, 4);
+    return `${top}<div class="kv"><span>Land lease</span><b>${money(v.lease)}/yr per MW</b><span>Cable to the substation</span><b>${v.cable ? `${money(v.cable)} per MW` : 'none needed'}</b><span>Running after</span><b>~${v.months} months</b><span>Worth per MW, after lease</span><b class="${net < 0 ? 'neg' : 'pos'}">~${money(net)}/yr</b><span>Yours on this plot</span><b>${mwOf(v.mine)} of ${mwOf(v.cap)}</b></div>
       <div class="fine">${queue > 0 ? `The transformer here is strained, so the grid company studies each connection first: ${queue} of those months are its queue. Goodwill shortens it.` : 'The grid company can connect here without a study.'}</div>
       ${!s.fastOpen ? '<div class="tvs warn">A battery earns little before the fast reserve opens.</div>' : ''}
-      <button class="wide" data-calm data-act="battery:${t.id}:${i}" ${why ? 'disabled' : ''} data-risk="${esc(`A 1 MW battery on ${P.name.toLowerCase()} in ${spec().name}: ${money(price)} now, ${money(v.lease)} a year in lease, running in ~${v.months} months.`)}">${icon('battery')}${why ? esc(why) : `Order a battery here · ${money(price)}`}</button>
-      ${v.mine && (t.holdings.player?.battery ?? 0) > 0 ? `<button class="wide" data-calm data-act="sell:${t.id}:${i}" data-risk="${esc(`Sell one battery from this plot for ${money(s.player.batteryResale)}?`)}">Sell one from this plot · ${money(s.player.batteryResale)}</button>` : ''}`;
+      <h4>Order a battery</h4><div class="bsizes">${sizes}</div>
+      ${sell ? `<button class="wide" data-calm data-act="sell:${t.id}:${i}:${sell}" data-confirm="Press again to sell" data-risk="${esc(`Sell ${mwOf(sell)} of battery from this plot for ${money(p.batteryResale * sell * MODULE_MW)}?`)}">Sell ${mwOf(sell)} from this plot · ${money(p.batteryResale * sell * MODULE_MW)}</button>` : ''}`;
   }
   function rivalBatteries(t: TownSnap): string {
-    const r = Object.entries(t.holdings).filter(([id, h]) => id !== 'player' && h.battery > 0).map(([id, h]) => `<b style="color:${ownerColor(id)}">${esc(ownerName(id))}</b> ${h.battery}`);
+    const r = Object.entries(t.holdings).filter(([id, h]) => id !== 'player' && h.battery > 0).map(([id, h]) => `<b style="color:${ownerColor(id)}">${esc(ownerName(id))}</b> ${mwOf(h.battery)}`);
     return r.length ? `<div class="tvs">Rival batteries here: ${r.join(', ')}.</div>` : '';
   }
   function placeCard(s: Snapshot, t: TownSnap, lot: string): string {

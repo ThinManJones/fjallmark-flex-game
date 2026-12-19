@@ -2,7 +2,7 @@
 import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TAKEOVER, TEAM, TRAITS, type Role } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
-import { brings, css, esc, icon, memberTitle, money, roleBadge, traitChip } from './ui.ts';
+import { brings, css, esc, icon, memberTitle, money, mwOf, roleBadge, traitChip } from './ui.ts';
 import { portrait } from './portrait.ts';
 
 export interface Sheet { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void }
@@ -50,7 +50,7 @@ export function createRivals(send: (m: ToWorker) => void): Sheet {
       return `<div class="rival${gone ? ' gone' : ''}${you ? ' you' : ''}"><span class="rank">${gone ? '–' : i + 1}</span><div class="rbody">
         <div class="rhead"><b><i class="dot" style="background:${col}"></i>${esc(c.name)}${you ? ' <small>(you)</small>' : ''}</b><span class="rval">${c.acquiredBy ? `bought by ${esc(c.acquiredBy)}` : c.bankrupt ? 'bankrupt' : money(c.value)}</span></div>
         ${gone ? '' : `<div class="vbar" title="Cash ${money(c.cash)} · contracts, batteries and orders ${money(c.assetValue)}"><i style="width:${cashW.toFixed(1)}%;background:${col}"></i><i class="as" style="width:${assetW.toFixed(1)}%;background:${col}"></i></div>
-        <div class="rstats"><span><small>Cash</small><b class="${c.cash < 0 ? 'neg' : ''}">${money(c.cash)}</b></span><span><small>Portfolio</small><b>${c.mw.toFixed(1)} MW</b></span><span><small>Sites</small><b>${c.sites}</b></span><span><small>Batteries</small><b>${c.batteries}</b></span><span><small>Staff</small><b>${c.staff}</b></span><span><small>Income, 12 mo</small><b>${money(c.income12)}</b></span></div>${take}`}</div></div>`;
+        <div class="rstats"><span><small>Cash</small><b class="${c.cash < 0 ? 'neg' : ''}">${money(c.cash)}</b></span><span><small>Portfolio</small><b>${c.mw.toFixed(1)} MW</b></span><span><small>Sites</small><b>${Math.round(c.sites)}</b></span><span><small>Batteries</small><b>${mwOf(c.batteries)}</b></span><span><small>Staff</small><b>${c.staff}</b></span><span><small>Income, 12 mo</small><b>${money(c.income12)}</b></span></div>${take}`}</div></div>`;
     }).join('');
     return `<h2>${icon('rivals')}Rivals</h2><div class="note">Ranked on company value: cash (solid) plus what the contracts, batteries and orders would fetch (lighter).</div>${cards}`;
   }, (target) => send({ type: 'act', action: { type: 'takeover', target } }));

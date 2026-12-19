@@ -79,3 +79,6 @@ export const traitChip = (t: keyof typeof TRAITS) => (t === 'steady' ? '' : `<i 
 
 /** A chance as a short bar with quarter ticks, never a number (the number is only for screen readers). */
 export const oddsBar = (p: number, cls = ''): string => `<span class="obar ${cls}" role="img" aria-label="${Math.round(p * 100)}% chance"><i style="width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%"></i></span>`;
+
+/** Battery modules (0.25 MW each) as megawatts, e.g. 6 → "1.5 MW". */
+export const mwOf = (modules: number): string => `${Number((modules * 0.25).toFixed(2))} MW`;

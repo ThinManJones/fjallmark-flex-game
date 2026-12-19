@@ -41,3 +41,19 @@ test('qualification job: bots never get one', () => {
   for (let h = 0; h < 24 * 5; h++) sim.step();
   assert.ok(!sim.companies.some((c) => c.incidents.some((i) => i.kind === 'qual')));
 });
+
+test('qualification job: batteries get the frequency test and charging depots the charger game', () => {
+  const games = new Set<string>();
+  for (let seed = 1; seed <= 12 && games.size < 2; seed++) {
+    for (const asset of ['battery', 'ev'] as const) {
+      const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 20_000_000 }] }); const c = sim.company('player');
+      c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: -1e9 }; sim.step();
+      c.pipeline.push({ town: 'T04', asset, count: 4, startHour: sim.hour, readyHour: sim.hour + 24 });
+      for (let h = 0; h < 72 && !c.incidents.length; h++) sim.step();
+      const inc = c.incidents.find((i) => i.kind === 'qual'); if (!inc) continue;
+      games.add(inc.game!); assert.equal(inc.game, asset === 'battery' ? 'battery' : 'charger');
+      assert.equal(inc.pay, D.QUALJOB.save[asset] * 4); assert.ok(!/[{}]|undefined/.test(inc.title + inc.text + inc.quote), inc.text);
+    }
+  }
+  assert.equal(games.size, 2, `games seen: ${[...games].join(', ')}`);
+});
