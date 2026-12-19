@@ -855,3 +855,19 @@ test('placement: the best product for every group, taken together, never puts mo
   for (const id of toWinter) me.assign[id].industry = 'winter';
   assert.deepEqual(fm3.filter((id) => best(id) === 'winter'), toWinter);
 });
+
+test('market autopilot: plans every morning, so no free group is left with a better home on any day', () => {
+  for (const seed of [2, 6]) {
+    const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 50_000_000 }] }); const me = sim.companies[0];
+    me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 };
+    while (sim.year < 2019) { sim.step(); me.cash = 50_000_000; me.incidents = []; }
+    me.research.done.push('autopilot'); me.autoAssign = true;
+    for (const t of ['T02', 'T04', 'T05', 'T08']) { me.holdings[t].industry = 2; me.holdings[t].freezer = 4; me.holdings[t].battery = 4; }
+    let worst = 0;
+    for (let d = 0; d < 400; d++) {
+      for (let h = 0; h < 24; h++) { sim.step(); me.cash = 50_000_000; me.incidents = []; }
+      for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) if (me.holdings[t.id][a] > 0 && !sim.locked(me, t.id, a)) worst = Math.max(worst, sim.placementNow(me, t.id, a).gain * me.holdings[t.id][a]);
+    }
+    assert.ok(worst < 2000, `seed ${seed}: a group was left ${worst} kr/yr short at the end of a day`);
+  }
+});

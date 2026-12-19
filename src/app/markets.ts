@@ -38,10 +38,10 @@ function groups(s: Snapshot): Group[] {
       const n = mine[a] ?? 0; if (n <= 0) continue;
       const est = t.estimateByProduct?.[a] ?? ({} as Record<Product, number | null>);
       const cur = s.player.assign?.[t.id]?.[a];
-      let best: Product | null = null; let bestKr = -Infinity;
-      for (const p of PRODUCTS) { const v = est[p]; if (v !== null && v !== undefined && v > bestKr) { bestKr = v; best = p; } }
-      const curKr = est[cur] ?? 0;
-      out.push({ town: t.id, name, asset: a, n, mw: n * ASSETS[a].mw, cur, best, bestKr: best ? bestKr : 0, curKr, locked: !!s.player.locked?.[t.id]?.[a], est });
+      // "Best" is where the autopilot would put the group today; winter and local tenders only take offers in October.
+      const pl = s.player.placement?.[t.id]?.[a]; const best: Product | null = pl ? pl.best : cur;
+      const curKr = est[cur] ?? 0; const bestKr = pl && pl.best !== cur && pl.gain * n >= 2000 ? curKr + pl.gain : curKr;
+      out.push({ town: t.id, name, asset: a, n, mw: n * ASSETS[a].mw, cur, best: pl && pl.best !== cur && pl.gain * n >= 2000 ? best : cur, bestKr, curKr, locked: !!s.player.locked?.[t.id]?.[a], est });
     }
   }
   return out;
@@ -207,7 +207,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
         const v = g.est[p]; const ok = v !== null && v !== undefined; const on = g.cur === p;
         if (!ok) { const why = reason(g.asset, p, s); if (/expected|from |not qualified/.test(why)) later.push(`${CHIP_LABEL[p]} ${why}`); return ''; }
         const kr = v! * g.n; const cls = ['opt', `p-${p}`, on ? 'on' : '', g.best === p ? 'best' : '', queued === p && !on ? 'next' : ''].filter(Boolean).join(' ');
-        const tag = on ? 'now' : queued === p ? 'from next month' : g.best === p ? 'pays best' : '';
+        const tag = on ? 'now' : queued === p ? 'from next month' : g.best === p ? 'best now' : '';
         return `<button class="${cls}" data-assign="${g.town}:${g.asset}:${p}" ${g.locked || on ? 'disabled' : ''} title="${esc(PRODUCT_LABEL[p])}"><span class="nm">${CHIP_LABEL[p]}${tag ? `<small>${tag}</small>` : ''}</span><span class="bar"><i style="width:${Math.max(2, (Math.max(0, kr) / top) * 100).toFixed(1)}%"></i></span><span class="v ${kr < 0 ? 'neg' : ''}">${signed(kr)}</span></button>`;
       }).join('');
       const gap = g.best && g.best !== g.cur ? Math.max(0, g.bestKr - g.curKr) * g.n : 0;

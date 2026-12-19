@@ -57,9 +57,9 @@ function placement(s: Snapshot): { gap: number; groups: number; example?: { town
   for (const t of s.towns) for (const a of ['industry', 'freezer', 'heatpump', 'ev', 'battery'] as AssetType[]) {
     const n = t.holdings.player?.[a] ?? 0; if (!n || s.player.locked?.[t.id]?.[a]) continue;
     const est = t.estimateByProduct?.[a]; const cur = s.player.assign?.[t.id]?.[a]; if (!est || !cur) continue;
-    let best: Product = cur; let bestKr = est[cur] ?? -Infinity;
-    for (const [p, v] of Object.entries(est) as [Product, number | null][]) if (v !== null && v > bestKr + 500) { best = p; bestKr = v; }
-    if (best === cur) continue; const kr = (bestKr - (est[cur] ?? 0)) * n;
+    // The same rule as the autopilot: seasonal tenders only count in October, when they take offers.
+    const pl = s.player.placement?.[t.id]?.[a]; if (!pl || pl.best === cur || pl.gain * n < 2000) continue;
+    const best = pl.best; const kr = pl.gain * n;
     gap += kr; groups++; if (!example || kr > example.kr) example = { town: t.id, asset: a, to: best, kr };
   }
   return { gap, groups, example };

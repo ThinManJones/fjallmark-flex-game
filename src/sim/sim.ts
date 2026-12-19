@@ -646,6 +646,16 @@ export class Simulation {
     return best === -Infinity ? -D.SERVICE_COST[asset] : best;
   }
   /** The product worth most for this group over the coming months: seasonal tenders only count in October, before they are held. */
+  /** Where the autopilot would put a group today, and how much a year that move gains over the product it is planned for, kr per site
+   * (seasonal products count only in October, when the winter and local tenders take offers). The advisor and Markets use this too,
+   * so "money on the table" never disagrees with the autopilot. */
+  placementNow(c: Company, townId: string, asset: AssetType): { best: Product; gain: number } {
+    const best = this.bestProduct(c, townId, asset); const planned = c.assignNext[townId][asset] ?? c.assign[townId][asset];
+    if (best === planned) return { best, gain: 0 };
+    const e = this.estimateByProduct(townId, asset, c); const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP * D.MODULE_MW : 0);
+    const val = (p: Product): number => { if (e[p] === null) return 0; let v = e[p]! + cost; if (p === 'winter' || p === 'local') { if (this.month !== 9) v = 0; } else if (this.month === 9) v *= 5 / 12; return v; };
+    return { best, gain: Math.max(0, val(best) - val(planned)) };
+  }
   bestProduct(c: Company, townId: string, asset: AssetType): Product {
     const e = this.estimateByProduct(townId, asset, c); let best: Product = c.assign[townId][asset]; let top = -Infinity;
     const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP * D.MODULE_MW : 0);
@@ -1276,11 +1286,13 @@ export class Simulation {
     for (const g of added) if (!met.length) this.say('company', `New goal from the board: ${g.title}, by ${g.deadline % 12 === 11 ? `the end of ${Math.floor(g.deadline / 12)}` : `${Math.floor(g.deadline / 12)}`}. Reward ${(g.reward / 1e6).toFixed(2)} Mkr.`);
   }
   /** Market autopilot: plans a move for every free group to the product that looks best now. Like any change, it applies at the next month start. */
-  private autopilot(c: Company): void {
+  private autopilot(c: Company, daily = false): void {
     const moved: string[] = [];
     for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
       if (!c.holdings[t.id][a] || this.locked(c, t.id, a)) continue;
-      const best = this.bestProduct(c, t.id, a); const planned = c.assignNext[t.id][a] ?? c.assign[t.id][a];
+      const { best, gain } = this.placementNow(c, t.id, a); const planned = c.assignNext[t.id][a] ?? c.assign[t.id][a];
+      // Each morning it ignores moves worth less than 2 kkr a year for the group, so close prices do not make it flip back and forth.
+      if (daily && gain * c.holdings[t.id][a] < 2000) continue;
       if (best !== planned && this.act(c, { type: 'assign', town: t.id, asset: a, product: best })) moved.push(`${this.short(a, 2)} in ${t.name} to ${D.PRODUCT_LABEL[best].toLowerCase()}`);
     }
     if (moved.length) this.say('company', `Autopilot moves ${moved.length === 1 ? moved[0] : moved.length + ' groups: ' + moved.slice(0, 3).join('; ') + (moved.length > 3 ? '; and more' : '')}.`);
@@ -1346,6 +1358,8 @@ export class Simulation {
 
   private dayStart(): void {
     this.commission(); this.notices();
+    // The market autopilot looks every morning, so a better home is planned the day it appears (moves still take effect at the month start).
+    for (const c of this.companies) if (this.active(c) && !c.bot && c.autoAssign && this.has(c, 'autopilot')) this.autopilot(c, true);
     this.dayMin = { FM3: Infinity, FM4: Infinity }; this.dayMax = { FM3: 0, FM4: 0 }; this.scarcityCallsToday = { FM3: 0, FM4: 0 };
     for (const t of this.towns) { t.prevDayMax = t.dayMax; t.dayMax = 0; }
     this.operations();
