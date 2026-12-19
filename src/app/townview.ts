@@ -32,7 +32,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
   el.innerHTML = `<div class="tv-head"></div><div class="tv-scene"></div><div class="tv-card side" hidden></div><div class="tv-tip" hidden></div>`;
   document.body.appendChild(el);
   const head = el.querySelector<HTMLElement>('.tv-head')!, host = el.querySelector<HTMLElement>('.tv-scene')!, card = el.querySelector<HTMLElement>('.tv-card')!, tip = el.querySelector<HTMLElement>('.tv-tip')!;
-  let scene: TownScene | null = null; let layout: TownLayout | null = null; let townId: string | null = null; let picked: string | null = null; let hover: string | null = null;
+  let scene: TownScene | null = null; let layout: TownLayout | null = null; let townId: string | null = null; let picked: string | null = null; let hover: string | null = null; let spot: string | null = null;
   let snap: Snapshot | null = null; let cardKey = ''; let headKey = '';
 
   // Like a city screen: the view takes the whole window below the top bar, with the card docked on the right.
@@ -50,6 +50,10 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     });
     n.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   }
+  // A row in the card that names a building lights that building up in the scene while the pointer is on it.
+  const spotOn = (id: string | null): void => { if (id === spot) return; spot = id; scene?.spotlight(id); showTip(); };
+  card.addEventListener('pointerover', (e) => { const r = (e.target as HTMLElement).closest<HTMLElement>('.tvrow[data-tv-lot]'); spotOn(r?.dataset.tvLot || null); });
+  card.addEventListener('pointerleave', () => spotOn(null));
   window.addEventListener('keydown', (e) => {
     if (!townId || e.key !== 'Escape' || document.querySelector('.modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #bell.open, #menu.open, #towndlg.open')) return;
     e.stopImmediatePropagation(); if (picked) pick(null); else view.close();
@@ -204,7 +208,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     const lot = picked; const p = lot && lot.includes(':') && !lot.startsWith('plot') ? prospectOf(lot) : undefined;
     const html = !lot ? overview(s, t) : p ? siteCard(s, t, p) : lot.startsWith('plot:') ? plotCard(s, t, Number(lot.split(':')[1])) : placeCard(s, t, lot);
     const body = `${lot ? `<button class="back" data-tv-lot="" title="Back to the town overview">${icon('x')}</button>` : ''}${html}`;
-    if (body !== cardKey) { const top = card.scrollTop; card.innerHTML = body; card.scrollTop = top; cardKey = body; }
+    if (body !== cardKey) { const top = card.scrollTop; card.innerHTML = body; card.scrollTop = top; cardKey = body; if (spot && !card.querySelector(`.tvrow[data-tv-lot="${spot}"]`)) spotOn(null); }
     card.hidden = false;
   }
   scene = null;
@@ -216,19 +220,20 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
       el.classList.add('open'); place(); picked = null; pick(lot ?? null); headKey = '';
       if (snap) render(snap);
     },
-    close() { if (!townId) return; el.classList.remove('open'); townId = null; picked = null; scene?.destroy(); scene = null; host.innerHTML = ''; tip.hidden = true; opts.onClose(); },
+    close() { if (!townId) return; el.classList.remove('open'); townId = null; picked = null; spot = null; scene?.destroy(); scene = null; host.innerHTML = ''; tip.hidden = true; opts.onClose(); },
     isOpen: () => !!townId, town: () => townId,
     update(s) { snap = s; if (townId) render(s); },
   };
   // Hover: a one-line name tag above the building.
   function showTip(): void {
-    if (!hover || !scene || !townId) { tip.hidden = true; return; }
-    const r = scene.screenRect(hover); const t = town(); if (!r || !t) { tip.hidden = true; return; }
-    const p = hover.includes(':') && !hover.startsWith('plot') ? prospectOf(hover) : undefined;
-    const text = p ? `${p.name}${p.owner ? ` · ${p.owner === 'player' ? 'yours' : ownerName(p.owner)}` : ''}` : hover.startsWith('plot') ? 'Battery plot' : hover === 'substation' ? 'Substation' : hover === 'gridoffice' ? 'Grid company office' : hover === 'townhall' ? 'Town hall' : 'Sports ground';
+    const on = spot ?? hover;
+    if (!on || !scene || !townId) { tip.hidden = true; return; }
+    const r = scene.screenRect(on); const t = town(); if (!r || !t) { tip.hidden = true; return; }
+    const p = on.includes(':') && !on.startsWith('plot') ? prospectOf(on) : undefined;
+    const text = p ? `${p.name}${p.owner ? ` · ${p.owner === 'player' ? 'yours' : ownerName(p.owner)}` : ''}` : on.startsWith('plot') ? 'Battery plot' : on === 'substation' ? 'Substation' : on === 'gridoffice' ? 'Grid company office' : on === 'townhall' ? 'Town hall' : 'Sports ground';
     tip.textContent = text; tip.hidden = false;
     const hr = host.getBoundingClientRect(), er = el.getBoundingClientRect();
-    tip.style.left = `${hr.left - er.left + r.x + r.w / 2}px`; tip.style.top = `${hr.top - er.top + r.y - 6}px`;
+    const half = tip.offsetWidth / 2 + 8; tip.style.left = `${hr.left - er.left + Math.min(Math.max(r.x + r.w / 2, half), hr.width - half)}px`; tip.style.top = `${hr.top - er.top + r.y - 60}px`;
   }
   return view;
 }
