@@ -8,8 +8,8 @@ import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
 import './qualCharger.css';
 
-const RAMP = 6, HOLD_END = 32, END = 38; // seconds of real time: ramp 0..6, hold 6..32, restore 32..38
-const BAND = 0.1, METER_TAU = 0.5, BAYS = 8, TIGHT = 3;
+const RAMP = 9, HOLD_END = 38, END = 44; // seconds of real time: ramp 0..9, hold 9..38, restore 38..44
+const BAND = 0.15, METER_TAU = 0.5, BAYS = 5, TIGHT = 4, EASY = 12;
 const LEVEL = [1, 0.5, 0] as const; const LEVEL_WORD = ['Full', 'Half', 'Paused'];
 
 interface Vehicle { bus: boolean; soc: number; goal: number; fill: number; depart: number }
@@ -27,12 +27,12 @@ function vehicle(rng: Rng, isBus: boolean, depart: number, slack: number): Vehic
   return { bus: isBus, soc, goal, fill, depart };
 }
 
-/** The depot: two vehicles that cannot wait, four that can for a while, two that can wait all test. */
+/** The depot: one vehicle that cannot wait, two that can for a while, two that can wait all test. */
 function makeDepot(rng: Rng, target: number): Bay[] {
-  const u = target / 3.4; const kw = (k: number) => Math.max(5, Math.round((k * u) / 5) * 5);
+  const u = target / 2.2; const kw = (k: number) => Math.max(5, Math.round((k * u) / 5) * 5);
   const plan: { bus: boolean; kind: 'urgent' | 'mid' | 'free' }[] = [
-    { bus: true, kind: 'urgent' }, { bus: false, kind: 'urgent' },
-    { bus: true, kind: 'mid' }, { bus: false, kind: 'mid' }, { bus: false, kind: 'mid' }, { bus: false, kind: 'mid' },
+    { bus: false, kind: 'urgent' },
+    { bus: true, kind: 'mid' }, { bus: false, kind: 'mid' },
     { bus: true, kind: 'free' }, { bus: false, kind: 'free' },
   ];
   for (let i = plan.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [plan[i], plan[j]] = [plan[j], plan[i]]; }
@@ -56,10 +56,10 @@ export const chargerGame: QualGame = (host, opts) => {
     </div>
     <p class="qc-quote"><span class="gem"></span><span><b>${esc(opts.contact)}:</b> <q>The buses leave on time, test or no test. Mind the clocks.</q></span></p>
     <div class="qc-mid">
-      <div class="qc-trace"><canvas></canvas><div class="qc-start"><button type="button">Start test</button><small>Each clock counts down to that vehicle's departure; its bar must reach the tick by then. Click a bay, or press 1 to ${BAYS}, to step it full, half, paused.</small></div></div>
+      <div class="qc-trace"><canvas></canvas><div class="qc-start"><button type="button">Start test</button><small>Each bay says whether its vehicle can wait. Pause the ones that can, keep charging the ones that must. Click a bay, or press 1 to ${BAYS}, to step it full, half, paused.</small></div></div>
       <div class="qc-read"><small>Measured cut</small><strong class="cut">0</strong><span class="unit">kW</span><small class="tg">target ${target} ± ${Math.round(target * BAND)}</small><div class="qc-gauge"><i class="band"></i><i class="needle"></i></div></div>
     </div>
-    <div class="qc-bays">${bays.map((b, i) => `<button type="button" class="qc-bay" data-i="${i}" disabled><span class="hd"><b>${i + 1}</b>${b.bus ? bus : van}</span><span class="lv" title="Leaves in">${clock}<span class="dp"></span></span><span class="ch" title="Charge, and the tick it needs before it leaves"><i></i><b></b></span><span class="kw">${b.kw} kW</span><span class="st"></span></button>`).join('')}</div>`;
+    <div class="qc-bays">${bays.map((b, i) => `<button type="button" class="qc-bay" data-i="${i}" disabled><span class="hd"><b>${i + 1}</b>${b.bus ? bus : van}</span><span class="lv" title="Leaves in">${clock}<span class="dp"></span></span><span class="ch" title="Charge, and the tick it needs before it leaves"><i></i><b></b></span><span class="nd"></span><span class="st"><b></b> · ${b.kw} kW</span></button>`).join('')}</div>`;
   host.appendChild(root);
 
   const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
@@ -78,12 +78,13 @@ export const chargerGame: QualGame = (host, opts) => {
   const paintBays = (): void => bays.forEach((b, i) => {
     const el = btns[i]; const v = b.v;
     el.dataset.level = v ? String(b.level) : 'empty';
-    el.dataset.risk = !v ? 'none' : v.soc >= v.goal ? 'done' : margin(v) < 0 ? 'short' : margin(v) < TIGHT ? 'tight' : 'ok';
+    const m = v ? margin(v) : 0; el.dataset.risk = !v ? 'none' : v.soc >= v.goal ? 'done' : m < 0 ? 'short' : m < TIGHT ? 'must' : m < EASY ? 'tight' : 'ok';
+    el.querySelector<HTMLElement>('.nd')!.textContent = !v ? '' : v.soc >= v.goal ? 'Charged' : m < 0 ? 'Too late' : m < TIGHT ? 'Charge!' : m < EASY ? 'Half OK' : 'Can wait';
     el.classList.toggle('flash', b.flash > 0);
     el.querySelector<HTMLElement>('.dp')!.textContent = v ? `${Math.max(0, Math.ceil(v.depart - t))} s` : b.flash > 0 ? 'Short' : 'Arriving';
     el.querySelector<HTMLElement>('.ch i')!.style.width = `${(v ? Math.min(1, v.soc) : 0) * 100}%`;
     el.querySelector<HTMLElement>('.ch b')!.style.left = `${(v ? v.goal : 0.8) * 100}%`;
-    el.querySelector<HTMLElement>('.st')!.textContent = v ? LEVEL_WORD[b.level] : 'Empty';
+    el.querySelector<HTMLElement>('.st b')!.textContent = v ? LEVEL_WORD[b.level] : 'Empty';
   });
   const dims = (): { w: number; h: number } => { const w = canvas.clientWidth, h = canvas.clientHeight; const dpr = window.devicePixelRatio || 1; if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } g.setTransform(dpr, 0, 0, dpr, 0, 0); return { w, h }; };
 
