@@ -28,7 +28,7 @@ export function saveGame(sim: Simulation, difficulty: D.Difficulty = 'medium'): 
     else if (k === 'towns') state[k] = (v as Simulation['towns']).map(({ spec, ...t }) => ({ ...t, specId: spec.id }));
     else state[k] = v;
   }
-  const file: SaveFile = { version: SAVE_VERSION, meta: { name: me.name, difficulty, date: `${MONTHS[sim.month]} ${sim.year}`, year: sim.year, cash: me.cash }, state };
+  const file: SaveFile = { version: SAVE_VERSION, meta: { name: me.name, difficulty, date: `${MONTHS[sim.month]} ${sim.year}`, year: sim.year, cash: me.cash, ...(sim.mapSeed ? { mapSeed: sim.mapSeed } : {}) }, state };
   return JSON.stringify(file, replacer);
 }
 
@@ -36,7 +36,7 @@ export function saveGame(sim: Simulation, difficulty: D.Difficulty = 'medium'): 
 export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
   const f = JSON.parse(json, reviver) as SaveFile;
   if (!f || f.version !== SAVE_VERSION || !f.state) throw new Error(`This save is from another version of the game (${f?.version ?? 'unknown'}).`);
-  const fresh = newGame(Number((f.state as { seed?: number }).seed) || 1, undefined, f.meta.name, f.meta.difficulty);
+  const fresh = newGame(Number((f.state as { seed?: number }).seed) || 1, undefined, f.meta.name, f.meta.difficulty, Number((f.state as { mapSeed?: number }).mapSeed) || 0);
   const target = fresh as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(f.state)) {
     const now = target[k];

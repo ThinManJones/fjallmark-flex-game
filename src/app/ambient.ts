@@ -1,7 +1,7 @@
 // The living layer of the map: weather, light, water, traffic and small signs of grid activity.
 // Everything here is decoration driven by the snapshot and by real time; it never changes game state.
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { BACKBONE, HUBS, TOWNS } from '../sim/data.ts';
+import { BACKBONE, GEO, HUBS, TOWNS } from '../sim/data.ts';
 import { PAINT, elevation, landValue } from './terrain.ts';
 import type { Snapshot } from './protocol.ts';
 
@@ -123,7 +123,7 @@ export class Ambient {
     }
     // Country roads between neighbouring towns, drawn once. Routes that would cross water are dropped.
     const g = new Graphics(); const r3 = seeded(12);
-    for (const [a, b] of [['T04', 'T05'], ['T04', 'T06'], ['T06', 'T07'], ['T07', 'T01'], ['T01', 'T02'], ['T01', 'T03'], ['T06', 'T08'], ['T08', 'T09'], ['T07', 'T09'], ['T04', 'T02'], ['T07', 'T03']]) {
+    for (const [a, b] of GEO.roads) {
       const A = POS[a], B = POS[b]; const len = Math.hypot(B.x - A.x, B.y - A.y); const nx = -(B.y - A.y) / len, ny = (B.x - A.x) / len;
       for (const bend of [0.14, -0.14, 0.05, 0.26, -0.26]) {
         const amp = len * bend * (0.7 + 0.6 * r3()); const ph = r3() * 6; const pts: [number, number][] = []; const N = Math.max(12, Math.round(len / 14));
@@ -143,12 +143,12 @@ export class Ambient {
     // Wind turbines on a ridge in the east and in the shallows south-west of Skärö.
     const towers = new Graphics(); const boatLayer = new Container(); const carLayer = new Container(); const rotorLayer = new Container(); const smokeLayer = new Container();
     const rotor = tex(128, 128, (c) => { c.translate(64, 64); for (let i = 0; i < 3; i++) { c.rotate((Math.PI * 2) / 3); c.beginPath(); c.moveTo(-3, 0); c.quadraticCurveTo(-9, -26, -1.5, -60); c.lineTo(1.5, -60); c.quadraticCurveTo(6, -24, 3, 0); c.closePath(); c.fillStyle = '#f4f3ea'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(22,30,32,0.85)'; c.stroke(); } c.beginPath(); c.arc(0, 0, 7, 0, 7); c.fillStyle = '#f4f3ea'; c.fill(); c.stroke(); });
-    const sites: [number, number, boolean][] = [[1262, 512, false], [1296, 494, false], [1330, 512, false], [1300, 548, false], [1352, 478, false], [560, 925, true], [600, 948, true], [640, 928, true], [585, 985, true], [630, 975, true]];
+    const sites = GEO.wind.sites;
     // The wind farm on land feeds the grid: collector cables to a small yard, then a wood-pole line down to Solnäs.
-    const yard = { x: 1290, y: 572 }, feedTo = { x: 1190, y: 715 };
+    const yard = GEO.wind.yard, feedTo = GEO.wind.feed;
     const wire = (x0: number, y0: number, x1: number, y1: number, w: number) => { towers.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w + 1.6, color: 0x10181a, alpha: 0.7 }); towers.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w, color: 0xd9d2bd, alpha: 0.95 }); };
     for (const [x, y, sea] of sites) if (!sea && this.land(x, y) >= 14) wire(x, y, yard.x, yard.y, 0.9);
-    { const via = { x: 1262, y: 640 }; const pts = [yard, via, feedTo];
+    { const via = GEO.wind.via; const pts = [yard, via, feedTo];
       for (let i = 0; i < 2; i++) { const p = pts[i], q = pts[i + 1]; wire(p.x, p.y, q.x, q.y, 1.4); const len = Math.hypot(q.x - p.x, q.y - p.y), ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
         for (let d = 14; d < len - 10; d += 24) { const x = p.x + ux * d, y = p.y + uy * d; towers.moveTo(x + uy * 3.2, y - ux * 3.2).lineTo(x - uy * 3.2, y + ux * 3.2).stroke({ width: 1.4, color: 0x10181a, alpha: 0.9 }); } }
       towers.roundRect(yard.x - 6, yard.y - 5, 12, 10, 2).fill({ color: 0x1a2526 }).stroke({ width: 1.2, color: 0xe9e2cf }); towers.rect(yard.x - 3.5, yard.y - 2.5, 7, 5).fill({ color: 0xcfc8b2 }); }
@@ -177,7 +177,7 @@ export class Ambient {
       return { box, wake: w, lamp, x: 0, y: 0, tx: 0, ty: 0, speed: 7, wait: 0 };
     };
     // Ferry berths: walk from the island towards Björkhamn until the water starts, then until it ends.
-    { const A = POS.T10, B = POS.T08; const L = Math.hypot(B.x - A.x, B.y - A.y); const ux = (B.x - A.x) / L, uy = (B.y - A.y) / L; let d = 0; while (d < L && this.land(A.x + ux * d, A.y + uy * d) > -5) d += 2; const d0 = d; while (d < L && this.land(A.x + ux * d, A.y + uy * d) <= -5) d += 2;
+    if (GEO.ferry) { const A = POS[GEO.ferry[0]], B = POS[GEO.ferry[1]]; const L = Math.hypot(B.x - A.x, B.y - A.y); const ux = (B.x - A.x) / L, uy = (B.y - A.y) / L; let d = 0; while (d < L && this.land(A.x + ux * d, A.y + uy * d) > -5) d += 2; const d0 = d; while (d < L && this.land(A.x + ux * d, A.y + uy * d) <= -5) d += 2;
       if (d - d0 > 20 && d < L) { const f = makeBoat(12); f.ferry = { a: [A.x + ux * (d0 + 2), A.y + uy * (d0 + 2)], b: [A.x + ux * (d - 3), A.y + uy * (d - 3)], at: 0 }; [f.x, f.y] = f.ferry.a; [f.tx, f.ty] = f.ferry.b; f.speed = 9; this.boats.push(f); } }
     for (let i = 0; i < 6; i++) { const b = makeBoat(7 + rnd() * 3); b.speed = 4.5 + rnd() * 4; for (let k = 0; k < 200; k++) { const x = 150 + rnd() * 1300, y = 60 + rnd() * 980; if (this.land(x, y) < -20) { b.x = b.tx = x; b.y = b.ty = y; break; } } if (b.x || b.y) this.boats.push(b); else b.box.destroy(); }
     // Chimneys of the industrial towns, and a pool of smoke puffs.

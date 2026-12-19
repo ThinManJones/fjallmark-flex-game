@@ -148,7 +148,7 @@ export const POACH = { costShare: 1.5, successChance: 0.6, failLossShare: 0.35, 
 /** Wholesale price level per year, kr per MWh. Loosely follows real Nordic history. */
 export const priceLevel = byYear({ 2012: 320, 2015: 220, 2018: 450, 2020: 180, 2021: 650, 2022: 1200, 2023: 600, 2024: 420, 2026: 520 });
 
-export interface TownSpec { x: number; y: number; id: string; name: string; zone: 'FM3' | 'FM4'; hub: string; peakMw: number; limitMw: number; growth: number; hotspot?: boolean; sites: Record<Exclude<AssetType, 'battery'>, number> }
+export interface TownSpec { x: number; y: number; id: string; name: string; zone: 'FM3' | 'FM4'; hub: string; peakMw: number; limitMw: number; growth: number; hotspot?: boolean; /** Which town close-up to draw (a standard town's id); the town's own id when absent. */ scene?: string; sites: Record<Exclude<AssetType, 'battery'>, number> }
 export interface HubSpec { x: number; y: number; id: string; name: string; zone: 'FM3' | 'FM4'; limitMw: number }
 
 export const HUBS: HubSpec[] = [
@@ -173,6 +173,64 @@ export const TOWNS: TownSpec[] = [
 /** Map size in world units, and the transmission backbone drawn on it (flows on it are not simulated yet). */
 export const WORLD = { width: 1600, height: 1000, zoneBorderY: 410 };
 export const BACKBONE = { source: { id: 'TS', name: 'Fjällkraft hydro', x: 1120, y: 95 }, path: ['TS', 'H1', 'H2', 'H3'], limitsMw: [700, 560, 240] };
+
+/**
+ * The shape of the land the map painter follows. Distances are in world units; the standard map's values are below,
+ * and a random map (sim/world.ts) replaces them in place.
+ */
+export interface Geo {
+  /** Mixed into every noise lookup of the painter: 0 for the standard map. */
+  salt: number;
+  /** Straight coasts as a*x + b*y + c (positive on land), joined by rounded capes of radius R. */
+  coast: { a: number; b: number; c: number }[]; capeR: number;
+  /** Round bays: sea within r of the point, after scaling the offsets by sx and sy. */
+  bays: { x: number; y: number; sx: number; sy: number; r: number }[];
+  /** Fjords: a channel from the mouth o running inland along u for len, narrowing from w, winding by amp. */
+  fjords: { ox: number; oy: number; ux: number; uy: number; len: number; w: number; amp: number; ph: number; per: number; slope: number; off: number }[];
+  /** Islands with a ragged edge, about r across. */
+  islands: { x: number; y: number; r: number }[];
+  /** Mountains rise along (dx, dy) from the point (x, y): the mask is (p - point)·d, clamped and smoothed. */
+  mountain: { x: number; y: number; dx: number; dy: number };
+  /** River centre lines from source to mouth; k 0 a big river, 1 a smaller one, 2 a tributary, 3 a delta arm. */
+  rivers: { k: 0 | 1 | 2 | 3; pts: [number, number][] }[];
+  /** The hydro dam on the first river and the reservoir behind it. */
+  dam: { x: number; y: number }; reservoir: { x: number; y: number };
+  /** Country roads between towns (routes over water are dropped when drawn). */
+  roads: [string, string][];
+  /** Wind turbines (x, y, at sea), and the yard and wood-pole line that bring the land farm's power to a town. */
+  wind: { sites: [number, number, boolean][]; yard: { x: number; y: number }; via: { x: number; y: number }; feed: { x: number; y: number } };
+  /** A ferry from an island town to a mainland town. */
+  ferry?: [string, string];
+  /** Towns whose map label sits above the dot rather than below. */
+  labelAbove: string[];
+}
+export const GEO: Geo = {
+  salt: 0,
+  coast: [{ a: 1, b: 0.22, c: -410 }, { a: 0.1, b: -1, c: 780 }], capeR: 330,
+  bays: [{ x: 300, y: 800, sx: 0.9, sy: 1, r: 150 }],
+  fjords: [{ ox: 200, oy: 215, ux: 1, uy: 0, len: 420, w: 34, amp: 30, ph: 200, per: 90, slope: 0.1, off: -4 }],
+  islands: [{ x: 772, y: 915, r: 54 }],
+  mountain: { x: 780, y: 430, dx: 0.75 / 700, dy: -0.55 / 600 },
+  rivers: [
+    { k: 0, pts: [[1340, -160], [1215, 10], [1150, 85], [1075, 150], [1035, 215], [960, 262], [868, 345], [770, 418], [705, 505], [662, 600], [575, 690], [480, 752], [395, 792], [300, 810]] },
+    { k: 0, pts: [[1820, 470], [1560, 520], [1400, 575], [1275, 655], [1150, 742], [1075, 850], [1030, 930], [1010, 1010]] },
+    { k: 1, pts: [[760, -240], [700, -60], [672, 70], [640, 120], [585, 205], [540, 222]] },
+    { k: 1, pts: [[1500, 130], [1390, 215], [1290, 300], [1160, 330], [1040, 300], [960, 262]] },
+    { k: 2, pts: [[1560, -120], [1440, -60], [1330, -30], [1240, -10]] },
+    { k: 2, pts: [[470, 335], [560, 372], [660, 392], [770, 418]] },
+    { k: 2, pts: [[1345, 450], [1325, 540], [1300, 610], [1275, 655]] },
+    { k: 2, pts: [[960, 668], [870, 625], [770, 612], [662, 600]] },
+    { k: 2, pts: [[1330, 905], [1240, 850], [1160, 800], [1150, 742]] },
+    { k: 2, pts: [[905, 60], [960, 130], [1010, 180], [1035, 215]] },
+    { k: 3, pts: [[540, 718], [500, 778], [462, 812], [425, 835]] },
+    { k: 3, pts: [[522, 730], [470, 722], [438, 742], [405, 748]] },
+  ],
+  dam: { x: 1135, y: 95 }, reservoir: { x: 1205, y: 22 },
+  roads: [['T04', 'T05'], ['T04', 'T06'], ['T06', 'T07'], ['T07', 'T01'], ['T01', 'T02'], ['T01', 'T03'], ['T06', 'T08'], ['T08', 'T09'], ['T07', 'T09'], ['T04', 'T02'], ['T07', 'T03']],
+  wind: { sites: [[1262, 512, false], [1296, 494, false], [1330, 512, false], [1300, 548, false], [1352, 478, false], [560, 925, true], [600, 948, true], [640, 928, true], [585, 985, true], [630, 975, true]], yard: { x: 1290, y: 572 }, via: { x: 1262, y: 640 }, feed: { x: 1190, y: 715 } },
+  ferry: ['T10', 'T08'],
+  labelAbove: ['T04', 'T07'],
+};
 
 // ---------- value stacking and bidding ----------
 /** krPerMwSeason in WINTER_RESERVE and LOCAL_MARKET are ceiling prices: tenders are pay-as-bid at a fraction of them. */

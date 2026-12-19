@@ -1,5 +1,8 @@
 import './report.css';
 import type { Snapshot } from './protocol.ts';
+import { TOWNS } from '../sim/data.ts';
+/** Town names for the letters page: the biggest towns of the map in play. */
+const town = (i: number): string => [...TOWNS].sort((a, b) => b.peakMw - a.peakMw)[i % TOWNS.length]?.name ?? 'the valley';
 
 type Ev = Snapshot['events'][number];
 type Company = Snapshot['companies'][number];
@@ -30,13 +33,13 @@ function hash(t: string): number { let h = 2166136261; for (let i = 0; i < t.len
 function pick<T>(f: Facts, salt: string, list: T[]): T { return list[(hash(f.me + '|' + salt) + f.year) % list.length]; }
 
 const TAGLINES = ['Trade news for the valley\'s wires, meters and those who live off them', 'Read in control rooms, canteens and the back seats of service vans', 'Independent of every grid company, and of most good advice', 'Kilowatts, kronor and the people who count them', 'Printed on the first of January, whatever the weather', 'For those who know what a transformer costs, and those who are about to find out'];
-const CLOSERS = ['Next issue: 1 January, as always.', 'The editor thanks the readers who wrote in, and the one who telephoned.', 'Corrections from last year\'s issue are available on request.', 'The crossword is cancelled again. The meter readings took the space.', 'Printed in Stålvik. Read, we are told, mostly in the sauna.', 'Subscriptions renew themselves. So does winter.'];
+const CLOSERS = ['Next issue: 1 January, as always.', 'The editor thanks the readers who wrote in, and the one who telephoned.', 'Corrections from last year\'s issue are available on request.', 'The crossword is cancelled again. The meter readings took the space.', `Printed in ${town(0)}. Read, we are told, mostly in the sauna.`, 'Subscriptions renew themselves. So does winter.'];
 
 /** One short item per year, in step with how the Nordic power market really changed. */
 const ALMANAC: Record<number, string[]> = {
   2012: ['Most meters in Fjällmark are still read once a month, by a person, in the rain.', 'Fjällkraft\'s hydro plants keep the frequency, as they have since the editor was a boy.'],
   2013: ['The first hourly meters are going up in the towns. The old readers are being retrained as installers.', 'A wet autumn filled the reservoirs, and power was cheap enough to complain about.'],
-  2014: ['Wind turbines are rising on the ridges. Fjällkraft calls them "a supplement".', 'Three new heat pumps were counted on one street in Solnäs. The street transformer has been informed.'],
+  2014: ['Wind turbines are rising on the ridges. Fjällkraft calls them "a supplement".', `Three new heat pumps were counted on one street in ${town(5)}. The street transformer has been informed.`],
   2015: ['Spot prices hit their lowest in a decade. The producers held a meeting; nobody would say what about.', 'The word "aggregator" appeared in a government inquiry for the first time, on page 214.'],
   2016: ['The system operator is said to be testing whether a freezer can do a power plant\'s job.', 'A second wind farm was approved offshore. The fishermen have been promised it will be quiet.'],
   2017: ['Electric cars are now common enough that the co-op has put up a charging post. One post.', 'Hourly settlement is spreading. Nobody misses the monthly estimate, except those who gained from it.'],
@@ -125,17 +128,17 @@ function letters(f: Facts): Letter[] {
     `I signed with ${f.bought[0]} and woke up with ${f.me}. I am told nothing changes. I have been told that before.`,
     'New owner, new logo, same transformer. I will judge by the invoice.',
     `Could ${f.me} at least keep the old telephone number? Some of us had learned it.`]);
-  if (f.research.length) L(may, 'res', ['An engineer in Stålvik', 'Lecturer, the technical college', 'A retired control-room operator'], [
+  if (f.research.length) L(may, 'res', [`An engineer in ${town(0)}`, 'Lecturer, the technical college', 'A retired control-room operator'], [
     `I hear ${f.me} has finished ${f.research[0]}. In my day we did that with a telephone and a clipboard, and it took two men.`,
     `Congratulations to ${f.me} on ${f.research[0]}. May I ask when the rest of us are allowed to see it work?`,
     `${f.research[0]}, they call it. I have read the brochure twice and I believe I now understand the title.`,
     `Good to see someone in the valley build something. ${f.research[0]} will be standard one day, and nobody will remember who paid for it.`]);
-  if (f.rank === 1 && f.of > 1) L(may, 'lead', [f.rival ? `A shareholder in ${f.rival}` : 'A shareholder elsewhere', 'A reader in Tallfors', 'Chair, the local business club'], [
+  if (f.rank === 1 && f.of > 1) L(may, 'lead', [f.rival ? `A shareholder in ${f.rival}` : 'A shareholder elsewhere', `A reader in ${town(2)}`, 'Chair, the local business club'], [
     `${f.me} is on top of the table. I remind readers that tables are printed every year.`,
     `One company is getting rather large. I have nothing against ${f.me}. I simply remember when there was a choice.`,
     `We would like to invite the manager of ${f.me} to speak at our lunch. The subject is free. The lunch is not.`,
     `First place suits ${f.me}, I suppose. Somebody has to pay for the Christmas lights.`]);
-  else if (f.rank === f.of && f.of > 1) L(may, 'last', ['A reader in Tallfors', 'Your accountant', 'A well-wisher'], [
+  else if (f.rank === f.of && f.of > 1) L(may, 'last', [`A reader in ${town(2)}`, 'Your accountant', 'A well-wisher'], [
     `Somebody has to be last, and this year it is ${f.me}. I say this as a customer and with affection.`,
     `I have looked at the league table from every angle. ${f.me} is at the bottom from all of them.`,
     `Chin up, ${f.me}. ${f.leader} was small once, too.`,
@@ -145,7 +148,7 @@ function letters(f: Facts): Letter[] {
     `We left our old provider for ${f.me}. Nobody at the old place has called to ask why.`,
     `${f.me} made us an offer in March. In April we were customers. I mention it for those who think this industry is slow.`,
     'I was won over, as they say. I would like it noted that I can be won back.']);
-  if ((f.coldest ?? 0) <= -22) L(may, 'cold', ['A reader in the valley', 'District nurse, Norrsund', 'A dog owner'], [
+  if ((f.coldest ?? 0) <= -22) L(may, 'cold', ['A reader in the valley', `District nurse, ${town(6)}`, 'A dog owner'], [
     `At ${deg(f.coldest!)} the lights stayed on. I do not know whom to thank, so I thank everyone.`,
     `It was ${deg(f.coldest!)} on my porch and the radiators were warm. Whoever arranged that may keep doing it.`,
     `${deg(f.coldest!)}. The car did not start, the pipes froze, and the electricity worked. One out of three.`,
@@ -153,7 +156,7 @@ function letters(f: Facts): Letter[] {
   L(may, 'bank', 'Your bank, corporate desk', f.result > 0
     ? [`We note a positive result of ${money(f.result)}. We have no comment, which you may take as praise.`, `A result of ${money(f.result)}. This desk has, unusually, nothing to add.`, `We have read your figures: ${money(f.result)} to the good. Do call if you wish to borrow more.`, `Profit of ${money(f.result)} noted. The corporate desk sends its regards and a new brochure.`]
     : [`We note a result of ${signed(f.result)}. We have a comment, and will deliver it in person.`, `A result of ${signed(f.result)}. We suggest a meeting. We suggest it firmly.`, 'We have read your figures. We have read them twice, hoping for a different ending.', `Regarding ${signed(f.result)} for the year: one such year is weather. Two is climate.`]);
-  L(may, 'reader', ['A reader in the valley', 'A pensioner in Solnäs', 'A schoolteacher', 'Chair, the allotment society'], [
+  L(may, 'reader', ['A reader in the valley', `A pensioner in ${town(5)}`, 'A schoolteacher', 'Chair, the allotment society'], [
     'My heat pump was switched off for an hour in January and I was promised I would not feel it. I did not feel it. I would still like to be asked.',
     'Can somebody explain what flexibility is, in fewer words than the leaflet? I have read the leaflet.',
     `My grandson says he works "in flexibility" at ${f.me}. We are proud, and we would like to know what he does.`,

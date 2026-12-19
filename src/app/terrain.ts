@@ -1,7 +1,7 @@
 // Paints the fictional region once onto a canvas: sea, coast, farmland, forests, bog, rivers, lakes and a mountain range, plus a snow layer.
-import { HUBS, TOWNS, WORLD } from '../sim/data.ts';
+import { GEO, HUBS, TOWNS, WORLD } from '../sim/data.ts';
 
-const hash = (x: number, y: number, s: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const hash = (x: number, y: number, s: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s + GEO.salt, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const smooth = (t: number) => t * t * (3 - 2 * t);
 function noise(x: number, y: number, s: number): number {
   const xi = Math.floor(x), yi = Math.floor(y), fx = smooth(x - xi), fy = smooth(y - yi);
@@ -11,29 +11,35 @@ function noise(x: number, y: number, s: number): number {
 function fbm(x: number, y: number, s: number, oct = 5): number { let v = 0, a = 0.5, n = 0; for (let i = 0; i < oct; i++) { v += a * noise(x, y, s + i); n += a; x *= 2; y *= 2; a *= 0.5; } return v / n; }
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
-const SITES = [...TOWNS, ...HUBS];
-/** Signed distance-like value: positive on land, negative at sea, in world units. */
-export function landValue(x0: number, y0: number): number {
+/** The land before the towns are set on it: positive on land, negative at sea, in world units. */
+export function coastValue(x0: number, y0: number): number {
   // Warp the coordinates so the coast wanders instead of following straight edges.
   const x = x0 + 190 * (fbm(x0 / 520, y0 / 520, 101, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 102, 3) - 0.5);
   const y = y0 + 190 * (fbm(x0 / 520, y0 / 520, 103, 4) - 0.5) + 46 * (fbm(x0 / 130, y0 / 130, 104, 3) - 0.5);
-  // A west coast leaning north-east and a south coast leaning down to the east, joined by a broad rounded cape.
-  const west = x - (300 - 0.22 * (y - 500)); const south = 860 + 0.1 * (x - 800) - y; const R = 330;
-  let v = west < R && south < R ? R - Math.hypot(R - west, R - south) : Math.min(west, south);
-  // A wide bay south of Stålvik and a long fjord towards Norrsund.
-  v = Math.min(v, Math.hypot((x0 - 300) * 0.9, y0 - 800) - 150);
-  if (x0 < 610) { const width = 34 * (1 - (x0 - 200) / 420) + 7; const centre = 215 + 30 * Math.sin(x0 / 90) + 0.1 * (x0 - 240); v = Math.min(v, Math.abs(y0 - centre) - width); }
-  // The island of Skärö, plus skerries scattered along the coast.
-  const dx = x0 - 772, dy = y0 - 915; const island = 54 + 18 * fbm(Math.atan2(dy, dx) * 1.3 + 9, 0.5, 31, 3) - Math.hypot(dx * 0.8, dy * 1.1);
-  v = Math.max(v, island);
+  // Straight coasts joined by broad rounded capes.
+  const R = GEO.capeR; let v = 1e9;
+  for (const c of GEO.coast) { const d = c.a * x + c.b * y + c.c; v = v < R && d < R ? R - Math.hypot(R - v, R - d) : Math.min(v, d); }
+  // Bays and fjords.
+  for (const b of GEO.bays) v = Math.min(v, Math.hypot((x0 - b.x) * b.sx, (y0 - b.y) * b.sy) - b.r);
+  for (const f of GEO.fjords) {
+    const s = (x0 - f.ox) * f.ux + (y0 - f.oy) * f.uy; if (s >= f.len - 10) continue; const n = -(x0 - f.ox) * f.uy + (y0 - f.oy) * f.ux;
+    const width = f.w * (1 - s / f.len) + 7; const centre = f.amp * Math.sin((s + f.ph) / f.per) + f.slope * s + f.off; v = Math.min(v, Math.abs(n - centre) - width);
+  }
+  // Islands, plus skerries scattered along the coast.
+  for (const is of GEO.islands) { const dx = x0 - is.x, dy = y0 - is.y; v = Math.max(v, is.r + 18 * fbm(Math.atan2(dy, dx) * 1.3 + 9, 0.5, 31, 3) - Math.hypot(dx * 0.8, dy * 1.1)); }
   if (v < -8 && v > -170) { const sk = fbm(x0 / 34, y0 / 34, 111, 3) - 0.72 - Math.abs(v) / 1200; if (sk > 0) v = Math.max(v, sk * 160); }
-  // Every town and hub stands on solid ground.
-  for (const s of SITES) v = Math.max(v, 46 - Math.hypot(s.x - x0, s.y - y0));
+  return v;
+}
+/** Signed distance-like value: positive on land, negative at sea, in world units. Every town and hub stands on solid ground. */
+export function landValue(x0: number, y0: number): number {
+  let v = coastValue(x0, y0);
+  for (const s of TOWNS) v = Math.max(v, 46 - Math.hypot(s.x - x0, s.y - y0));
+  for (const s of HUBS) v = Math.max(v, 46 - Math.hypot(s.x - x0, s.y - y0));
   return v;
 }
 /** 0 in the lowlands, 1 in the mountain range that fills the north-east. */
-const mountainMask = (x: number, y: number) => smooth(clamp(((x - 780) / 700) * 0.75 + ((430 - y) / 600) * 0.55));
-const siteDistance = (x: number, y: number) => { let d = 1e9; for (const s of SITES) d = Math.min(d, Math.hypot(s.x - x, s.y - y)); return d; };
+export const mountainMask = (x: number, y: number): number => { const m = GEO.mountain; return smooth(clamp((x - m.x) * m.dx + (y - m.y) * m.dy)); };
+const siteDistance = (x: number, y: number) => { let d = 1e9; for (const s of TOWNS) d = Math.min(d, Math.hypot(s.x - x, s.y - y)); for (const s of HUBS) d = Math.min(d, Math.hypot(s.x - x, s.y - y)); return d; };
 export function elevation(x: number, y: number): number {
   const m = mountainMask(x, y);
   const ridge = 1 - Math.abs(2 * fbm(x / 190, y / 190, 43, 5) - 1);
@@ -45,26 +51,9 @@ export function elevation(x: number, y: number): number {
 /** The painted area extends past the playable world so panning never shows a blank edge. */
 export const PAINT = { x0: -500, y0: -300, x1: WORLD.width + 500, y1: WORLD.height + 300 };
 
-/** Rivers as meandering centre lines from the mountains to the sea, followed by their tributaries. */
-const RIVER_COURSES: [number, number][][] = [
-  [[1340, -160], [1215, 10], [1150, 85], [1075, 150], [1035, 215], [960, 262], [868, 345], [770, 418], [705, 505], [662, 600], [575, 690], [480, 752], [395, 792], [300, 810]],
-  [[1820, 470], [1560, 520], [1400, 575], [1275, 655], [1150, 742], [1075, 850], [1030, 930], [1010, 1010]],
-  [[760, -240], [700, -60], [672, 70], [640, 120], [585, 205], [540, 222]],
-  [[1500, 130], [1390, 215], [1290, 300], [1160, 330], [1040, 300], [960, 262]],
-  // Tributaries and mountain streams.
-  [[1560, -120], [1440, -60], [1330, -30], [1240, -10]],
-  [[470, 335], [560, 372], [660, 392], [770, 418]],
-  [[1345, 450], [1325, 540], [1300, 610], [1275, 655]],
-  [[960, 668], [870, 625], [770, 612], [662, 600]],
-  [[1330, 905], [1240, 850], [1160, 800], [1150, 742]],
-  [[905, 60], [960, 130], [1010, 180], [1035, 215]],
-  // Delta arms at the mouth of the main river.
-  [[540, 718], [500, 778], [462, 812], [425, 835]],
-  [[522, 730], [470, 722], [438, 742], [405, 748]],
-];
 function riverSegments(): Float32Array {
   const out: number[] = [];
-  RIVER_COURSES.forEach((pts, r) => {
+  GEO.rivers.forEach(({ k: kind, pts }, r) => {
     const n = pts.length; const P = (i: number) => pts[Math.max(0, Math.min(n - 1, i))];
     let prev: [number, number, number] | undefined;
     for (let i = 0; i < n - 1; i++) for (let s = 0; s < 20; s++) {
@@ -72,10 +61,10 @@ function riverSegments(): Float32Array {
       const cr = (k: 0 | 1) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t);
       const u = (i + t) / (n - 1); const x = cr(0), y = cr(1);
       const tx = c[0] - b[0], ty = c[1] - b[1], tl = Math.hypot(tx, ty) || 1;
-      const amp = r < 4 ? 1 : r < 10 ? 0.55 * Math.sin(Math.PI * Math.min(1, u * 1.15)) : 0.3 * Math.sin(Math.PI * u); // tributaries straighten out where they join
+      const amp = kind < 2 ? 1 : kind === 2 ? 0.55 * Math.sin(Math.PI * Math.min(1, u * 1.15)) : 0.3 * Math.sin(Math.PI * u); // tributaries straighten out where they join
       const wob = amp * (13 * Math.sin(u * 37 + r * 2.1) + 7 * Math.sin(u * 83 + r)); // meanders
-      let wd = r >= 10 ? 2 : r >= 4 ? 1.1 + 1.1 * u : (r === 3 || r === 2 ? 1.8 : 2.2) + 2.8 * u;
-      if (r === 0) wd += 7 * Math.exp(-(((x - 1205) ** 2 + (y - 22) ** 2) / 1500)); // the reservoir behind the hydro dam
+      let wd = kind === 3 ? 2 : kind === 2 ? 1.1 + 1.1 * u : (kind === 1 ? 1.8 : 2.2) + 2.8 * u;
+      if (r === 0) wd += 7 * Math.exp(-(((x - GEO.reservoir.x) ** 2 + (y - GEO.reservoir.y) ** 2) / 1500)); // the reservoir behind the hydro dam
       const cur: [number, number, number] = [x - (ty / tl) * wob, y + (tx / tl) * wob, wd];
       if (prev) out.push(prev[0], prev[1], cur[0], cur[1], prev[2], cur[2]);
       prev = cur;
@@ -178,7 +167,7 @@ export function paintTerrain(scale = 1.35): { land: HTMLCanvasElement; snow: HTM
     return best;
   };
   const cx = WORLD.width / 2, cy = WORLD.height / 2; const cosA = Math.cos(0.32), sinA = Math.sin(0.32); const FA = 29, FB = 17;
-  const DAMX = 1135, DAMY = 95;
+  const DAMX = GEO.dam.x, DAMY = GEO.dam.y;
   for (let py = 0; py < h; py++) {
     const y = PAINT.y0 + (py + 0.5) / scale; const gy = (y - PAINT.y0) / G; const j = Math.floor(gy); const fy = gy - j;
     for (let px = 0; px < w; px++) {

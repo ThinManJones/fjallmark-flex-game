@@ -1,8 +1,9 @@
 // Draws the region and the grid with PixiJS. Reads snapshots; knows nothing about game rules.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { BACKBONE, HUBS, TOWNS, WORLD } from '../sim/data.ts';
+import { BACKBONE, GEO, HUBS, TOWNS, WORLD } from '../sim/data.ts';
 import { PAINT, paintTerrain } from './terrain.ts';
 import { bakedFits, loadBaked } from './bakedTerrain.ts';
+import { currentMap } from '../sim/world.ts';
 import { Ambient, type Roof } from './ambient.ts';
 import type { Snapshot } from './protocol.ts';
 
@@ -24,7 +25,7 @@ const POS: Record<string, { x: number; y: number }> = Object.fromEntries([...TOW
 // Labels live in a screen-space layer, so their size on screen is the same at every zoom.
 const label = (text: string, size: number, fill: number, italic = false) => new Text({ text, style: { fontFamily: 'Georgia, "Iowan Old Style", serif', fontSize: size, fill, fontStyle: italic ? 'italic' : 'normal', letterSpacing: 1, stroke: { color: 0x10181a, width: 2, join: 'round' } }, resolution: Math.max(2, Math.ceil(window.devicePixelRatio || 1) * 2) });
 /** Where a town's label sits relative to its node, so neighbours do not collide. */
-const LABEL_SIDE: Record<string, 'above' | 'below'> = { T04: 'above', T07: 'above' };
+
 type Rect = { x: number; y: number; w: number; h: number };
 const overlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** Falu red, brick, ochre, slate and a few pale roofs: a Nordic village palette. */
@@ -58,7 +59,7 @@ export class MapView {
     // In a worker where the browser allows it, so the page stays responsive; otherwise here, which blocks for a few seconds.
     const offPage = (): Promise<{ land: ImageBitmap; snow: ImageBitmap }> => new Promise((ok, fail) => {
       const w = new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e) => { ok(e.data); w.terminate(); }; w.onerror = (e) => { fail(e); w.terminate(); }; w.postMessage({ scale });
+      w.onmessage = (e) => { ok(e.data); w.terminate(); }; w.onerror = (e) => { fail(e); w.terminate(); }; w.postMessage({ scale, mapSeed: currentMap() });
     });
     const paint = async (): Promise<{ land: HTMLCanvasElement | ImageBitmap; snow: HTMLCanvasElement | ImageBitmap | Promise<ImageBitmap> }> => (typeof OffscreenCanvas === 'undefined' ? paintTerrain(scale) : await offPage().catch(() => paintTerrain(scale)));
     // The picture baked ahead of time loads in a fraction of the time it takes to paint; painting stays as the fallback.
@@ -330,7 +331,7 @@ export class MapView {
     const placed: Rect[] = []; const second: (() => void)[] = [];
     const nodeRects = TOWNS.map((t) => { const r = this.radius(t.peakMw) * k; return { id: t.id, x: sx(t.x) - r, y: sy(t.y) - r, w: 2 * r, h: 2 * r }; });
     for (const t of TOWNS) {
-      const tx = this.townText[t.id]; const r = this.radius(t.peakMw) * k + 7; const above = LABEL_SIDE[t.id] === 'above'; const X = sx(t.x);
+      const tx = this.townText[t.id]; const r = this.radius(t.peakMw) * k + 7; const above = GEO.labelAbove.includes(t.id); const X = sx(t.x);
       const nb = put(tx.name, X, sy(t.y) + (above ? -r : r), 0.5, above ? 1 : 0);
       const has = !!tx.value.text && k >= 0.55;
       // Above the node the second line sits closest to it, so the name moves up to make room.

@@ -19,7 +19,7 @@ select { font: inherit; margin-top: 1px; color: var(--paper); background: #24332
 h2 { font-family: Georgia, serif; font-variant: small-caps; letter-spacing: .08em; font-size: 15px; color: var(--amber); margin: 0 0 8px; font-weight: 400; }
 h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 16px 0 6px; font-weight: 600; }
 #feed-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
-#feed-list li { padding: 6px 0 6px 10px; border-left: 2px solid var(--line); margin-bottom: 6px; }
+#feed-list li { position: relative; padding: 6px 0 6px 16px; margin-bottom: 6px; } #feed-list li::before { content: ''; position: absolute; left: 2px; top: 12px; width: 6px; height: 6px; transform: rotate(45deg); background: var(--line); }
 #feed-list li time { display: block; color: var(--muted); font-size: 11.5px; letter-spacing: .05em; }
 #feed-list li.market { border-color: var(--amber); } #feed-list li.grid { border-color: var(--red); } #feed-list li.company { border-color: var(--blue); } #feed-list li.world { border-color: var(--muted); color: var(--muted); }
 #map { grid-area: map; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #2c4759; }
@@ -64,7 +64,7 @@ button.mini { padding: 0 7px; line-height: 18px; } button.wide { width: 100%; ma
 #portfolio table.totals { width: auto; min-width: 460px; margin-top: 10px; } #portfolio table.groups { margin-top: 16px; }
 #portfolio td.pos { color: var(--green); } #portfolio td small { color: var(--muted); font-size: 11.5px; }
 #portfolio td.l, #portfolio th.l { text-align: left; } #portfolio td { white-space: nowrap; }
-#portfolio tr.loser td:first-child { box-shadow: inset 3px 0 0 var(--red); padding-left: 8px; } #portfolio tr.winner td:first-child { box-shadow: inset 3px 0 0 var(--green); padding-left: 8px; }
+#portfolio tr.loser td:first-child { background: linear-gradient(90deg, #e0706a30, transparent); } #portfolio tr.winner td:first-child { background: linear-gradient(90deg, #7cc48a2a, transparent); } #portfolio tr.loser td:first-child, #portfolio tr.winner td:first-child { padding-left: 8px; }
 #portfolio td button { padding: 2px 8px; font-size: 13.5px; }
 button.link { background: none; border: none; padding: 0; color: var(--amber); text-decoration: underline; font-size: 13px; cursor: pointer; }
 #topbar #portfolio-btn { margin-right: -8px; }
@@ -80,7 +80,7 @@ b.neg, span.neg { color: #e89a86; } b.pos { color: var(--green); }
 #topbar button { padding: 5px 9px; } .speed::before { content: "Speed"; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; align-self: center; margin-right: 4px; }
 #feed-list li.loss { border-color: var(--red); color: #f0b9ab; }
 #alerts { position: absolute; right: 12px; top: 56px; width: 330px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
-#alerts .alert { background: #141d1cf2; border: 1px solid var(--red); border-left-width: 4px; border-radius: 5px; padding: 9px 11px; box-shadow: 0 6px 18px #0008; }
+#alerts .alert { background: #141d1cf2; border: 1px solid var(--red); border-radius: 4px; padding: 9px 11px; box-shadow: 0 6px 18px #0008; }
 #alerts .alert b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 14.5px; color: var(--paper); } #alerts .alert small { display: block; color: var(--muted); font-size: 13px; margin: 3px 0 7px; }
 #alerts .alert .row { display: flex; gap: 6px; } #alerts .alert button { padding: 4px 8px; font-size: 13.5px; white-space: nowrap; } #alerts .alert.more { color: var(--muted); border-color: var(--line); }
 #alerts .pos { color: var(--green); } #alerts .neg { color: #e89a86; }
