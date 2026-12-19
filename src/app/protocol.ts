@@ -11,7 +11,7 @@ export interface PlayerSnap { manual: boolean; /** Marketing per town. */ market
   /** Hired specialists and this month's candidates; everyone employed; portfolio the team can run (in all-rounders); contracts it can sign a month; salaries per month, kr. */
   team: Member[]; candidates: Candidate[]; headcount: number; opsCap: number; signCap: number; wages: number;
   /** Share of the list price paid for signing and lobbying (1 = full price), and extra market income (0.08 = 8%). */
-  feeFactor: number; marketBonus: number;
+  feeFactor: number; marketBonus: number; /** Share of list price and months research takes (research engineers). */ researchFactor: number;
   /** Salaries are withheld; kr owed to the team; months the freeze has lasted. */
   payFrozen: boolean; backPay: number; frozenMonths: number;
   /** What came of the latest decision. */
