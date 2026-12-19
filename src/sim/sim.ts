@@ -128,12 +128,12 @@ export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: 
 export interface ReformView { id: D.ReformId; name: string; expectedYear: number; opened: boolean; openedAt?: string }
 
 /** One named customer as a company sees it. care and odds are null until it has met them (or has a sales specialist); block says why it cannot pitch now ('' = it can). */
-export interface ProspectView { asset: SiteAsset; slot: number; name: string; contact: string; role: string; line: string; care: Care | null; owner: string | null; pending: boolean; interest: number; met: boolean; coolUntil?: number; last?: 'yes' | 'later' | 'no'; block: string; fee: number; /** Chance of a yes per angle with the best visitor free now (null until you know what they care about). */ odds: Record<Care, number> | null;
+export interface ProspectView { asset: SiteAsset; slot: number; name: string; contact: string; role: string; line: string; care: Care | null; owner: string | null; pending: boolean; interest: number; met: boolean; coolUntil?: number; last?: 'yes' | 'later' | 'no'; /** Whether the last pitch hit what they care about, so a no can be told apart from a wrong pitch. */ lastFit?: boolean; block: string; fee: number; /** Chance of a yes per angle with the best visitor free now (null until you know what they care about). */ odds: Record<Care, number> | null;
   /** The same before the visitor's own skill and before clamping, so the page can show the odds for whoever you send. */ baseOdds: Record<Care, number> | null }
 /** The hand-run company's dealings with one named customer. Hours. */
 /** One battery plot as the hand-run company sees it: its batteries there, room, yearly lease per battery, one-off cable, months from order to running, and why it cannot order there now. */
 export interface PlotView { mine: number; cap: number; lease: number; cable: number; months: number; block: string }
-export interface ProspectMemory { met: boolean; interest: number; coolUntil?: number; last?: 'yes' | 'later' | 'no'; /** When they said yes, so the newest signings show as not running yet. */ signedHour?: number }
+export interface ProspectMemory { met: boolean; interest: number; coolUntil?: number; last?: 'yes' | 'later' | 'no'; /** What the last pitch was about. */ angle?: Care; /** When they said yes, so the newest signings show as not running yet. */ signedHour?: number }
 
 export interface TownState {
   /** Which company holds each site, by asset type and slot (company id or null). Missing in old saves: rebuilt from holdings by reconcileSlots. */
@@ -590,7 +590,7 @@ export class Simulation {
       row.forEach((owner, slot) => {
         const who = prospect(townId, a, slot); const mem = this.prospectMemory(c, townId, a, slot); const known = this.knowsCare(c, townId, a, slot);
         out.push({ asset: a, slot, name: who.name, contact: who.contact, role: who.role, line: who.line, care: known ? who.care : null, owner, pending: pending.has(slot), interest: mem.interest, met: mem.met,
-          coolUntil: mem.coolUntil && mem.coolUntil > this.hour ? mem.coolUntil : undefined, last: mem.last, block: this.pitchBlock(c, townId, a, slot), fee: this.signingFee(c, townId, a),
+          coolUntil: mem.coolUntil && mem.coolUntil > this.hour ? mem.coolUntil : undefined, last: mem.last, ...(mem.angle ? { lastFit: mem.angle === who.care } : {}), block: this.pitchBlock(c, townId, a, slot), fee: this.signingFee(c, townId, a),
           odds: known ? Object.fromEntries((['savings', 'comfort', 'green', 'certainty'] as Care[]).map((g) => [g, this.pitchOdds(c, townId, a, slot, g, best)])) as Record<Care, number> : null,
           baseOdds: known ? Object.fromEntries((['savings', 'comfort', 'green', 'certainty'] as Care[]).map((g) => [g, this.baseOdds(c, townId, a, slot, g)])) as Record<Care, number> : null });
       });
@@ -839,7 +839,7 @@ export class Simulation {
       const P = D.PITCH; const who = prospect(a.town, a.asset, a.slot); const key = `${a.town}:${a.asset}:${a.slot}`;
       const seller = this.visitor(c, by || undefined);
       const odds = this.pitchOdds(c, a.town, a.asset, a.slot, a.angle, seller?.id);
-      const mem = ((c.prospects ??= {})[key] ??= { met: false, interest: P.startInterest }); mem.met = true;
+      const mem = ((c.prospects ??= {})[key] ??= { met: false, interest: P.startInterest }); mem.met = true; mem.angle = a.angle as Care;
       // The visit uses the sales person's own time, or else a door-to-door slot first and then the founders' time, whatever the answer.
       if (seller) { seller.used = (seller.used ?? 0) + 1; c.recruitsThisMonth++; } else if (this.doorsLeft(c, a.town) > 0) this.marketing(c, a.town).doorsLeft--; else c.recruitsThisMonth++;
       const sname = seller?.name?.split(' ')[0];
@@ -857,7 +857,9 @@ export class Simulation {
         this.say('company', `${who.name} is not ready yet. ${first}: "Come back next month and we can talk again."`);
       } else {
         mem.last = 'no'; mem.interest = clamp(mem.interest + P.noInterest, 0, 1); mem.coolUntil = this.hour + P.coolMonths * 730;
-        this.say('company', `${who.name} turns you down. ${first}: "That is not what matters to us." They will not see you for ${P.coolMonths} months.`);
+        // A no after the right pitch is bad luck, not a wrong guess: the words must say which, or the odds look like a lie.
+        const why = a.angle === who.care ? 'You are right about what matters to us, but the board is not ready.' : 'That is not what matters to us.';
+        this.say('company', `${who.name} turns you down. ${first}: "${why}" They will not see you for ${P.coolMonths} months.`);
       }
       return true;
     }
