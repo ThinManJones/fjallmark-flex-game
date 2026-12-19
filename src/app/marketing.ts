@@ -28,7 +28,7 @@ export function marketingStrip(s: Snapshot, town: string): string {
     const running = k === 'doors' ? m.doors > 0 : k === 'meeting' ? m.loyalUntil > s.hour : k === 'sponsor' ? m.brandUntil > s.hour : false;
     const status = running ? (k === 'doors' ? `${m.doors} signings left` : `until ${when(k === 'meeting' ? m.loyalUntil : m.brandUntil)}`) : o.block === 'used recently' ? `again ${when(o.nextHour)}` : o.block || money(o.cost);
     const confirm = `${M.label} in ${TOWNS.find((t) => t.id === town)?.name ?? town} for ${money(o.cost)}: ${M.effect}`;
-    return `<button class="mkb${running ? ' on' : ''}" data-act="market:${town}:${k}" ${o.block ? 'disabled' : ''} data-risk="${esc(confirm)}" title="${esc(M.label + ': ' + M.effect)}">${icon(ICON[k])}<b>${SHORT[k]}</b><small>${esc(status)}</small></button>`;
+    return `<button class="mkb${running ? ' on' : ''}" data-act="market:${town}:${k}" ${o.block ? 'disabled' : ''} data-risk="${esc(confirm)}" title="${esc(M.label + ': ' + M.effect)}">${icon(ICON[k])}<span><b>${SHORT[k]}</b><small>${esc(status)}</small></span></button>`;
   };
   return `<div class="mkstrip"><div class="mkhead"><h3>Marketing</h3><span title="Grid company goodwill here: lifts peak-shaving income">Goodwill <b>${good}%</b></span><button class="link" data-act="dlg:marketing:${town}">Details</button></div><div class="mkrow">${MARKETING_KINDS.map(btn).join('')}</div></div>`;
 }

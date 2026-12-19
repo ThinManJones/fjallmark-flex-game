@@ -386,3 +386,10 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 .mkb.on { background: #1d3328; border: 1px solid var(--green); border-style: solid; } .mkb.on .ico { color: var(--green); } .mkb.on b { color: var(--paper); } .mkb.on small { color: var(--green); }
 .mkstrip { margin: 6px 0 6px; padding: 6px 7px 7px; } .mkhead { margin-bottom: 5px; }
 .side .offer.c { padding-top: 4px; padding-bottom: 4px; } .tacts { margin-top: 4px; } .tacts .rowlink { padding: 6px 9px; }
+/* Marketing buttons: two rows of two, icon beside the words, so labels and prices have room (David: too little space for text). */
+.mkrow { grid-template-columns: 1fr 1fr; gap: 4px; }
+.mkb { flex-direction: row; align-items: center; justify-content: flex-start; gap: 7px; padding: 4px 8px; text-align: left; }
+.mkb .ico { flex: none; margin: 0; width: 17px; height: 17px; }
+.mkb > span { display: flex; flex-direction: column; min-width: 0; }
+.mkb b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; } .mkb small { font-size: 11.5px; }
+#townpanel .phead.tp { flex-wrap: wrap; align-items: center; gap: 6px 8px; } #townpanel .phead.tp h2 { flex: 1; margin: 0; min-width: 0; } #townpanel .phead.tp .chips { flex-basis: 100%; }
