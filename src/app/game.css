@@ -407,3 +407,8 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 #townpanel .trow2 .aico { width: 22px; height: 22px; color: var(--amber); } #townpanel .trow2 .tn { display: flex; flex-direction: column; gap: 3px; min-width: 0; } #townpanel .trow2 .tn b { font-size: 14px; } #townpanel .trow2 .tn small { font-size: 12.5px; color: var(--muted); }
 #townpanel .trow2 .tv { display: flex; flex-direction: column; align-items: flex-end; } #townpanel .trow2 .tv b { font-size: 14px; } #townpanel .trow2 .tv small { font-size: 12px; color: var(--muted); }
 #townpanel .trow2.off { opacity: .6; grid-template-columns: auto 1fr auto; } #townpanel .trow2.off span { font-size: 12.5px; color: var(--muted); }
+/* Named staff: a painted bust with the role badge pinned to its corner. */
+.tface { position: relative; display: inline-block; width: 40px; height: 40px; flex: none; } .tface .face { width: 40px; height: 40px; display: block; filter: drop-shadow(0 2px 3px #000a); }
+.tface.big, .tface.big .face { width: 46px; height: 46px; }
+.tface .rb.mini { position: absolute; right: -4px; bottom: -3px; width: 19px; height: 19px; } .tface .rb.mini .ico { width: 11px; height: 11px; }
+.trow .tb b .ttl { margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--muted); }

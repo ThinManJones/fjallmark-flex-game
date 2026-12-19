@@ -53,14 +53,22 @@ export const pips = (level: number, n = 4) => `<span class="pips lv${level}">${A
 export const gvLevel = (v: number) => (v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3);
 export const gvWord = (v: number) => ['low', 'medium', 'high', 'very high'][gvLevel(v)];
 
-import { ROLES, TRAITS, type Role } from '../sim/data.ts';
+import { ROLES, SALES, TRAITS, type Role } from '../sim/data.ts';
+/** The kind of customer a sales person knows best, in words. */
+const KNACK_LABEL: Record<string, string> = { industry: 'industrial sites', freezer: 'cold stores', heatpump: 'housing co-ops', ev: 'charging depots' };
 /** A team role as a round badge: its own icon and its own colour, so neither carries the meaning alone. */
 export const roleBadge = (role: Role | 'all' | 'founder', cls = '') => `<span class="rb r-${role} ${cls}" title="${role === 'all' ? 'All-rounder' : role === 'founder' ? 'Founder' : ROLES[role].label}">${icon(role === 'all' || role === 'founder' ? 'who' : ROLES[role].icon)}</span>`;
 /** What a specialist adds, in plain numbers. */
-export function brings(m: { ops: number; signs: number; market: number; fees: number }): string[] {
+export function brings(m: { role?: Role; ops: number; signs: number; market: number; fees: number; close?: number; knack?: string; reads?: boolean; won?: number }): string[] {
   const out: string[] = [];
   if (m.ops) out.push(`Runs as much portfolio as ${m.ops} all-rounders`);
-  if (m.signs) out.push(`Signs ${m.signs} ${m.signs === 1 ? 'contract' : 'contracts'} a month`);
+  if (m.role === 'sales') {
+    const exp = Math.min(SALES.learnMax, (m.won ?? 0) * SALES.learn);
+    out.push(`Closes +${Math.round(((m.close ?? 0) + exp) * 100)}% on their visits${exp ? ` (${Math.round(exp * 100)} from experience)` : ''}`);
+    if (m.knack) out.push(`Best with ${KNACK_LABEL[m.knack] ?? m.knack}: +${Math.round(SALES.knack * 100)}% more there`);
+    if (m.reads) out.push('Reads what a customer cares about before you meet them');
+    out.push(`${m.signs} visits a month${m.won ? `, ${m.won} signed so far` : ''}`);
+  } else if (m.signs) out.push(`Makes ${m.signs} customer ${m.signs === 1 ? 'visit' : 'visits'} a month`);
   if (m.market) out.push(`+${Math.round(m.market * 100)}% income from reserves, local markets and trading`);
   if (m.fees) out.push(`−${Math.round(m.fees * 100)}% on signing fees and lobbying`);
   return out;

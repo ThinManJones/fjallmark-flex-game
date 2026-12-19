@@ -87,11 +87,44 @@ test('prospects: a yes signs exactly that customer, charges the fee and starts t
   assert.fail('no yes in 59 tries');
 });
 
-test('prospects: a sales specialist knows what a customer cares about before the first visit', () => {
+test('prospects: a senior sales person reads what a customer cares about before the first visit', () => {
   const sim = fresh(); const me = sim.companies[0];
   assert.equal(sim.knowsCare(me, 'T04', 'ev', 1), false);
-  sim.join(me, 'sales');
+  sim.join(me, 'sales', 'senior');
   assert.equal(sim.knowsCare(me, 'T04', 'ev', 1), true);
+});
+
+test('sales: people have names, and closing skill varies by person and level', () => {
+  const sim = fresh(); const juniors = Array.from({ length: 30 }, () => sim.candidate('sales', 'junior', 'steady')); const seniors = Array.from({ length: 30 }, () => sim.candidate('sales', 'senior', 'steady'));
+  for (const m of [...juniors, ...seniors]) { assert.match(m.name ?? '', /^\S+ \S+$/); assert.ok(m.knack && m.close !== undefined); }
+  const cj = juniors.map((m) => m.close!); const cs = seniors.map((m) => m.close!);
+  assert.ok(Math.max(...cj) - Math.min(...cj) >= 0.05, 'juniors differ');
+  assert.ok(cs.reduce((a, b) => a + b) / cs.length > cj.reduce((a, b) => a + b) / cj.length + 0.05, 'seniors close better on average');
+  assert.ok(seniors.every((m) => m.reads) && juniors.some((m) => !m.reads));
+  assert.equal(sim.candidate('operator').close, undefined);
+});
+
+test('sales: whoever you send decides the odds, uses their own visits, and gains experience from a yes', () => {
+  const sim = fresh(); const me = sim.companies[0];
+  const ace = sim.join(me, 'sales', 'senior'); ace.close = 0.2; ace.knack = 'freezer';
+  const base = sim.baseOdds(me, 'T04', 'freezer', 0, 'savings');
+  assert.ok(Math.abs(sim.pitchOdds(me, 'T04', 'freezer', 0, 'savings', ace.id) - Math.min(D.PITCH.maxYes, base + 0.2 + D.SALES.knack)) < 1e-9);
+  assert.ok(Math.abs(sim.pitchOdds(me, 'T04', 'freezer', 0, 'savings') - Math.max(D.PITCH.minYes, base)) < 1e-9, 'a founder adds nothing');
+  // The ace makes their own visits; the founders keep theirs.
+  const founders = sim.foundersLeft(me); let made = 0;
+  for (let slot = 0; slot < 12 && (ace.used ?? 0) < ace.signs; slot++) if (sim.act(me, { type: 'pitch', town: 'T04', asset: 'freezer', slot, angle: prospect('T04', 'freezer', slot).care, by: ace.id })) made++;
+  assert.equal(made, ace.signs); assert.equal(sim.foundersLeft(me), founders);
+  assert.equal(sim.act(me, { type: 'pitch', town: 'T04', asset: 'industry', slot: 0, angle: 'savings', by: ace.id }), false, 'no visits left for them');
+  assert.ok((ace.won ?? 0) > 0, 'the ace closed at least one');
+  // A new month gives the visits back.
+  const m0 = sim.month; while (sim.month === m0) sim.step(); assert.equal(ace.used ?? 0, 0);
+});
+
+test('sales: staff saved before names and skills get the same ones back on load', () => {
+  const sim = fresh(); const me = sim.companies[0]; const m = sim.join(me, 'sales', 'junior');
+  const old = JSON.parse(saveGame(sim)); for (const x of old.state.companies[0].team) { delete x.name; delete x.close; delete x.knack; delete x.reads; }
+  const back = loadGame(JSON.stringify(old)).sim.companies[0].team[0];
+  assert.equal(back.name, m.name); assert.equal(back.close, m.close); assert.equal(back.knack, m.knack); assert.equal(back.reads, m.reads);
 });
 
 test('prospects: slots and what you know survive a save, and a save from before them loads', () => {

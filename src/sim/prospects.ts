@@ -32,11 +32,14 @@ const ROLES: Record<SiteAsset, string[]> = {
   ev: ['fleet manager', 'owner', 'depot manager', 'property manager'],
 };
 const FIRST = ['Maja', 'Erik', 'Astrid', 'Lars', 'Ingrid', 'Johan', 'Sigrid', 'Nils', 'Karin', 'Per', 'Elin', 'Olof', 'Hanna', 'Gustav', 'Lena', 'Anders', 'Saga', 'Mats', 'Frida', 'Björn', 'Tove', 'Henrik', 'Ebba', 'Arvid'];
-/** Women's first names in FIRST (the rest are men's), so portraits match the person. */
-const WOMEN = new Set(['Maja', 'Astrid', 'Ingrid', 'Sigrid', 'Karin', 'Elin', 'Hanna', 'Lena', 'Saga', 'Frida', 'Tove', 'Ebba']);
+/** First names for your own staff, kept apart from customers' names. Tagged by gender, so portraits match the person. */
+export const STAFF_WOMEN = ['Linnea', 'Agnes', 'Matilda', 'Ida', 'Klara', 'Wilma', 'Alva', 'Märta', 'Signe', 'Greta'];
+export const STAFF_MEN = ['Viktor', 'Oskar', 'Axel', 'Hugo', 'Emil', 'Ludvig', 'Sixten', 'Måns', 'Edvin', 'Folke'];
+/** Women's first names in FIRST (the rest are men's) and in STAFF_WOMEN, so portraits match the person. */
+const WOMEN = new Set(['Maja', 'Astrid', 'Ingrid', 'Sigrid', 'Karin', 'Elin', 'Hanna', 'Lena', 'Saga', 'Frida', 'Tove', 'Ebba', ...STAFF_WOMEN]);
 /** Whether a contact ("First Last") is a woman, by the first name. */
 export const isWoman = (contact: string): boolean => WOMEN.has(contact.split(' ')[0]);
-const LAST = ['Lund', 'Berg', 'Holm', 'Sjöberg', 'Nyström', 'Ek', 'Lindqvist', 'Forsberg', 'Åberg', 'Dahl', 'Strand', 'Hägg', 'Wikström', 'Falk', 'Norén', 'Sandberg', 'Ljung', 'Bergman', 'Öhman', 'Granlund'];
+export const LAST = ['Lund', 'Berg', 'Holm', 'Sjöberg', 'Nyström', 'Ek', 'Lindqvist', 'Forsberg', 'Åberg', 'Dahl', 'Strand', 'Hägg', 'Wikström', 'Falk', 'Norén', 'Sandberg', 'Ljung', 'Bergman', 'Öhman', 'Granlund'];
 /** How likely each care is for a kind of customer, in CARES order. */
 const CARE_WEIGHT: Record<SiteAsset, number[]> = { industry: [4, 3, 1, 3], freezer: [3, 3, 2, 2], heatpump: [2, 4, 3, 1], ev: [2, 1, 4, 3] };
 // What they say when you first walk in. It hints at what they care about without naming it.

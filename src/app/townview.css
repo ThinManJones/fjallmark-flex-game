@@ -36,3 +36,11 @@
 #townview .tvact .mkb { display: flex; flex-direction: column; align-items: center; min-width: 76px; padding: 6px 8px; } #townview .tvact .mkb small { font-size: 12px; color: var(--muted); }
 /* The building name plaque uses the game tooltip look (.gtip.pin in tooltip.css). */
 #townpanel .phead .enter { display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 13.5px; border-color: var(--amber); color: var(--paper); background: #3a3320; white-space: nowrap; } #townpanel .phead .enter .ico { width: 15px; height: 15px; color: var(--amber); }
+
+/* Who goes on a visit: your sales people as small portrait buttons, the one going lit gold. */
+#townview .tvwho { margin: 2px 0 8px; } #townview .tvwho .lb { display: block; margin-bottom: 4px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+#townview .vis-row { display: flex; flex-wrap: wrap; gap: 5px; }
+#townview .vis { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; text-align: left; border-radius: 20px; background: #18231f; border: 1px solid var(--card-line); line-height: 1.15; }
+#townview .vis .face { width: 28px; height: 28px; flex: none; filter: none; } #townview .vis .face.fd { display: grid; place-items: center; border-radius: 50%; background: #0d1514; color: var(--muted); } #townview .vis .face.fd .ico { width: 15px; height: 15px; }
+#townview .vis b { display: block; color: var(--paper); font-size: 13px; font-weight: 600; } #townview .vis small { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+#townview .vis.on { color: var(--paper); font-weight: 400; border-color: var(--amber); background: linear-gradient(var(--gold-well-2, #3a3320), var(--gold-well, #241f14)); box-shadow: 0 0 0 1px #f0c36c44, 0 0 8px #f0c36c33; } #townview .vis.on small { color: var(--amber); }

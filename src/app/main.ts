@@ -4,6 +4,7 @@ import { MAP_SEED, carried, rememberMap, switchMap, type Carry } from './mapChoi
 import { randomMapNumber } from '../sim/world.ts';
 // The terrain picture is fetched or painted from the first moment, while the rest of the page starts up.
 import { loadTerrain } from './terrainLoad.ts';
+import { salesEdge } from '../sim/staff.ts';
 loadTerrain();
 import { initTooltips } from './tooltip.ts'; initTooltips(); // every hover hint as a game plaque, never the browser's own
 import { initSound, sound, TRACKS } from './sound.ts';
@@ -142,7 +143,7 @@ function buildChrome(): void {
     if (kind === 'goals') { goals.open(); goals.update(snap); return; }
     if (kind === 'enter') { townView.open(a, b2 ? `${b2}:${b3}` : undefined); return; }
     if (kind === 'visit') { const t = snap.towns.find((x) => x.id === a); const p = t?.prospects.find((x) => x.asset === b2 && !x.owner && !x.block) ?? t?.prospects.find((x) => x.asset === b2 && !x.owner); townView.open(a, p ? `${p.asset}:${p.slot}` : undefined); return; }
-    if (kind === 'pitch') { sound.play('click'); send({ type: 'act', action: { type: 'pitch', town: a, asset: b2 as 'industry', slot: Number(b3), angle: b.dataset.act!.split(':')[4] as 'savings' } }); return; }
+    if (kind === 'pitch') { sound.play('click'); const by = b.dataset.act!.split(':')[5]; send({ type: 'act', action: { type: 'pitch', town: a, asset: b2 as 'industry', slot: Number(b3), angle: b.dataset.act!.split(':')[4] as 'savings', ...(by !== undefined ? { by: Number(by) } : {}) } }); return; }
     if (kind === 'dlg') { dlg = { kind: a as 'poach' | 'marketing', town: b2 }; renderTownDialog(); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
       : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1, plot: b2 ? Number(b2) : undefined }
@@ -343,7 +344,7 @@ const pipeFor = (s: Snapshot, town: string, asset: string) => s.player.pipeline.
 let alertsKey = ''; /** The outcome card the player has already closed. */ let outcomeSeen = 0; let lastStaff = FINANCE.founders;
 const outcomeOpen = (s: Snapshot): boolean => s.player.manual && !!s.player.outcome && s.player.outcome.id !== outcomeSeen;
 /** Sales people lift the odds of poaching and of talking a customer into staying. */
-const salesOdds = (s: Snapshot): number => Math.min(TEAM.salesOddsMax, s.player.team.filter((m) => m.role === 'sales').length * TEAM.salesOdds);
+const salesOdds = (s: Snapshot): number => salesEdge(s.player.team, TEAM.salesOdds, TEAM.salesOddsMax);
 function renderAlerts(s: Snapshot): void {
   const p = s.player; const list = p.manual ? p.negotiations : [];
   const incs = p.manual ? p.incidents : [];
@@ -391,7 +392,7 @@ function companyBlock(s: Snapshot): string {
   const teamWarn = p.payFrozen ? `<div class="tw neg">Salaries frozen, ${money(p.backPay)} owed</div>` : under ? '<div class="tw neg">Understaffed: more missed deliveries</div>' : '';
   const team = `<div class="card tile" ${p.manual ? 'data-act="team" title="Hire and manage"' : ''}><div class="ctitle"><span>${icon('team')}Team</span><b>${p.headcount} ${p.headcount === 1 ? 'person' : 'people'} · ${money(p.wages + FINANCE.overheadPerYear / 12)}/mo</b></div>
     <div class="meter-row" title="How much portfolio the team can run, against what your sites and megawatts need"><span>Operations</span><span class="meter${under ? ' bad' : ' good'}"><i style="width:${(Math.min(p.opsCap, opsScale) / opsScale * 100).toFixed(0)}%"></i></span><b class="${under ? 'neg' : ''}">${p.opsCap} of ${p.staffRequired}</b></div>
-    ${p.manual ? `<div class="meter-row" title="Contracts the team can still sign this month (${p.signCap} a month)"><span>Signings left</span><span class="slots">${Array.from({ length: Math.min(Math.max(p.recruitsLeft, p.signCap), 16) }, (_, i) => `<i class="${i < p.recruitsLeft ? 'on' : ''}"></i>`).join('')}</span><b>${p.recruitsLeft}</b></div>` : ''}
+    ${p.manual ? `<div class="meter-row" title="Customer visits the team can still make this month (${p.signCap} a month)"><span>Visits left</span><span class="slots">${Array.from({ length: Math.min(Math.max(p.recruitsLeft, p.signCap), 16) }, (_, i) => `<i class="${i < p.recruitsLeft ? 'on' : ''}"></i>`).join('')}</span><b>${p.recruitsLeft}</b></div>` : ''}
     ${teamWarn}</div>`;
   // Income as one stacked bar: the split by market is in Markets and Finances.
   const m = (s.hour % 8760) / 730; const last12 = (k: LedgerKey) => (p.ledgers[s.year - 1]?.[k] ?? 0) * (p.ledgers[s.year - 1] ? (12 - m) / 12 : 0) + (p.ledgers[s.year]?.[k] ?? 0);

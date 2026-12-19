@@ -391,7 +391,7 @@ export type Trait = 'loyal' | 'ambitious' | 'steady';
 export interface RoleSpec { label: string; icon: string; blurb: string; salary: number; /** Portfolio an employee can look after, in all-rounders. */ ops: [number, number]; /** Contracts signed per month. */ signs: [number, number]; /** Extra income from tenders, reserves and trading. */ market: [number, number]; /** Cut in signing fees and lobbying. */ fees: [number, number] }
 export const ROLES: Record<Role, RoleSpec> = {
   operator: { label: 'Operations engineer', icon: 'wrench', blurb: 'Keeps sites delivering. Runs far more portfolio than an all-rounder and can repair faults with your own crew.', salary: 600_000, ops: [1.5, 2.5], signs: [0, 0], market: [0, 0], fees: [0, 0] },
-  sales: { label: 'Sales person', icon: 'handshake', blurb: 'Signs customers. More contracts a month, better odds when you poach or defend a customer.', salary: 480_000, ops: [0, 0], signs: [4, 6], market: [0, 0], fees: [0, 0] },
+  sales: { label: 'Sales person', icon: 'handshake', blurb: 'Closes deals. Each makes their own visits and lifts the chance of a yes; skill varies, and grows with every signature.', salary: 480_000, ops: [0, 0], signs: [3, 4], market: [0, 0], fees: [0, 0] },
   analyst: { label: 'Market expert', icon: 'chart', blurb: 'Reads prices and tenders. Lifts income from the winter reserve, fast reserve, local markets and trading.', salary: 560_000, ops: [0, 0], signs: [0, 0], market: [0.15, 0.25], fees: [0, 0] },
   bizdev: { label: 'Business developer', icon: 'briefcase', blurb: 'Builds partnerships. Cuts signing fees and the cost of lobbying, and opens doors with grid companies.', salary: 560_000, ops: [0, 0], signs: [1, 1], market: [0, 0], fees: [0.15, 0.25] },
 };
@@ -401,7 +401,10 @@ export const TRAITS: Record<Trait, { label: string; blurb: string; power: number
   ambitious: { label: 'Ambitious', blurb: 'Delivers more, asks for raises often and leaves quickly if let down.', power: 1.25, quit: 1.6, asks: 2 },
   steady: { label: 'Steady', blurb: 'No surprises.', power: 1, quit: 1, asks: 1 },
 };
-export interface Member { id: number; role: Role; level: Level; trait: Trait; /** kr per year. */ salary: number; ops: number; signs: number; market: number; fees: number; sinceHour: number; /** Hour of the last raise, bonus or refusal. */ askedHour: number; /** Was refused a raise and stayed. */ sour?: boolean; /** Salary when hired, kr per year. */ hired?: number }
+export interface Member { id: number; role: Role; level: Level; trait: Trait; /** kr per year. */ salary: number; ops: number; signs: number; market: number; fees: number;
+  /** First and last name (staff.ts dress()). */ name?: string;
+  /** Sales people only: added to the chance of a yes on their visits; the kind of customer they know best (a further SALES.knack); whether they read what a customer cares about before meeting them; signatures won (experience); visits made this month. */
+  close?: number; knack?: Exclude<AssetType, 'battery'>; reads?: boolean; won?: number; used?: number; sinceHour: number; /** Hour of the last raise, bonus or refusal. */ askedHour: number; /** Was refused a raise and stayed. */ sour?: boolean; /** Salary when hired, kr per year. */ hired?: number }
 export interface Candidate extends Omit<Member, 'sinceHour' | 'askedHour' | 'sour' | 'hired'> { /** One-off cost of hiring, kr. */ fee: number; /** Came with a company that was taken over, and waits until this hour. */ from?: string; untilHour?: number }
 export const TEAM = {
   /** Candidates on offer at a time; the list is renewed every month. */
@@ -410,8 +413,8 @@ export const TEAM = {
   hireFeeShare: 1 / 12, headhuntFee: 60_000, severanceMonths: 2,
   /** Ceilings however many specialists are hired. */
   maxMarket: 0.4, maxFees: 0.45,
-  /** Sales people lift the odds of poaching and of talking a customer into staying, per person and at most. */
-  salesOdds: 0.12, salesOddsMax: 0.3,
+  /** Poaching and talking a customer into staying: the best closer's skill plus this per other sales person, at most salesOddsMax. */
+  salesOdds: 0.04, salesOddsMax: 0.3,
   /** Payroll freeze: allowed when cash is negative. Each month an employee may resign; after maxMonths the back pay falls due. */
   freeze: { quitPerMonth: 0.1, quitStep: 0.05, maxMonths: 6 },
   /** Raise requests. */
@@ -423,6 +426,9 @@ export const TEAM = {
   /** A market expert at the table when you ask the grid company for more. */
   counterBoost: 0.25,
 };
+/** How sales people differ. Closing skill is added to the chance of a yes on their own visits (founders and door-to-door add nothing): drawn per person in the level's range, ×1.25 if ambitious.
+ *  Each knows one kind of customer best (+knack there), gains `learn` per signature up to `learnMax`, and seniors (and some juniors) read what a customer cares about before meeting them. */
+export const SALES = { close: { junior: [0.03, 0.12] as [number, number], senior: [0.1, 0.2] as [number, number] }, knack: 0.08, learn: 0.01, learnMax: 0.06, juniorReads: 0.35 };
 /** Openings: the same shape as dilemmas, but something can be won. The first option is to let it pass. */
 export const OPPORTUNITIES: DilemmaSpec[] = [
   { key: 'referral', target: ['industry', 'freezer', 'heatpump', 'ev'], who: { icon: 'handshake', label: 'A customer in {town}' }, quote: 'My neighbour across the yard keeps asking what you pay us. Shall I send him over?', helper: { role: 'sales', p: 0.25 },
