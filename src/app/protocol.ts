@@ -23,6 +23,8 @@ export interface PlayerSnap { manual: boolean; /** Marketing per town. */ market
   assign: Record<string, Record<AssetType, Product>>;
   /** The product each group is earning from right now. Differs from assign while a change is waiting. */
   assignNow: Record<string, Record<AssetType, Product>>;
+  /** Where the autopilot would put each free group today and the yearly gain per site of that move, kr (the same rule the autopilot uses). */
+  placement?: Record<string, Partial<Record<AssetType, { best: Product; gain: number }>>>;
   /** Bids as a fraction (0.3 to 1) of the ceiling price: winter by zone, local by town id. */
   bids: { winter: Record<'FM3' | 'FM4', number>; local: Record<string, number> };
   /** Groups committed to a seasonal contract until the season ends; they cannot be reassigned. */
