@@ -12,9 +12,9 @@ const ZONES: Zone[] = ['FM3', 'FM4'];
 
 export type Action =
   | { type: 'recruit'; town: string; asset: Exclude<AssetType, 'battery'>; count: number }
-  | { type: 'buyBattery'; town: string; count: number }
+  | { type: 'buyBattery'; town: string; count: number; /** Hand-run company: which battery plot (see D.PLOTS). */ plot?: number }
   | { type: 'release'; town: string; asset: Exclude<AssetType, 'battery'>; count: number }
-  | { type: 'sellBattery'; town: string; count: number }
+  | { type: 'sellBattery'; town: string; count: number; plot?: number }
   | { type: 'setStaff'; staff: number }
   | { type: 'hire'; id: number }
   | { type: 'dismiss'; id: number }
@@ -102,6 +102,8 @@ export interface Company {
   marketing?: Record<string, TownMarketing>;
   /** What the hand-run company knows about each named customer, by 'town:asset:slot'. Missing in saves from before the town view. */
   prospects?: Record<string, ProspectMemory>;
+  /** Batteries (running and on order) on each plot per town, hand-run company. Missing in saves from before plots. */
+  plots?: Record<string, number[]>;
   /** Difficulty levers: multipliers on income and event prices, and extra bank credit. */
   ease: { income: number; events: number; credit: number; fees: number };
   bot?: Bot;
@@ -114,6 +116,8 @@ export interface ReformView { id: D.ReformId; name: string; expectedYear: number
 /** One named customer as a company sees it. care and odds are null until it has met them (or has a sales specialist); block says why it cannot pitch now ('' = it can). */
 export interface ProspectView { asset: SiteAsset; slot: number; name: string; contact: string; role: string; line: string; care: Care | null; owner: string | null; pending: boolean; interest: number; met: boolean; coolUntil?: number; last?: 'yes' | 'later' | 'no'; block: string; fee: number; odds: Record<Care, number> | null }
 /** The hand-run company's dealings with one named customer. Hours. */
+/** One battery plot as the hand-run company sees it: its batteries there, room, yearly lease per battery, one-off cable, months from order to running, and why it cannot order there now. */
+export interface PlotView { mine: number; cap: number; lease: number; cable: number; months: number; block: string }
 export interface ProspectMemory { met: boolean; interest: number; coolUntil?: number; last?: 'yes' | 'later' | 'no'; /** When they said yes, so the newest signings show as not running yet. */ signedHour?: number }
 
 export interface TownState {
@@ -383,6 +387,29 @@ export class Simulation {
       for (let i = n - 1; i >= 0; i--) { const id = row[i]; if (!id) continue; const h = have.get(id)!; if (h > (want.get(id) ?? 0)) { row[i] = null; have.set(id, h - 1); } }
       for (const c of this.companies) { let k = (want.get(c.id) ?? 0) - (have.get(c.id) ?? 0); for (let i = 0; i < n && k > 0; i++) if (!row[i]) { row[i] = c.id; k--; } }
     }
+  }
+  /** The hand-run company's batteries per plot in a town, kept equal to what it holds and has on order there (old saves: cheapest plots first). */
+  plotCounts(c: Company, townId: string): number[] {
+    const arr = ((c.plots ??= {})[townId] ??= D.PLOTS.map(() => 0)); const total = c.holdings[townId].battery + this.pending(c, 'battery', townId);
+    let diff = total - arr.reduce((n, x) => n + x, 0);
+    for (let i = D.PLOTS.length - 1; diff > 0 && i >= 0; i--) { const k = Math.min(diff, Math.max(0, D.PLOTS[i].cap - arr[i])); arr[i] += k; diff -= k; }
+    if (diff > 0) arr[D.PLOTS.length - 1] += diff;
+    for (let i = 0; diff < 0 && i < arr.length; i++) { const k = Math.min(-diff, arr[i]); arr[i] -= k; diff += k; }
+    return arr;
+  }
+  /** Months from order to running on a plot: delivery, the plot's own works, and the grid company's queue. */
+  plotMonths(c: Company, townId: string, plot: number): number {
+    const Q = D.PLOT_QUEUE; const t = this.town(townId);
+    const queue = (t.stress > Q.strainedAbove ? Q.strainedMonths : 0) * (1 - Q.goodwillCut * (c.ops.goodwill[townId] ?? 0));
+    return this.leadMonthsFor(c, 'battery') + Math.round(D.PLOTS[plot].months + queue);
+  }
+  plotView(c: Company, townId: string): PlotView[] {
+    const arr = this.plotCounts(c, townId);
+    return D.PLOTS.map((P, i) => {
+      const cost = D.batteryCapex(this.year) + P.cable;
+      const block = c.bot ? 'not for scripts' : this.year < D.ASSETS.battery.firstYear ? `from ${D.ASSETS.battery.firstYear}` : arr[i] >= P.cap ? 'plot full' : c.cash - cost < -this.creditLimit(c) ? 'no credit' : '';
+      return { mine: arr[i], cap: P.cap, lease: P.lease, cable: P.cable, months: this.plotMonths(c, townId, i), block };
+    });
   }
   /** Who holds each site of one type in a town (company id or null). */
   slotOwners(townId: string, asset: SiteAsset): (string | null)[] { const t = this.town(townId); this.reconcileSlots(t); return t.slots![asset]!; }
@@ -734,14 +761,19 @@ export class Simulation {
       if (n <= 0) return false;
       const income = n * D.batteryResale(this.year);
       c.holdings[a.town].battery -= n; c.cash += income; this.book(c, 'capex', income);
+      // A person chooses which plot to clear; otherwise the dearest lease goes first.
+      if (!c.bot) { const arr = c.plots?.[a.town]; if (arr && a.plot !== undefined && arr[a.plot] !== undefined) arr[a.plot] -= Math.min(n, arr[a.plot]); this.plotCounts(c, a.town); }
       this.say('company', `${c.name} sells ${n === 1 ? 'a grid battery' : n + ' grid batteries'} in ${this.town(a.town).spec.name}.`);
       return true;
     }
     if (this.year < D.ASSETS.battery.firstYear || a.count <= 0) return false;
-    const cost = a.count * D.batteryCapex(this.year);
+    const plot = !c.bot && a.plot !== undefined && D.PLOTS[a.plot] ? a.plot : undefined;
+    if (plot !== undefined && this.plotCounts(c, a.town)[plot] + a.count > D.PLOTS[plot].cap) return false;
+    const cost = a.count * D.batteryCapex(this.year) + (plot !== undefined ? a.count * D.PLOTS[plot].cable : 0);
     if (c.cash - cost < -this.creditLimit(c)) return false;
     c.cash -= cost; this.book(c, 'capex', -cost);
-    const months = D.leadMonths('battery', this.year);
+    const months = plot !== undefined ? this.plotMonths(c, a.town, plot) : D.leadMonths('battery', this.year);
+    if (plot !== undefined) { const arr = this.plotCounts(c, a.town); arr[plot] += a.count; }
     c.pipeline.push({ town: a.town, asset: 'battery', count: a.count, startHour: this.hour, readyHour: this.hour + months * 730 });
     this.say('company', `${c.name} orders ${a.count === 1 ? 'a grid battery' : a.count + ' grid batteries'} for ${this.town(a.town).spec.name}. Delivery and grid connection take ${months} months.`);
     return true;
@@ -1432,6 +1464,9 @@ export class Simulation {
       this.payroll(c);
       this.pay(c, 'overhead', -F.overheadPerYear / 12);
       this.pay(c, 'upkeep', (-this.count(c, 'battery') * D.BATTERY_UPKEEP) / 12);
+      // Land leases for battery plots (company run by a person).
+      if (!c.bot) for (const t of D.TOWNS) { const arr = c.plots?.[t.id]; if (!arr && !c.holdings[t.id].battery && !this.pending(c, 'battery', t.id)) continue;
+        const lease = this.plotCounts(c, t.id).reduce((n, k, i) => n + k * D.PLOTS[i].lease, 0) / 12; if (lease) { this.pay(c, 'upkeep', -lease); this.attr(c, t.id, 'battery', -lease); } }
       if (c.cash < 0) this.pay(c, 'interest', (c.cash * this.interestRate(c)) / 12);
       for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
         if (a === 'battery') continue;
