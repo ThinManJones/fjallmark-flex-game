@@ -183,7 +183,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     const held = Math.min(v.mine, t.holdings.player?.battery ?? 0); const sell = Math.min(held, 4);
     return `${top}<div class="kv"><span>Land lease</span><b>${money(v.lease)}/yr per MW</b><span>Cable to the substation</span><b>${v.cable ? `${money(v.cable)} per MW` : 'none needed'}</b><span>Running after</span><b>~${v.months} months</b><span>Worth per MW, after lease</span><b class="${net < 0 ? 'neg' : 'pos'}">~${money(net)}/yr</b><span>Yours on this plot</span><b>${mwOf(v.mine)} of ${mwOf(v.cap)}</b></div>
       <div class="fine">${queue > 0 ? `The transformer here is strained, so the grid company studies each connection first: ${queue} of those months are its queue. Goodwill shortens it.` : 'The grid company can connect here without a study.'}</div>
-      ${!s.fastOpen ? '<div class="tvs warn">A battery earns little before the fast reserve opens.</div>' : ''}
+      ${!s.fastOpen ? '<div class="tvs warn">A battery earns little before the frequency reserve opens.</div>' : ''}
       <h4>Order a battery</h4><div class="bsizes">${sizes}</div>
       ${sell ? `<button class="wide" data-calm data-act="sell:${t.id}:${i}:${sell}" data-confirm="Press again to sell" data-risk="${esc(`Sell ${mwOf(sell)} of battery from this plot for ${money(p.batteryResale * sell * MODULE_MW)}?`)}">Sell ${mwOf(sell)} from this plot · ${money(p.batteryResale * sell * MODULE_MW)}</button>` : ''}`;
   }

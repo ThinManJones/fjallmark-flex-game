@@ -503,7 +503,7 @@ test('lobbying: moves a reform, costs more each time, stops at two years from th
 });
 test('lobbying: rivals do it too, and say so', () => {
   const said = [1, 2, 3].flatMap((seed) => game(seed, 'careful').events.filter((e) => /lobbies for/.test(e.text)).map((e) => e.text));
-  assert.ok(said.some((t) => /^Voltbjörn lobbies for an earlier start of the fast reserve/.test(t)), said.join(' | '));
+  assert.ok(said.some((t) => /^Voltbjörn lobbies for an earlier start of the frequency reserve/.test(t)), said.join(' | '));
 });
 
 // ---------- third rival and company value ----------

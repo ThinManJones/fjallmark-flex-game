@@ -17,10 +17,10 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
 /** Research worth doing first, in the order a good player tends to take it. */
 const RESEARCH_ORDER = ['metering', 'platform', 'fastPrequal', 'forecasting', 'baseline', 'optimizer', 'onboarding', 'autopilot', 'trading'];
-const PRODUCT_NAME: Record<Product, string> = { tariff: 'tariff savings', winter: 'the winter reserve', fast: 'the fast reserve', local: 'a local market', conditional: 'a conditional agreement', trade: 'price trading' };
+const PRODUCT_NAME: Record<Product, string> = { tariff: 'tariff savings', winter: 'the winter reserve', fast: 'the frequency reserve', local: 'a local market', conditional: 'a conditional agreement', trade: 'price trading' };
 const SHORT: Record<AssetType, string> = { industry: 'industrial load', freezer: 'freezer warehouse', heatpump: 'heat pump cluster', ev: 'EV charger cluster', battery: 'grid battery' };
 const REFORM_TEXT: Record<string, string> = {
-  fast: 'Riksnätet now buys the fast reserve from batteries, and from freezers, heat pumps and EV chargers once you have the prequalification research. It pays well while few can deliver it.',
+  fast: 'Riksnätet now buys the frequency reserve from batteries, and from freezers, heat pumps and EV chargers once you have the prequalification research. It pays well while few can deliver it.',
   local: 'Grid companies now buy flexibility where their transformers run hot. Towns with a market show it in Markets; you bid each October for the winter.',
   conditional: 'Grid companies can now offer a fixed fee to loads that accept being cut in strained towns. No tender, but calls are unpaid and a miss is fined.',
 };
@@ -118,7 +118,7 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
   }
   if (s.fastOpen && s.year >= 2017 && s.year <= 2022 && !s.towns.some((t) => (t.holdings.player?.battery ?? 0) + (t.pendingMine?.battery ?? 0) > 0) && me.cash > 1.5 * p.batteryPrice) {
     let bt: { id: string; est: number } | undefined; for (const t of s.towns) if (!bt || t.estimate.battery * 4 > bt.est) bt = { id: t.id, est: t.estimate.battery * 4 }; // per MW
-    if (bt && bt.est > 0 && p.batteryPrice / bt.est < 6) out.push({ key: 'battery', level: 'tip', title: 'Batteries earn their keep now', text: `With the fast reserve open, a 1 MW grid battery in ${townName(bt.id)} earns about ${money(bt.est)} a year for ${money(p.batteryPrice)}, paid back in ${months((p.batteryPrice / bt.est) * 12)}. Short of cash? A small 0.25 MW battery gets you started. Delivery takes a while, so order before prices fall as rivals pile in.`, label: `Show ${townName(bt.id)}`, act: { kind: 'town', id: bt.id } });
+    if (bt && bt.est > 0 && p.batteryPrice / bt.est < 6) out.push({ key: 'battery', level: 'tip', title: 'Batteries earn their keep now', text: `With the frequency reserve open, a 1 MW grid battery in ${townName(bt.id)} earns about ${money(bt.est)} a year for ${money(p.batteryPrice)}, paid back in ${months((p.batteryPrice / bt.est) * 12)}. Short of cash? A small 0.25 MW battery gets you started. Delivery takes a while, so order before prices fall as rivals pile in.`, label: `Show ${townName(bt.id)}`, act: { kind: 'town', id: bt.id } });
   }
   return out;
 }

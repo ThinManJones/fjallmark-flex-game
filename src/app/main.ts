@@ -86,7 +86,7 @@ function buildChrome(): void {
     <span class="clock"><span class="date" id="date"></span><span class="speed" id="speed">${SPEEDS.map(([l, v]) => `<button data-v="${v}" title="${SPEED_TIPS[v]}">${speedIcon(v)}<span>${l}</span></button>`).join('')}</span></span>
     <span class="stat cash" title="Your cash. Negative means you are using bank credit.">${navIcon('coin')}<span><small>Cash</small><b id="s-cash"></b></span></span><span class="stat mw" title="Flexibility you have operational">${navIcon('bolt')}<span><small>Portfolio</small><b id="s-mw"></b></span></span>
     <span class="spacer"></span>
-    <span class="nav">${nav('portfolio-btn', 'assets', 'Assets', 'Every group of assets you hold, worst first')}${nav('markets-btn', 'markets', 'Markets', 'Choose which product each asset group serves, and set your bids')}<button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button>${nav('finance-btn', 'finance', 'Finances', 'Income, costs and cash year by year')}${nav('rivals-btn', 'rivals', 'Rivals', 'League table and takeovers')}${nav('policy-btn', 'policy', 'Policy', 'Reforms, lobbying and the fast reserve market')}</span>
+    <span class="nav">${nav('portfolio-btn', 'assets', 'Assets', 'Every group of assets you hold, worst first')}${nav('markets-btn', 'markets', 'Markets', 'Choose which product each asset group serves, and set your bids')}<button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button>${nav('finance-btn', 'finance', 'Finances', 'Income, costs and cash year by year')}${nav('rivals-btn', 'rivals', 'Rivals', 'League table and takeovers')}${nav('policy-btn', 'policy', 'Policy', 'Reforms, lobbying and the frequency reserve market')}</span>
     <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="sound-btn" class="icon-only" aria-haspopup="true" title="Music and sound: ${sound.isOn() ? 'on' : 'off'}" aria-label="Music and sound">${navIcon(sound.isOn() ? 'soundOn' : 'soundOff')}</button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
   const menu = document.createElement('div'); menu.id = 'menu';
   menu.innerHTML = `<button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="reports-btn">${navIcon('news')}Yearly reports</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
@@ -178,6 +178,12 @@ function buildChrome(): void {
   $('panel').addEventListener('pointerdown', onAct); onActRef = onAct;
   townPanel.addEventListener('pointerdown', (e) => { e.stopPropagation(); const st = (e.target as HTMLElement).closest<HTMLElement>('[data-step]'); if (st) { const id = st.dataset.step!; map.selected = id; map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, id); } return; } onAct(e); });
   townPanel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+  // Escape closes the big sheets too (Markets, Research, Assets, Finances), unless a dialog or the encyclopedia sits on top.
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || document.querySelector('.modal.open, #guide.open, #qualgame.open')) return;
+    if (research.isOpen()) research.close(); else if (markets.isOpen()) markets.close(); else if (portfolioOpen) { portfolioOpen = false; renderPortfolio(); } else if (financeOpen) { financeOpen = false; renderFinance(); } else return;
+    e.stopImmediatePropagation();
+  }, true);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && map.selected && snap && !document.querySelector('.modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #bell.open, #menu.open')) { map.selected = undefined; renderPanel(snap); towns.update(snap, undefined); } });
   $('portfolio-btn').addEventListener('click', () => { portfolioOpen = !portfolioOpen; renderPortfolio(); });
   $('portfolio').addEventListener('pointerdown', (e) => {
@@ -223,7 +229,7 @@ function postMortem(s: Snapshot): void {
   const costs = LEDGER_ROWS.slice(6).map(([k, l]) => ({ l, kr: k === 'capex' ? bought : -total(k) })).filter((c) => c.kr > 500).sort((a, b) => b.kr - a.kr);
   const spent = costs.reduce((n, c) => n + c.kr, 0);
   const why: string[] = [];
-  if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The fast reserve and price trading brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the fast reserve opens (${fastYear(s)}).`);
+  if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The frequency reserve and price trading brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the frequency reserve opens (${fastYear(s)}).`);
   if (-total('staff') > income) why.push(`Salaries of ${money(-total('staff'))} were higher than your total income of ${money(income)}. The portfolio was too small, or in towns that pay too little, to carry the team.`);
   if (-total('penalties') > 0.15 * income) why.push(`Penalties for failed delivery cost ${money(-total('penalties'))}. Understaffing and early, unreliable equipment are the usual causes.`);
   if (-total('interest') > 0.08 * spent) why.push(`Interest on the overdraft cost ${money(-total('interest'))}: the company lived on credit for a long time.`);
@@ -272,7 +278,7 @@ function announce(s: Snapshot): void {
   else { const e = s.events[s.events.length - 1]; toast(r.ok ? (a.plot !== undefined && e ? e.text : `Grid battery ordered for ${town}, delivery ~${leadMonths('battery', s.year)} months.`) : 'The battery could not be bought.', !r.ok); }
 }
 
-const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
+const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
   ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['capex', 'Batteries bought'], ['grants', 'Board bonuses and grants']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 function renderFinance(): void { drawFinance($('finance'), snap, financeOpen, renderFinance); }
@@ -350,7 +356,7 @@ function renderHud(s: Snapshot): void {
   const now = performance.now(); if (speed !== 0 && now - hudAt < 1500) return; hudAt = now;
   const w = s.wind < 0.2 ? 'calm' : s.wind < 0.5 ? 'breezy' : s.wind < 0.8 ? 'windy' : 'gale'; const t = Math.round(s.temp); const r10 = (v: number) => Math.round(v / 10) * 10;
   const html = `<span class="chip${t <= -8 ? ' cold' : ''}" title="Temperature. Cold evenings strain the grid.">${icon('temp')}${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}°</span><span class="chip" title="Wind output ${(s.wind * 100).toFixed(0)}% of capacity. Wind pushes the wholesale price down.">${icon('wind')}${w}</span>
-    <span class="chip price${s.crisis > 0 ? ' crisis' : ''}" title="Wholesale price in the northern and southern zone, kr/MWh${s.crisis > 0 ? '. Energy crisis: power, credit and failed deliveries all cost more, and the fast reserve pays record prices.' : ''}">${icon('lensPrice')}<small>FM3</small>${r10(s.price.FM3)}<small>FM4</small>${r10(s.price.FM4)}${s.crisis > 0 ? `<b class="crisis-tag">${s.crisis >= 0.95 ? 'Energy crisis' : 'Crisis'}</b>` : ''}</span>`;
+    <span class="chip price${s.crisis > 0 ? ' crisis' : ''}" title="Wholesale price in the northern and southern zone, kr/MWh${s.crisis > 0 ? '. Energy crisis: power, credit and failed deliveries all cost more, and the frequency reserve pays record prices.' : ''}">${icon('lensPrice')}<small>FM3</small>${r10(s.price.FM3)}<small>FM4</small>${r10(s.price.FM4)}${s.crisis > 0 ? `<b class="crisis-tag">${s.crisis >= 0.95 ? 'Energy crisis' : 'Crisis'}</b>` : ''}</span>`;
   if (html !== hudLast) { hudLast = html; $('hud').innerHTML = html; }
 }
 

@@ -1,6 +1,6 @@
-// The grid battery's fast frequency reserve prequalification, run by your own people: the system operator's test
-// signal steps the grid frequency up and down, and the battery must answer in proportion (full export at 49.80 Hz,
-// full import at 50.20 Hz) inside a tolerance band. The catch is the charge: the test leans on under-frequency, so a
+// The grid battery's FCR-N (frequency containment reserve, normal operation) prequalification, run by your own people: the system operator's test
+// signal steps the grid frequency up and down, and the battery must answer in proportion (full export at 49.90 Hz,
+// full import at 50.10 Hz, the FCR-N droop) inside a tolerance band. The catch is the charge: the test leans on under-frequency, so a
 // battery that follows the middle of the band runs flat before the end. Riding the low edge of the band saves charge,
 // but the signal jitters, so ride it too close and you drop out. Scored on time in band, minus time with the charge
 // outside the safe zone.
@@ -11,7 +11,7 @@ import { testSounds } from './qualSound.ts';
 import './qualBattery.css';
 
 const END = 40, SETTLE = 2, TAIL = 3; // seconds: settle at 50 Hz, the signal steps, then back to 50 Hz
-const FULL_HZ = 0.2, DEAD_HZ = 0.01, TOL = 0.24, GRACE = 1.8, TAU = 0.25;
+const FULL_HZ = 0.1, DEAD_HZ = 0.01, TOL = 0.24, GRACE = 1.8, TAU = 0.25;
 const SAFE_LO = 0.2, SAFE_HI = 0.8, HARD_LO = 0.04, HARD_HI = 0.96;
 
 interface Step { t0: number; dev: number } // dev: frequency minus 50, Hz
@@ -20,11 +20,11 @@ interface Step { t0: number; dev: number } // dev: frequency minus 50, Hz
 function makeSignal(rng: Rng): { steps: Step[]; lean: number } {
   const t1 = END - TAIL, n = 8, len = (t1 - SETTLE) / n;
   for (let tries = 0; ; tries++) {
-    const devs = Array.from({ length: n }, () => (rng.next() < 0.68 ? -(0.06 + rng.next() * 0.14) : 0.04 + rng.next() * 0.1));
-    devs.forEach((d, i) => (devs[i] = Math.round(d * 100) / 100));
+    const devs = Array.from({ length: n }, () => (rng.next() < 0.68 ? -(0.03 + rng.next() * 0.07) : 0.02 + rng.next() * 0.05));
+    devs.forEach((d, i) => (devs[i] = Math.round(d * 200) / 200));
     const lean = devs.reduce((s, d) => s + Math.max(-1, Math.min(1, -d / FULL_HZ)), 0) / n;
     const rises = devs.filter((d) => d > 0).length;
-    if ((lean >= 0.3 && lean <= 0.44 && rises >= 2 && devs.some((d) => d <= -0.17)) || tries > 300) {
+    if ((lean >= 0.3 && lean <= 0.44 && rises >= 2 && devs.some((d) => d <= -0.085)) || tries > 300) {
       const steps: Step[] = [{ t0: 0, dev: 0 }, ...devs.map((dev, i) => ({ t0: SETTLE + i * len, dev })), { t0: t1, dev: 0 }];
       return { steps, lean };
     }
@@ -74,7 +74,7 @@ export const batteryGame: QualGame = (host, opts) => {
   const snd = testSounds(); let hum: ReturnType<typeof sound.hum> | null = null; // the battery's inverter hum follows the power it delivers
 
   const stepAt = (s: number): Step => { let k = steps[0]; for (const st of steps) if (st.t0 <= s) k = st; return k; };
-  const devAt = (s: number): number => { const st = stepAt(s); return st.dev === 0 ? 0 : st.dev + 0.009 * Math.sin(s * 2.3 + wob[0]) + 0.006 * Math.sin(s * 5.1 + wob[1]); };
+  const devAt = (s: number): number => { const st = stepAt(s); return st.dev === 0 ? 0 : st.dev + 0.0045 * Math.sin(s * 2.3 + wob[0]) + 0.003 * Math.sin(s * 5.1 + wob[1]); };
   const required = (dev: number): number => (Math.abs(dev) <= DEAD_HZ ? 0 : Math.max(-1, Math.min(1, -dev / FULL_HZ)));
   const sinceStep = (s: number): number => s - stepAt(s).t0;
 
@@ -127,7 +127,7 @@ export const batteryGame: QualGame = (host, opts) => {
     const phase = !running && !finished ? 'Ready' : finished ? 'Test over' : t < SETTLE ? 'Settle' : t < END - TAIL ? 'Signal' : 'Back to 50';
     phEl.textContent = phase; tmEl.textContent = `${Math.ceil(!running && !finished ? END : END - t)} s`; root.dataset.phase = phase.toLowerCase().replace(/ /g, '-');
     const dev = devAt(t), req = required(dev);
-    hzEl.textContent = (50 + dev).toFixed(2); mkEl.style.left = `${(Math.max(-0.25, Math.min(0.25, dev)) / 0.5 + 0.5) * 100}%`;
+    hzEl.textContent = (50 + dev).toFixed(2); mkEl.style.left = `${(Math.max(-0.125, Math.min(0.125, dev)) / 0.25 + 0.5) * 100}%`;
     root.querySelector('.qb-freq')!.classList.toggle('low', dev < -DEAD_HZ); root.querySelector('.qb-freq')!.classList.toggle('high', dev > DEAD_HZ);
     bandEl.style.top = pos(Math.min(1, req + TOL)); bandEl.style.bottom = `${(1 - (1 - Math.max(-1, req - TOL)) / 2) * 100}%`; reqEl.style.top = pos(req);
     knob.style.top = pos(set); knobTx.textContent = `${set > 0.005 ? '+' : set < -0.005 ? '−' : ''}${Math.round(Math.abs(set) * pmax)}`;

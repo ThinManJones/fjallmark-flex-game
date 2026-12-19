@@ -479,7 +479,7 @@ export class Simulation {
   has(c: Company, id: ResearchId): boolean { return c.research.done.includes(id) || this.year >= D.standardFrom(id); }
   /** Months from signature or order until the asset earns, for this company. */
   leadMonthsFor(c: Company, asset: AssetType): number { const m = D.leadMonths(asset, this.year); return asset !== 'battery' && this.has(c, 'onboarding') ? Math.max(1, Math.round(m * 0.6)) : m; }
-  /** Whether this company may put this asset type in this product now. Loads need prequalification research for the fast reserve. */
+  /** Whether this company may put this asset type in this product now. Loads need prequalification research for the frequency reserve. */
   canServe(c: Company | undefined, asset: AssetType, product: Product): boolean {
     if (!D.eligible(asset, product, this.year, { fast: this.reformOpen('fast'), local: this.reformOpen('local'), conditional: this.reformOpen('conditional') })) return false;
     return !(product === 'fast' && asset !== 'battery' && c && !this.has(c, 'fastPrequal'));
@@ -732,7 +732,7 @@ export class Simulation {
     return best;
   }
   town(id: string): TownState { return this.towns.find((t) => t.spec.id === id)!; }
-  /** What one MW in the fast reserve earned over the last full year, kr. */
+  /** What one MW in the frequency reserve earned over the last full year, kr. */
   lastFastKrPerMwYear(): number { return this.stats.length ? this.stats[this.stats.length - 1].fastKrPerMwYear : 0; }
   dateLabel(): string { return `${this.year}-${String(this.month + 1).padStart(2, '0')}`; }
 
@@ -1141,7 +1141,7 @@ export class Simulation {
     const T = {
       meter: { icon: 'wrench', quote: 'The old meter came off this morning. Your installer or your own hands, it is up to you.', title: `Meter to fit at ${site}`, text: `${site} in ${t.name} is ready for its meter and prequalification test. Fit the meter yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Book the meter installer', diy: 'Wire the meter yourselves' },
       activation: { icon: 'freezer', quote: 'The grid operator wants its activation test this week. Will you run it, or send the test firm?', title: `Activation test at ${site}`, text: `${site} in ${t.name} is ready for its prequalification test. Run the activation yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
-      battery: { icon: 'battery', quote: 'Riksnätet sends its frequency test signal on Thursday. We can drive the battery through it ourselves, or pay the test firm.', title: `Reserve test at ${site}`, text: `The ${mwText(p.count)} battery in ${t.name} is connected and needs its fast reserve prequalification. Run the frequency test yourselves and keep up to ${this.kkr(save)} of the test firm's fee.`, firm: 'Send the test firm', diy: 'Run the frequency test yourselves' },
+      battery: { icon: 'battery', quote: 'Riksnätet sends its frequency test signal on Thursday. We can drive the battery through it ourselves, or pay the test firm.', title: `Reserve test at ${site}`, text: `The ${mwText(p.count)} battery in ${t.name} is connected and needs its frequency reserve prequalification. Run the frequency test yourselves and keep up to ${this.kkr(save)} of the test firm's fee.`, firm: 'Send the test firm', diy: 'Run the frequency test yourselves' },
       charger: { icon: 'ev', quote: 'The test is set for the busiest morning of the week. Every vehicle still has to leave charged.', title: `Activation test at ${site}`, text: `${site} in ${t.name} is ready for its activation test. Throttle the chargers yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
     }[game];
     const firmFail = a === 'battery' ? 'The test firm knows these batteries: the test passes as usual.' : `The test goes as usual: about ${fail}% of tests fail and need a retest.`;
@@ -1491,7 +1491,7 @@ export class Simulation {
     this.cur.priceFM3 += this.price.FM3 / HOURS_PER_YEAR; this.cur.priceFM4 += this.price.FM4 / HOURS_PER_YEAR;
   }
 
-  /** Fast-reserve MW by asset type for one company right now: only groups assigned to the fast reserve count. */
+  /** Frequency-reserve MW by asset type for one company right now: only groups assigned to the frequency reserve count. */
   private fastMwByType(c: Company, parts?: { town: string; asset: AssetType; mw: number }[]): Record<AssetType, number> {
     const out: Record<AssetType, number> = { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 };
     for (const t of this.towns) {

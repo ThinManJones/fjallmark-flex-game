@@ -21,10 +21,10 @@ export const PERSONAS: Record<string, RivalPersona> = {
   },
   voltbjorn: {
     ceo: 'Karin Wikström', woman: true, role: 'Chief executive', motto: 'Customers come and go. A battery answers in a second.',
-    style: ['Battery first', 'Few customers', 'Fast reserve'],
+    style: ['Battery first', 'Few customers', 'Frequency reserve'],
     about: 'Tech-first: keeps a handful of well-placed customers and buys batteries as soon as one pays back.',
     courting: ['We would put your site next to our batteries. Steadier money.', 'Join a fleet that answers in a second.'],
-    news: ['{name}\'s {ceo} predicts “a battery behind every substation by the end of the decade”.', '{ceo} of {name} on the fast reserve: “Whoever is there first, earns first.”', '{name} orders more battery modules. {ceo} calls it “a bet on physics, not on prices”.', '{ceo} of {name} warns that late batteries “will be paid in crumbs”.'],
+    news: ['{name}\'s {ceo} predicts “a battery behind every substation by the end of the decade”.', '{ceo} of {name} on the frequency reserve: “Whoever is there first, earns first.”', '{name} orders more battery modules. {ceo} calls it “a bet on physics, not on prices”.', '{ceo} of {name} warns that late batteries “will be paid in crumbs”.'],
   },
   kilowatt: {
     ceo: 'Gunnar Hägg', woman: false, role: 'Owner, third generation', motto: 'We work for less, and we never forget a customer\'s name.',
@@ -38,7 +38,7 @@ export const PERSONAS: Record<string, RivalPersona> = {
     style: ['Utility-backed', 'Builds batteries', 'Deep pockets'],
     about: 'Backed by a southern utility: builds grid batteries while one pays back within six years, with no end date.',
     courting: ['A utility stands behind us. Think of the security.', 'We are here for the long haul. Are they?'],
-    news: ['{name}\'s {ceo} says the utility behind it is “patient, and very large”.', '{ceo} of {name}: “We do not need the fast reserve to be rich. We need it to exist.”'],
+    news: ['{name}\'s {ceo} says the utility behind it is “patient, and very large”.', '{ceo} of {name}: “We do not need the frequency reserve to be rich. We need it to exist.”'],
   },
   hemkraft: {
     ceo: 'Frida Sandberg', woman: true, role: 'Founder', motto: 'Ten thousand homes are a power plant. You just have to ask nicely.',
