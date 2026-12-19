@@ -7,7 +7,7 @@ export type { ProspectView as ProspectSnap } from '../sim/sim.ts';
 export type { Care } from '../sim/prospects.ts';
 /** The player's marketing in one town: what is running, door-to-door signings left this month, and each option's price and why it cannot be bought now ('' = it can). */
 export interface MarketingSnap { loyalUntil: number; brandUntil: number; doors: number; goodwill: number; options: Record<MarketingKind, { cost: number; block: string; nextHour: number }> }
-export interface PlayerSnap { manual: boolean; /** Marketing per town. */ marketing: Record<string, MarketingSnap>; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number;
+export interface PlayerSnap { manual: boolean; /** Marketing per town. */ marketing: Record<string, MarketingSnap>; /** Founders and all-rounders. */ staff: number; staffRequired: number; recruitsLeft: number; /** Visits the founders and all-rounders have left this month (sales people count their own). */ foundersLeft: number;
   /** Hired specialists and this month's candidates; everyone employed; portfolio the team can run (in all-rounders); contracts it can sign a month; salaries per month, kr. */
   team: Member[]; candidates: Candidate[]; headcount: number; opsCap: number; signCap: number; wages: number;
   /** Share of the list price paid for signing and lobbying (1 = full price), and extra market income (0.08 = 8%). */

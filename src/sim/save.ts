@@ -2,6 +2,7 @@
 // the bots that run the rivals, and the town specs it points at; those are rebuilt from a fresh game.
 import { newGame } from './bots.ts';
 import * as D from './data.ts';
+import { dress } from './staff.ts';
 import { Rng } from './rng.ts';
 import type { Simulation } from './sim.ts';
 
@@ -43,7 +44,9 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     if (now instanceof Rng) { setRngState(now, (v as { $rng: number }).$rng); continue; }
     if (k === 'companies') {
       const bots = new Map(fresh.companies.map((c) => [c.id, c.bot]));
-      target[k] = (v as Simulation['companies']).map((c) => ({ ...c, bot: c.id === 'player' ? undefined : bots.get(c.id) ?? fresh.entrantBot(c.id) }));
+      // Staff saved before people had names and sales skills get them now, the same ones every time.
+      const seed = Number((f.state as { seed?: number }).seed) || 1;
+      target[k] = (v as Simulation['companies']).map((c) => ({ ...c, team: (c.team ?? []).map((m) => dress(seed, m)), candidates: (c.candidates ?? []).map((m) => dress(seed, m)), bot: c.id === 'player' ? undefined : bots.get(c.id) ?? fresh.entrantBot(c.id) }));
       continue;
     }
     if (k === 'towns') {

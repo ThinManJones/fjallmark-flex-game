@@ -4,6 +4,7 @@ import * as D from './data.ts';
 import { CRISIS, crisisLevel, fastSaturation, lateMonth, newLateState, type EntrantSpec } from './lategame.ts';
 import { boardGoals, perkText, type Goal, type Perk } from './goals.ts';
 import { prospect, type Care, type SiteAsset } from './prospects.ts';
+import { closeBonus, dress, salesEdge, visitsLeft } from './staff.ts';
 const SITE_ASSETS: SiteAsset[] = ['industry', 'freezer', 'heatpump', 'ev'];
 import type { AssetType, Effect, Incident, IncidentKind, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
 
@@ -31,7 +32,7 @@ export type Action =
   | { type: 'lobby'; reform: D.ReformId; direction: 'faster' | 'slower' }
   | { type: 'market'; town: string; kind: D.MarketingKind }
   /** Visit one named customer and pitch to what you think they care about (hand-run company only). */
-  | { type: 'pitch'; town: string; asset: SiteAsset; slot: number; angle: Care };
+  | { type: 'pitch'; town: string; asset: SiteAsset; slot: number; angle: Care; /** The sales person who goes (Member id); left out, a founder or the door-to-door team goes. */ by?: number };
 
 /** A customer that has an offer from a rival and moves there at deadlineHour unless the company keeps it. 'fatigue': it was called so often that it is hard to persuade. */
 export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number }
@@ -114,7 +115,8 @@ export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: 
 export interface ReformView { id: D.ReformId; name: string; expectedYear: number; opened: boolean; openedAt?: string }
 
 /** One named customer as a company sees it. care and odds are null until it has met them (or has a sales specialist); block says why it cannot pitch now ('' = it can). */
-export interface ProspectView { asset: SiteAsset; slot: number; name: string; contact: string; role: string; line: string; care: Care | null; owner: string | null; pending: boolean; interest: number; met: boolean; coolUntil?: number; last?: 'yes' | 'later' | 'no'; block: string; fee: number; odds: Record<Care, number> | null }
+export interface ProspectView { asset: SiteAsset; slot: number; name: string; contact: string; role: string; line: string; care: Care | null; owner: string | null; pending: boolean; interest: number; met: boolean; coolUntil?: number; last?: 'yes' | 'later' | 'no'; block: string; fee: number; /** Chance of a yes per angle with the best visitor free now (null until you know what they care about). */ odds: Record<Care, number> | null;
+  /** The same before the visitor's own skill and before clamping, so the page can show the odds for whoever you send. */ baseOdds: Record<Care, number> | null }
 /** The hand-run company's dealings with one named customer. Hours. */
 /** One battery plot as the hand-run company sees it: its batteries there, room, yearly lease per battery, one-off cable, months from order to running, and why it cannot order there now. */
 export interface PlotView { mine: number; cap: number; lease: number; cable: number; months: number; block: string }
@@ -294,17 +296,30 @@ export class Simulation {
     return '';
   }
   feeFactor(c: Company): number { return c.ease.fees * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
-  private salesOdds(c: Company): number { return Math.min(D.TEAM.salesOddsMax, c.team.filter((m) => m.role === 'sales').length * D.TEAM.salesOdds); }
+  private salesOdds(c: Company): number { return salesEdge(c.team, D.TEAM.salesOdds, D.TEAM.salesOddsMax); }
+  /** Visits the founders and all-rounders (and the board's perks) have left this month: what is not a sales person's own. */
+  foundersLeft(c: Company): number {
+    const own = c.team.reduce((n, m) => n + (m.role === 'sales' ? m.signs : 0), 0); const used = c.team.reduce((n, m) => n + (m.role === 'sales' ? m.used ?? 0 : 0), 0);
+    return Math.max(0, Math.min(this.signCap(c) - own - (c.recruitsThisMonth - used), this.signCap(c) - c.recruitsThisMonth));
+  }
+  /** A sales person who can still make a visit this month. */
+  private visitor(c: Company, id: number | undefined): D.Member | undefined { return id === undefined ? undefined : c.team.find((m) => m.id === id && m.role === 'sales' && visitsLeft(m) > 0); }
+  /** Who could visit this customer now: sales people with visits left (best for this customer first), then 0 for a founder or door-to-door. */
+  visitors(c: Company, townId: string, asset: SiteAsset): { id: number; bonus: number }[] {
+    const out = c.team.filter((m) => m.role === 'sales' && visitsLeft(m) > 0).map((m) => ({ id: m.id, bonus: closeBonus(m, asset) })).sort((a, b) => b.bonus - a.bonus);
+    if (this.foundersLeft(c) + this.doorsLeft(c, townId) > 0) out.push({ id: 0, bonus: 0 });
+    return out;
+  }
   hasRole(c: Company, role: D.Role): boolean { return c.team.some((m) => m.role === role); }
   /** Salaries per month, kr. */
   wageBill(c: Company): number { return ((c.staff * D.FINANCE.staffCostPerYear + c.team.reduce((n, m) => n + m.salary, 0)) * c.wageFactor) / 12; }
-  private memberName(m: { role: D.Role; level: D.Level }, article = false): string { const l = `${m.level} ${D.ROLES[m.role].label.toLowerCase()}`; return article ? `A ${l}` : l; }
+  private memberName(m: { role: D.Role; level: D.Level; name?: string }, article = false): string { const l = `${m.level} ${D.ROLES[m.role].label.toLowerCase()}${m.name ? ` ${m.name}` : ''}`; return article ? `A ${l}` : l; }
   /** Draws someone who could be hired. Public so tests can stage one. */
   candidate(role?: D.Role, level?: D.Level, trait?: D.Trait): D.Candidate {
     const T = D.TEAM; const r = this.peopleRng; const ro = role ?? D.ROLE_IDS[Math.floor(r.next() * D.ROLE_IDS.length) % D.ROLE_IDS.length]; const R = D.ROLES[ro];
     const lv = level ?? (r.chance(T.seniorChance) ? 'senior' : 'junior'); const x = r.next(); const tr = trait ?? (x < 0.25 ? 'loyal' : x < 0.5 ? 'ambitious' : 'steady'); const i = lv === 'senior' ? 1 : 0; const pw = D.TRAITS[tr].power;
     const salary = Math.round((R.salary * (lv === 'senior' ? T.seniorSalary : T.juniorSalary) * (1 + (r.next() * 2 - 1) * T.salarySpread)) / 10_000) * 10_000;
-    return { id: ++this.memberSeq, role: ro, level: lv, trait: tr, salary, ops: Math.round(R.ops[i] * pw * 2) / 2, signs: Math.round(R.signs[i] * pw), market: Math.round(R.market[i] * pw * 100) / 100, fees: Math.round(R.fees[i] * pw * 100) / 100, fee: Math.round((salary * T.hireFeeShare) / 1000) * 1000 };
+    return dress(this.seed, { id: ++this.memberSeq, role: ro, level: lv, trait: tr, salary, ops: Math.round(R.ops[i] * pw * 2) / 2, signs: Math.round(R.signs[i] * pw), market: Math.round(R.market[i] * pw * 100) / 100, fees: Math.round(R.fees[i] * pw * 100) / 100, fee: Math.round((salary * T.hireFeeShare) / 1000) * 1000 });
   }
   /** Adds a specialist straight to the team (events and tests). */
   join(c: Company, role: D.Role, level: D.Level = 'junior', trait: D.Trait = 'steady'): D.Member { const { fee: _fee, ...m } = this.candidate(role, level, trait); const mem = { ...m, sinceHour: this.hour, askedHour: this.hour, hired: m.salary }; c.team.push(mem); return mem; }
@@ -418,24 +433,30 @@ export class Simulation {
   /** What the hand-run company knows about a customer; a fresh record (not stored) if it has never met them. */
   prospectMemory(c: Company, townId: string, asset: SiteAsset, slot: number): ProspectMemory { return c.prospects?.[`${townId}:${asset}:${slot}`] ?? { met: false, interest: D.PITCH.startInterest }; }
   /** The company knows what a customer cares about: it has met them, or a sales specialist read them. */
-  knowsCare(c: Company, townId: string, asset: SiteAsset, slot: number): boolean { return this.prospectMemory(c, townId, asset, slot).met || this.hasRole(c, 'sales'); }
+  knowsCare(c: Company, townId: string, asset: SiteAsset, slot: number): boolean { return this.prospectMemory(c, townId, asset, slot).met || c.team.some((m) => m.role === 'sales' && m.reads); }
   /** Chance that a pitch with this angle gets a yes. */
-  pitchOdds(c: Company, townId: string, asset: SiteAsset, slot: number, angle: Care): number {
+  pitchOdds(c: Company, townId: string, asset: SiteAsset, slot: number, angle: Care, by?: number): number {
+    const m = this.visitor(c, by) ?? c.team.find((x) => x.id === by && x.role === 'sales');
+    return clamp(this.baseOdds(c, townId, asset, slot, angle) + (m ? closeBonus(m, asset) : 0), D.PITCH.minYes, D.PITCH.maxYes);
+  }
+  /** The chance of a yes before the visitor's own skill, not clamped. */
+  baseOdds(c: Company, townId: string, asset: SiteAsset, slot: number, angle: Care): number {
     const P = D.PITCH; const mem = this.prospectMemory(c, townId, asset, slot); const row = this.slotOwners(townId, asset);
     const rivals = row.filter((id) => id && id !== c.id).length / Math.max(1, row.length);
     const p = (angle === prospect(townId, asset, slot).care ? P.right : P.wrong) + P.interestWeight * (mem.interest - P.startInterest) + P.goodwill * (c.ops.goodwill[townId] ?? 0)
-      + (this.loyal(c, townId) ? P.loyal : 0) + (this.branded(c, townId) ? P.branded : 0) + this.salesOdds(c) - P.rivalPenalty * rivals;
-    return clamp(p, P.minYes, P.maxYes);
+      + (this.loyal(c, townId) ? P.loyal : 0) + (this.branded(c, townId) ? P.branded : 0) - P.rivalPenalty * rivals;
+    return p;
   }
   /** Why the company cannot pitch to this customer now, or '' if it can. */
-  pitchBlock(c: Company, townId: string, asset: SiteAsset, slot: number): string {
+  pitchBlock(c: Company, townId: string, asset: SiteAsset, slot: number, by?: number): string {
     if (c.bot) return 'not for scripts';
     const spec = D.ASSETS[asset]; const t = this.town(townId);
     if (!t || slot < 0 || slot >= t.spec.sites[asset] || !Number.isInteger(slot)) return 'no such customer';
     if (this.year < spec.firstYear) return `not before ${spec.firstYear}`;
     const owner = this.slotOwners(townId, asset)[slot]; if (owner) return owner === c.id ? 'already yours' : 'with a rival';
     if ((this.prospectMemory(c, townId, asset, slot).coolUntil ?? 0) > this.hour) return 'not ready to see you';
-    if (this.signCap(c) - c.recruitsThisMonth + this.doorsLeft(c, townId) <= 0) return 'no visits left this month';
+    if (by !== undefined && by !== 0) { if (!this.visitor(c, by)) return 'no visits left for them this month'; }
+    else if (by === 0 ? this.foundersLeft(c) + this.doorsLeft(c, townId) <= 0 : !this.visitors(c, townId, asset).length) return 'no visits left this month';
     if (c.cash - this.signingFee(c, townId, asset) < -this.creditLimit(c)) return 'no credit';
     return '';
   }
@@ -454,11 +475,13 @@ export class Simulation {
           .sort((x, y) => (o.prospects?.[`${townId}:${a}:${y}`]?.signedHour ?? -1) - (o.prospects?.[`${townId}:${a}:${x}`]?.signedHour ?? -1) || y - x);
         for (const i of mine) { if (p-- <= 0) break; pending.add(i); }
       }
+      const best = this.visitors(c, townId, a)[0]?.id || undefined;
       row.forEach((owner, slot) => {
         const who = prospect(townId, a, slot); const mem = this.prospectMemory(c, townId, a, slot); const known = this.knowsCare(c, townId, a, slot);
         out.push({ asset: a, slot, name: who.name, contact: who.contact, role: who.role, line: who.line, care: known ? who.care : null, owner, pending: pending.has(slot), interest: mem.interest, met: mem.met,
           coolUntil: mem.coolUntil && mem.coolUntil > this.hour ? mem.coolUntil : undefined, last: mem.last, block: this.pitchBlock(c, townId, a, slot), fee: this.signingFee(c, townId, a),
-          odds: known ? Object.fromEntries((['savings', 'comfort', 'green', 'certainty'] as Care[]).map((g) => [g, this.pitchOdds(c, townId, a, slot, g)])) as Record<Care, number> : null });
+          odds: known ? Object.fromEntries((['savings', 'comfort', 'green', 'certainty'] as Care[]).map((g) => [g, this.pitchOdds(c, townId, a, slot, g, best)])) as Record<Care, number> : null,
+          baseOdds: known ? Object.fromEntries((['savings', 'comfort', 'green', 'certainty'] as Care[]).map((g) => [g, this.baseOdds(c, townId, a, slot, g)])) as Record<Care, number> : null });
       });
     }
     return out;
@@ -667,12 +690,16 @@ export class Simulation {
     const cap = this.signCap(c);
     if (a.type === 'pitch') {
       if (!D.TOWNS.some((t) => t.id === a.town) || !(a.asset in D.ASSETS) || a.asset === ('battery' as string) || !['savings', 'comfort', 'green', 'certainty'].includes(a.angle)) return false;
-      if (this.pitchBlock(c, a.town, a.asset, a.slot)) return false;
+      // No visitor named: the best sales person free goes, else a founder or the door-to-door team.
+      const by = a.by ?? (this.visitors(c, a.town, a.asset)[0]?.id || 0);
+      if (this.pitchBlock(c, a.town, a.asset, a.slot, by)) return false;
       const P = D.PITCH; const who = prospect(a.town, a.asset, a.slot); const key = `${a.town}:${a.asset}:${a.slot}`;
-      const odds = this.pitchOdds(c, a.town, a.asset, a.slot, a.angle);
+      const seller = this.visitor(c, by || undefined);
+      const odds = this.pitchOdds(c, a.town, a.asset, a.slot, a.angle, seller?.id);
       const mem = ((c.prospects ??= {})[key] ??= { met: false, interest: P.startInterest }); mem.met = true;
-      // The visit takes a door-to-door slot first, then the team's own time, whatever the answer.
-      if (this.doorsLeft(c, a.town) > 0) this.marketing(c, a.town).doorsLeft--; else c.recruitsThisMonth++;
+      // The visit uses the sales person's own time, or else a door-to-door slot first and then the founders' time, whatever the answer.
+      if (seller) { seller.used = (seller.used ?? 0) + 1; c.recruitsThisMonth++; } else if (this.doorsLeft(c, a.town) > 0) this.marketing(c, a.town).doorsLeft--; else c.recruitsThisMonth++;
+      const sname = seller?.name?.split(' ')[0];
       const r = this.pitchRng.next(); const first = who.contact.split(' ')[0];
       if (r < odds) {
         const fee = this.signingFee(c, a.town, a.asset);
@@ -680,7 +707,8 @@ export class Simulation {
         this.reconcileSlots(this.town(a.town));
         c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + this.leadMonthsFor(c, a.asset) * 730, slot: a.slot });
         this.town(a.town).slots![a.asset]![a.slot] = c.id;
-        this.say('company', `${who.name} signs with ${c.name}. ${first}: "Let's do it."`);
+        if (seller) seller.won = (seller.won ?? 0) + 1;
+        this.say('company', `${who.name} signs with ${c.name}${sname ? `, closed by ${sname}` : ''}. ${first}: "Let's do it."`);
       } else if ((r - odds) / (1 - odds) < P.laterShare) {
         mem.last = 'later'; mem.interest = clamp(mem.interest + P.laterInterest, 0, 1); mem.coolUntil = this.nextMonthHour();
         this.say('company', `${who.name} is not ready yet. ${first}: "Come back next month and we can talk again."`);
@@ -1130,7 +1158,7 @@ export class Simulation {
 
   private monthStart(): void {
     for (const c of this.companies) {
-      c.recruitsThisMonth = 0;
+      c.recruitsThisMonth = 0; for (const m of c.team) if (m.used) m.used = 0;
       if (!c.bot && this.active(c)) this.renewCandidates(c);
       for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
         const next = c.assignNext[t.id][a]; if (!next) continue;
