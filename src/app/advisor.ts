@@ -17,7 +17,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
 /** Research worth doing first, in the order a good player tends to take it. */
 const RESEARCH_ORDER = ['metering', 'platform', 'fastPrequal', 'forecasting', 'baseline', 'optimizer', 'onboarding', 'autopilot', 'trading'];
-const PRODUCT_NAME: Record<Product, string> = { tariff: 'tariff savings', winter: 'the winter reserve', fast: 'the frequency reserve', local: 'a local market', conditional: 'a conditional agreement', trade: 'price trading' };
+const PRODUCT_NAME: Record<Product, string> = { tariff: 'tariff savings', winter: 'the winter reserve', fast: 'the frequency reserve', local: 'a local market', conditional: 'a conditional agreement', trade: 'trading and balancing' };
 const SHORT: Record<AssetType, string> = { industry: 'industrial load', freezer: 'freezer warehouse', heatpump: 'heat pump cluster', ev: 'EV charger cluster', battery: 'grid battery' };
 const REFORM_TEXT: Record<string, string> = {
   fast: 'Riksnätet now buys the frequency reserve from batteries, and from freezers, heat pumps and EV chargers once you have the prequalification research. It pays well while few can deliver it.',

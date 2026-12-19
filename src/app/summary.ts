@@ -6,7 +6,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
 const signed = (kr: number) => (kr < 0 ? '−' : '+') + money(Math.abs(kr));
 
-const INCOME: [string, string, string][] = [['winter', 'Winter peak reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Frequency reserve (FCR)', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional agreements', '#5fd0c0'], ['arbitrage', 'Price trading', '#b79bff'], ['grants', 'Board bonuses and grants', '#e8d27a']];
+const INCOME: [string, string, string][] = [['winter', 'Winter peak reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Frequency reserve (FCR)', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional agreements', '#5fd0c0'], ['arbitrage', 'Trading and balancing', '#b79bff'], ['grants', 'Board bonuses and grants', '#e8d27a']];
 const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment, service and repairs'], ['recruit', 'Signing customers'], ['capex', 'Batteries, net of sales'], ['research', 'Research'], ['penalties', 'Penalties for failed delivery'], ['interest', 'Interest on overdraft']];
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth'];
 

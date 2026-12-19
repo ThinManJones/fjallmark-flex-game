@@ -670,6 +670,7 @@ export class Simulation {
     const tariff = A.tariffService ? A.mw * A.share * (A.peakFit ?? 1) * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId) : 0;
     const side = c && this.has(c, 'optimizer') ? 0.5 * tariff : 0;
     const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * D.MODULE_MW * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
+    const balancing = asset === 'battery' ? D.MODULE_MW * D.balancingKrPerMwYear(this.year) : 0;
     if (this.canServe(c, asset, 'tariff')) out.tariff = tariff - cost;
     if (this.canServe(c, asset, 'winter')) {
       const W = D.WINTER_RESERVE;
@@ -698,7 +699,7 @@ export class Simulation {
       out.local = kr + tariff * (c ? this.localTariffKeep(c) : D.LOCAL_MARKET.tariffKeep) - cost;
     }
     if (this.canServe(c, asset, 'conditional') && this.conditionalOffered(townId)) out.conditional = A.mw * A.share * D.CONDITIONAL.krPerMwYear + side - cost;
-    if (this.canServe(c, asset, 'trade')) out.trade = trade - cost;
+    if (this.canServe(c, asset, 'trade')) out.trade = trade + balancing - cost;
     const k = c?.ease.income ?? 1; if (k !== 1) for (const p of D.PRODUCTS) { const v = out[p]; if (v !== null) out[p] = (v + cost) * k - cost; }
     return out;
   }
@@ -1693,7 +1694,8 @@ export class Simulation {
         const p = c.assign[t.spec.id].battery;
         const k = p === 'trade' ? D.TRADE.capture * (algo ? D.TRADE.algoFactor : 1) : p === 'fast' && algo ? D.TRADE.capture * D.TRADE.algoFactor * D.TRADE.whileInFastShare : 0;
         if (!k) continue;
-        const kr = n * D.MODULE_MW * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]) * (!c.bot && this.floodNow() ? D.HYDRO.flood.tradeBoost : 1); // spring flood: free night power
+        const bal = p === 'trade' ? (n * D.MODULE_MW * D.balancingKrPerMwYear(this.year)) / 365 : 0;
+        const kr = bal + n * D.MODULE_MW * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]) * (!c.bot && this.floodNow() ? D.HYDRO.flood.tradeBoost : 1); // spring flood: free night power
         this.pay(c, 'arbitrage', kr); this.attr(c, t.spec.id, 'battery', kr);
       }
     }

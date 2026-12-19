@@ -34,7 +34,7 @@ export const ASSETS: Record<AssetType, AssetSpec> = {
 /** A group of sites (one town, one asset type) serves exactly one product at a time. */
 export type Product = 'tariff' | 'winter' | 'fast' | 'local' | 'conditional' | 'trade';
 export const PRODUCTS: Product[] = ['tariff', 'winter', 'fast', 'local', 'conditional', 'trade'];
-export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Frequency reserve (FCR)', local: 'Local flexibility market', conditional: 'Conditional agreement', trade: 'Price trading' };
+export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Frequency reserve (FCR)', local: 'Local flexibility market', conditional: 'Conditional agreement', trade: 'Trading and balancing' };
 export type ResearchId = string;
 export interface ResearchSpec { name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; requires?: ResearchId[] }
 /** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
@@ -308,6 +308,10 @@ export function eligible(asset: AssetType, product: Product, year: number, open?
 }
 /** Price trading: share of the daily price spread a 1 MWh battery captures, before and after trading algorithms. */
 export const TRADE = { capture: 1.5, algoFactor: 2.5, whileInFastShare: 0.4 };
+/** The battery's second act: balancing capacity and energy (aFRR from about 2020, mFRR capacity from 2024), kr per MW per year,
+ * earned by batteries placed in trading and balancing. WIKI: Swedish 1h battery revenue was still ~2.4 MSEK/MW in 2025 after FCR
+ * had saturated, the business having moved to energy-paying markets (Nordic Battery Revenue Trends 2023-2026). Kept lower here. */
+export const balancingKrPerMwYear = byYear({ 2019: 0, 2020: 150_000, 2022: 350_000, 2024: 600_000, 2026: 650_000 });
 
 // ---------- research ----------
 export const GENERAL_AVAILABILITY_YEARS = 5;
@@ -318,7 +322,7 @@ export const RESEARCH: Record<ResearchId, ResearchSpec> = {
   forecasting: { name: 'Load and weather forecasting', description: 'Predict what each customer can deliver before promising it.', effect: 'Halves delivery shortfalls and the customer fatigue from activations.', cost: 400_000, months: 5, availableFrom: 2015, requires: ['metering'] },
   fastPrequal: { name: 'Frequency reserve prequalification for loads', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads.', effect: 'Freezers, heat pumps and EV chargers may be assigned to the frequency containment reserve (FCR). Batteries never need this.', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
   onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers.', effect: 'Installation and testing of new customers take 40% less time and tests fail half as often.', cost: 500_000, months: 5, availableFrom: 2018, requires: ['platform'] },
-  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Price trading earns 2.5 times more, and batteries in the frequency reserve also trade on the side.', cost: 400_000, months: 4, availableFrom: 2018, requires: ['forecasting'] },
+  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Trading earns 2.5 times more, and batteries in the frequency reserve also trade on the side.', cost: 400_000, months: 4, availableFrom: 2018, requires: ['forecasting'] },
   autopilot: { name: 'Market autopilot', description: 'Rules that watch prices and tenders and move each group of sites without anyone lifting a finger.', effect: 'Each month every group moves to the product that pays best, and into the seasonal tenders in October. Switch it on or off in Markets.', cost: 500_000, months: 4, availableFrom: 2017, requires: ['platform'] },
   optimizer: { name: 'Portfolio optimiser', description: 'Co-optimises each site across products hour by hour.', effect: 'Groups in the frequency reserve or a local market also earn half of their tariff savings: true value stacking.', cost: 2_000_000, months: 9, availableFrom: 2019, requires: ['platform', 'forecasting'] },
 };

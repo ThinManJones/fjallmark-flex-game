@@ -52,7 +52,7 @@ test('fast reserve: the price sags as the market fills from 2019, unchanged befo
 
 test('late game: nothing changes from 2012 to 2018', () => {
   const a = newGame(5, PLAYER_BOTS.timed.bot, 'P');
-  const b = new Simulation({ seed: 5, companies: a.companies.map((c) => ({ id: c.id, name: c.name, bot: c.bot, startYear: c.startYear, cash: c.cash, aggression: c.aggression, wageFactor: c.wageFactor })), varyReforms: true });
+  const b = new Simulation({ seed: 5, companies: a.companies.map((c) => ({ id: c.id, name: c.name, bot: c.bot, startYear: c.startYear, cash: c.cash, aggression: c.aggression, wageFactor: c.wageFactor, ease: { credit: c.ease.credit } })), varyReforms: true });
   runTo(a, 2019, 0); runTo(b, 2019, 0);
   for (let i = 0; i < a.companies.length; i++) assert.equal(Math.round(a.companies[i].cash), Math.round(b.companies[i].cash), a.companies[i].id);
   assert.deepEqual(a.stats.map((s) => Math.round(s.priceFM4)), b.stats.map((s) => Math.round(s.priceFM4)));

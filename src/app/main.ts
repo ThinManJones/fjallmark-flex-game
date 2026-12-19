@@ -229,7 +229,7 @@ function postMortem(s: Snapshot): void {
   const costs = LEDGER_ROWS.slice(6).map(([k, l]) => ({ l, kr: k === 'capex' ? bought : -total(k) })).filter((c) => c.kr > 500).sort((a, b) => b.kr - a.kr);
   const spent = costs.reduce((n, c) => n + c.kr, 0);
   const why: string[] = [];
-  if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The frequency reserve and price trading brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the frequency reserve opens (${fastYear(s)}).`);
+  if (bought > 0.3 * spent) why.push(`Batteries took ${money(bought)}, ${(100 * bought / spent).toFixed(0)}% of everything you spent. The frequency reserve, trading and balancing brought in ${money(total('fast') + total('arbitrage'))} in all. A battery earns nothing during delivery and little before the frequency reserve opens (${fastYear(s)}).`);
   if (-total('staff') > income) why.push(`Salaries of ${money(-total('staff'))} were higher than your total income of ${money(income)}. The portfolio was too small, or in towns that pay too little, to carry the team.`);
   if (-total('penalties') > 0.15 * income) why.push(`Penalties for failed delivery cost ${money(-total('penalties'))}. Understaffing and early, unreliable equipment are the usual causes.`);
   if (-total('interest') > 0.08 * spent) why.push(`Interest on the overdraft cost ${money(-total('interest'))}: the company lived on credit for a long time.`);
