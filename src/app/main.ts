@@ -21,7 +21,7 @@ import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 import { createQualGame } from './qualgame.ts';
-import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge } from './ui.ts';
+import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, oddsBar, pips, roleBadge } from './ui.ts';
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts';
 import { createFloaters } from './floaters.ts';
@@ -362,11 +362,11 @@ function renderAlerts(s: Snapshot): void {
   const html = outHtml + incHtml + list.slice(0, 4).map((n) => {
     const A = ASSETS[n.asset]; const t = s.towns.find((x) => x.id === n.town)!; const name = TOWNS.find((x) => x.id === n.town)!.name;
     const bonus = RETENTION.bonusShare * A.recruitCost; const days = Math.max(0, Math.ceil((n.deadlineHour - s.hour) / 24));
-    const chance = Math.round(Math.min(0.95, RETENTION.talkChance[n.reason] + salesOdds(s)) * 100); const worth = t.estimate[n.asset];
+    const chance = Math.min(0.95, RETENTION.talkChance[n.reason] + salesOdds(s)); const worth = t.estimate[n.asset];
     const poor = s.companies[0].cash - bonus < -p.creditLimit;
     return `<div class="alert"><b>${esc(s.companies.find((c) => c.id === n.rival)?.name ?? 'A rival')} is courting your ${short(A.label).toLowerCase()} in ${esc(name)}</b>
       <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : 'They were offered a better share.'} ${A.mw} MW, worth ${perYear(worth)} here. ${days} days left.</small>
-      <div class="row"><button data-neg="${n.id}:bonus" ${poor ? 'disabled' : ''} title="They stay for certain.">Match offer · ${money(bonus)}</button><button data-neg="${n.id}:talk" title="Free, but it may fail and then they leave.">Talk · ${chance}% chance</button><button data-neg="${n.id}:release" title="They move to the rival now, at no cost to you.">Let go</button></div></div>`;
+      <div class="row"><button data-neg="${n.id}:bonus" ${poor ? 'disabled' : ''} title="They stay for certain.">Match offer · ${money(bonus)}</button><button data-neg="${n.id}:talk" title="Free, but it may fail and then they leave.">Talk ${oddsBar(chance)}</button><button data-neg="${n.id}:release" title="They move to the rival now, at no cost to you.">Let go</button></div></div>`;
   }).join('') + (list.length > 4 ? `<div class="alert more">and ${list.length - 4} more waiting</div>` : '');
   const key = (out ? 'o' + out.id : '') + incs.map((i) => 'i' + i.id).join(',') + list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);
   if (key !== alertsKey) { alertsKey = key; $('alerts').innerHTML = html; }
@@ -429,7 +429,7 @@ function poachBlock(s: Snapshot, townId: string): string {
       const n = t.holdings[c.id]?.[a] ?? 0; if (!n) continue;
       const A = ASSETS[a]; const cost = POACH.costShare * A.recruitCost * p.feeFactor;
       const why = p.recruitsLeft <= 0 ? 'sales team busy' : me.cash - cost < -p.creditLimit ? 'no credit' : '';
-      rows += offerCard({ ico: a, name: short(A.label), tip: A.label, mw: `${A.mw} MW`, est: t.estimate[a], lead: `${Math.round(Math.min(0.95, POACH.successChance + salesOdds(s)) * 100)}% chance`,
+      rows += offerCard({ ico: a, name: short(A.label), tip: A.label, mw: `${A.mw} MW`, est: t.estimate[a], lead: `chance ${oddsBar(Math.min(0.95, POACH.successChance + salesOdds(s)))}`,
         sub: `<span><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${n} with ${esc(c.name)}</span><span title="What a failed offer costs">fail −${money(cost * POACH.failLossShare)}</span>`,
         act: `poach:${townId}:${a}:${c.id}`, verb: 'Offer', cost, why, risk: riskAttr(s, why, cost, POACH.switchMonths) });
     }

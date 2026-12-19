@@ -75,3 +75,6 @@ export function brings(m: { role?: Role; ops: number; signs: number; market: num
 }
 export const memberTitle = (m: { role: Role; level: string }) => `${m.level === 'senior' ? 'Senior' : 'Junior'} ${ROLES[m.role].label.toLowerCase()}`;
 export const traitChip = (t: keyof typeof TRAITS) => (t === 'steady' ? '' : `<i class="trait t-${t}" title="${TRAITS[t].blurb}">${TRAITS[t].label}</i>`);
+
+/** A chance as a short bar with quarter ticks, never a number (the number is only for screen readers). */
+export const oddsBar = (p: number, cls = ''): string => `<span class="obar ${cls}" role="img" aria-label="${Math.round(p * 100)}% chance"><i style="width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%"></i></span>`;

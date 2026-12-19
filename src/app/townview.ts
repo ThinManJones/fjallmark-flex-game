@@ -190,7 +190,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
   function overview(s: Snapshot, t: TownSnap): string {
     const free = t.prospects.filter((p) => !p.owner && s.year >= ASSETS[p.asset].firstYear); const mine = t.prospects.filter((p) => p.owner === 'player').length;
     const back = free.filter((p) => p.last === 'later' && !p.block);
-    const row = (p: ProspectView) => `<button class="tvrow" data-tv-lot="${p.asset}:${p.slot}">${icon(p.asset, 'aico')}<span><b>${esc(p.name)}</b><small>${esc(p.contact)} · ~${money(t.estimate[p.asset])}/yr</small></span>${p.odds ? `<em>${pct(Math.max(...Object.values(p.odds)))}</em>` : ''}</button>`;
+    const row = (p: ProspectView) => `<button class="tvrow" data-tv-lot="${p.asset}:${p.slot}">${icon(p.asset, 'aico')}<span><b>${esc(p.name)}</b><small>${esc(p.contact)} · ~${money(t.estimate[p.asset])}/yr</small></span>${p.odds ? (() => { const o = Math.max(...Object.values(p.odds)); return `<span class="rodds" role="img" aria-label="${pct(o)} chance of a yes" title="Chance of a yes with your best pitch and visitor"><i style="width:${Math.round(o * 100)}%"></i></span>`; })() : ''}</button>`;
     const best = [...free].filter((p) => !p.block || p.block === 'no visits left this month').sort((a, b) => t.estimate[b.asset] - t.estimate[a.asset]).slice(0, 4);
     return `<div class="tvc-h">${icon('town', 'aico')}<div><h3>${esc(spec().name)}</h3><span>${mine} of your customers · ${free.length} not signed by anyone</span></div></div>
       ${back.length ? `<h4>Asked you to come back</h4>${back.map(row).join('')}` : ''}${best.length ? `<h4>Worth a visit</h4>${best.map(row).join('')}` : '<div class="fine">Every customer here has signed with someone.</div>'}
