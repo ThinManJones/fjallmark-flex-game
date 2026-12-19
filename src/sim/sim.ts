@@ -405,6 +405,8 @@ export class Simulation {
     } finally { this.planning = false; }
     const plan = { groups, room }; this.planCache = { key, plan }; return plan;
   }
+  /** Share of the tariff saving a group keeps while it holds MW in a local market: its calls land on the town's peak, which also trims its own. */
+  localTariffKeep(c: Company): number { return this.has(c, 'optimizer') ? D.LOCAL_MARKET.tariffKeepOptimizer : D.LOCAL_MARKET.tariffKeep; }
   estimateByProduct(townId: string, asset: AssetType, c?: Company): Record<Product, number | null> {
     const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone;
     const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP : 0);
@@ -433,8 +435,11 @@ export class Simulation {
     }
     if (this.canServe(c, asset, 'local')) {
       let kr = 0;
-      if (t.marketOpen || t.announced) { const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.localCapacity(o, t).mw : 0), 0); kr = A.mw * A.share * D.LOCAL_MARKET.krPerMwSeason * 0.85 * Math.min(1, t.needMw / (offered + A.mw)); }
-      out.local = kr + side - cost;
+      if (t.marketOpen || t.announced) {
+        const L = D.LOCAL_MARKET; const offered = this.companies.reduce((n, o) => n + (this.active(o) ? this.localCapacity(o, t).mw : 0), 0);
+        kr = A.mw * A.share * L.krPerMwSeason * 0.85 * Math.min(1, t.needMw / (offered + A.mw));
+      }
+      out.local = kr + tariff * (c ? this.localTariffKeep(c) : D.LOCAL_MARKET.tariffKeep) - cost;
     }
     if (this.canServe(c, asset, 'conditional') && this.conditionalOffered(townId)) out.conditional = A.mw * A.share * D.CONDITIONAL.krPerMwYear + side - cost;
     if (this.canServe(c, asset, 'trade')) out.trade = trade - cost;
@@ -1311,7 +1316,7 @@ export class Simulation {
         let net = -(n * D.SERVICE_COST[a]) / 12;
         if (a === 'battery') net -= (n * D.BATTERY_UPKEEP) / 12;
         const p = c.assign[t.spec.id][a];
-        const part = !D.ASSETS[a].tariffService ? 0 : p === 'tariff' ? 1 : (p === 'fast' || p === 'local' || p === 'conditional') && this.has(c, 'optimizer') ? 0.5 : 0;
+        const part = !D.ASSETS[a].tariffService ? 0 : p === 'tariff' ? 1 : p === 'local' && this.locked(c, t.spec.id, a) ? this.localTariffKeep(c) : (p === 'fast' || p === 'local' || p === 'conditional') && this.has(c, 'optimizer') ? 0.5 : 0;
         if (p === 'conditional' && this.conditionalOffered(t.spec.id)) { const kr = (n * D.ASSETS[a].mw * D.ASSETS[a].share * D.CONDITIONAL.krPerMwYear) / 12; conditional += kr; net += kr; }
         if (part) { const mw = part * n * D.ASSETS[a].mw * D.ASSETS[a].share * D.gridValue(t.stress) * (1 + D.OPS.request.tariffBonusAtFullGoodwill * (c.ops.goodwill[t.spec.id] ?? 0)); tariffMw += mw; net += (mw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12; }
         this.attr(c, t.spec.id, a, net);

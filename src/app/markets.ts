@@ -120,7 +120,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
 
   // ---------- the price ladder ----------
   function ladder(key: string, level: number): string {
-    const c = ctx.get(key)!; const W = 336, H = 128, L = 30, B = 22, T = 8; const mine = Math.min(c.myMw, c.cap);
+    const c = ctx.get(key)!; const W = 336, H = 140, L = 30, B = 24, T = 18; const mine = Math.min(c.myMw, c.cap);
     const offers: Offer[] = [...c.rivals, ...(c.myMw > 0.01 ? [{ id: 'player', name: 'You', mw: c.myMw, bid: level }] : [])];
     const won = clearing(offers, c.need, c.cap);
     const sorted = offers.map((o) => ({ ...o, show: o.id === 'incumbent' ? o.mw : Math.min(o.mw, c.cap) })).sort((a, b) => a.bid - b.bid || (a.id === 'incumbent' ? 1 : 0) - (b.id === 'incumbent' ? 1 : 0));
@@ -136,8 +136,10 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     }
     const grid = [0.4, 0.6, 0.8, 1].map((b) => `<line x1="${L}" x2="${W - 6}" y1="${y(b).toFixed(1)}" y2="${y(b).toFixed(1)}" class="g"/><text x="${L - 5}" y="${(y(b) + 4).toFixed(1)}" text-anchor="end">${Math.round(b * 100)}</text>`).join('');
     const nx = x(c.need).toFixed(1);
+    // Keep the need label inside the box: centred on its line unless the line sits near an edge.
+    const nxv = x(c.need), half = 44; const nAnchor = nxv - half < 2 ? 'start' : nxv + half > W - 2 ? 'end' : 'middle'; const nAt = nAnchor === 'start' ? Math.max(2, nxv - 6) : nAnchor === 'end' ? Math.min(W - 2, nxv + 6) : nxv;
     const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price ladder: offers from cheapest to dearest, and how far the buyer's need reaches">${grid}${bars}
-      <line x1="${nx}" x2="${nx}" y1="${T - 4}" y2="${H - B}" class="need"/><text x="${nx}" y="${H - 7}" text-anchor="middle" class="needt">need ${c.need.toFixed(1)} MW</text><line x1="${L}" x2="${W - 6}" y1="${H - B}" y2="${H - B}" class="ax"/></svg>`;
+      <line x1="${nx}" x2="${nx}" y1="${T - 4}" y2="${H - B}" class="need"/><text x="${nAt.toFixed(1)}" y="${H - 8}" text-anchor="${nAnchor}" class="needt">${c.need > 0.05 ? `need ${c.need.toFixed(1)} MW` : 'no need yet'}</text><line x1="${L}" x2="${W - 6}" y1="${H - B}" y2="${H - B}" class="ax"/></svg>`;
     const legend = [...sorted].sort((a, b) => (a.id === 'player' ? 0 : a.id === 'incumbent' ? 2 : 1) - (b.id === 'player' ? 0 : b.id === 'incumbent' ? 2 : 1) || a.name.localeCompare(b.name)).map((o) => `<span><i style="background:${o.id === 'player' ? 'var(--amber)' : o.id === 'incumbent' ? '#8fa3ad' : css(COMPANY_COLORS[o.id] ?? 0x999999)}"></i>${esc(o.id === 'player' ? 'You' : o.name.replace(' reserve plants', ''))}</span>`).join('');
     const w = won.get('player') ?? 0; const kr = w * level * c.ceiling;
     const fore = c.myMw < 0.01 ? 'Assign a group to this product to take part.'
