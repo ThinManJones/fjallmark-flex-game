@@ -9,7 +9,7 @@ import type { QualGame } from './qualTypes.ts';
 import './qualBattery.css';
 
 const END = 40, SETTLE = 2, TAIL = 3; // seconds: settle at 50 Hz, the signal steps, then back to 50 Hz
-const FULL_HZ = 0.2, DEAD_HZ = 0.01, TOL = 0.18, GRACE = 1.2, TAU = 0.25;
+const FULL_HZ = 0.2, DEAD_HZ = 0.01, TOL = 0.24, GRACE = 1.8, TAU = 0.25;
 const SAFE_LO = 0.2, SAFE_HI = 0.8, HARD_LO = 0.04, HARD_HI = 0.96;
 
 interface Step { t0: number; dev: number } // dev: frequency minus 50, Hz
@@ -36,7 +36,7 @@ export const batteryGame: QualGame = (host, opts) => {
   const sigTime = END - TAIL - SETTLE;
   let soc = 0.5 + rng.next() * 0.08;
   // Drain per second at full export: following the middle of the band ends near empty, the low edge ends near 30%.
-  const drain = (soc - 0.06) / (lean * sigTime);
+  const drain = (soc - 0.16) / (lean * sigTime); // following the middle of the band ends a little under the safe zone
   const wob = [rng.next() * 6, rng.next() * 6];
 
   const root = document.createElement('div'); root.className = 'qb';
@@ -139,7 +139,7 @@ export const batteryGame: QualGame = (host, opts) => {
   const finish = (): void => {
     finished = true; running = false;
     const held = counted > 0 ? inBand / counted : 0;
-    const score = Math.max(0, Math.min(1, held - Math.min(0.45, outside * 0.035) - Math.min(0.2, flat * 0.05)));
+    const score = Math.max(0, Math.min(1, held - Math.min(0.35, outside * 0.025) - Math.min(0.2, flat * 0.05)));
     const bits = [`You tracked the signal for ${Math.round(held * 100)}% of the test`];
     if (flat > 0.3) bits.push(`the battery hit its limit for ${Math.round(flat)} s`);
     else if (outside > 0.3) bits.push(`the charge left the safe zone for ${Math.round(outside)} s`);
