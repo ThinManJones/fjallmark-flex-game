@@ -1,7 +1,7 @@
 // The town close-up: walk the streets of one town, meet its customers and pitch to them, pick a battery plot, and visit
 // the town hall, the sports ground and the grid company. The painter is townscene.ts; this module turns a snapshot into
 // what the painter shows and into the card beside the building you picked. Buttons carry data-act and go through main's onAct.
-import { ASSETS, OPS, PRODUCT_LABEL, TOWNS, leadMonths } from '../sim/data.ts';
+import { ASSETS, OPS, PLOTS, PRODUCT_LABEL, TOWNS, leadMonths } from '../sim/data.ts';
 import { CARES, CARE_LABEL, type Care } from '../sim/prospects.ts';
 import type { ProspectView } from '../sim/sim.ts';
 import { COMPANY_COLORS } from './mapview.ts';
@@ -64,14 +64,6 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
   function pick(lot: string | null): void {
     picked = lot; scene?.select(lot); cardKey = ''; if (snap) render(snap);
   }
-  /** Batteries per plot: the player's first, then each rival's, three plots in all; the last plot shows any extra as a count. */
-  function plots(t: TownSnap): { owner: string; n: number }[] {
-    const list = Object.entries(t.holdings).filter(([, h]) => h.battery > 0).sort(([a], [b]) => (a === 'player' ? -1 : b === 'player' ? 1 : a.localeCompare(b)));
-    const pend = (snap?.player.pipeline ?? []).filter((q) => q.town === t.id && q.asset === 'battery').reduce((n, q) => n + q.count, 0);
-    const out = list.map(([id, h]) => ({ owner: id, n: h.battery + (id === 'player' ? pend : 0) }));
-    if (pend && !out.some((o) => o.owner === 'player')) out.unshift({ owner: 'player', n: pend });
-    return out.slice(0, 3);
-  }
   function sceneState(s: Snapshot, t: TownSnap): SceneState {
     const lots: Record<string, LotState> = {};
     for (const p of t.prospects) {
@@ -82,9 +74,13 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
       if (!p.owner && p.last === 'later' && !p.block) st.badge = '!';
       lots[`${p.asset}:${p.slot}`] = st;
     }
-    plots(t).forEach((o, i) => {
-      const pend = o.owner === 'player' ? s.player.pipeline.filter((x) => x.town === t.id && x.asset === 'battery').reduce((n, q) => n + q.count, 0) : 0;
-      lots[`plot:${i}`] = { owner: ownerColor(o.owner), mine: o.owner === 'player', badge: String(Math.min(9, o.n)), progress: pend && pend >= o.n ? 0.5 : undefined, active: t.activeNow };
+    const onOrder = s.player.pipeline.filter((x) => x.town === t.id && x.asset === 'battery').reduce((n, q) => n + q.count, 0);
+    let pend = onOrder;
+    t.plots.forEach((pl, i) => {
+      if (!pl.mine) { if (pl.block === 'plot full') lots[`plot:${i}`] = { dim: true }; return; }
+      // The newest orders sit on the cheapest plots, which is where a fresh order most often goes; good enough for scaffolding.
+      const waiting = Math.min(pend, pl.mine); pend -= waiting;
+      lots[`plot:${i}`] = { owner: PLAYER, mine: true, badge: String(Math.min(9, pl.mine)), progress: waiting >= pl.mine ? 0.5 : undefined, active: t.activeNow };
     });
     const load = t.demandMw / t.limitMw;
     lots.substation = { badge: t.marketOpen || t.localAnnounced ? 'kr' : undefined, active: t.activeNow };
@@ -129,19 +125,26 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
       ${reveal}<div class="pitches">${angles}</div>${blocked ? `<div class="tvs dim">${esc(blocked === 'no visits left this month' ? 'No visits left this month. Door-to-door at the town hall adds four.' : blocked === 'not ready to see you' ? `Not ready to see you until ${when(p.coolUntil ?? s.hour)}.` : blocked[0].toUpperCase() + blocked.slice(1) + '.')}</div>` : '<div class="fine">A visit uses one of this month\'s visits, whatever they answer. The fee is paid only on a yes.</div>'}`;
   }
   function plotCard(s: Snapshot, t: TownSnap, i: number): string {
-    const B = ASSETS.battery; const list = plots(t); const o = list[i]; const me = s.companies[0];
-    const mine = t.holdings.player?.battery ?? 0; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : me.cash - s.player.batteryPrice < -s.player.creditLimit ? 'no credit' : '';
-    const top = `<div class="tvc-h">${icon('battery', 'aico')}<div><h3>Battery plot ${i + 1}</h3><span>${i === 0 ? 'Beside the substation' : 'Near the substation'}</span></div></div>`;
-    const held = o && o.owner !== 'player' ? `<div class="tvs" style="--c:${ownerColor(o.owner)}">${o.n} ${o.n === 1 ? 'battery' : 'batteries'} of <b>${esc(ownerName(o.owner))}</b> here.</div>` : '';
-    return `${top}${held}<div class="kv"><span>Grid battery</span><b>1 MW / 1 MWh</b><span>Worth to you</span><b class="${t.estimate.battery < 0 ? 'neg' : 'pos'}">~${money(t.estimate.battery)}/yr</b><span>Price</span><b>${money(s.player.batteryPrice)}</b><span>Delivery</span><b>~${leadMonths('battery', s.year)} months</b><span>Yours in town</span><b>${mine}</b></div>
+    const P = PLOTS[i]; const v = t.plots[i]; const me = s.companies[0]; const price = s.player.batteryPrice + v.cable;
+    const why = me.bankrupt ? 'bankrupt' : v.block;
+    const net = t.estimate.battery - v.lease;
+    const top = `<div class="tvc-h">${icon('battery', 'aico')}<div><h3>${esc(P.name)}</h3><span>Battery plot ${i + 1} · room for ${v.cap}</span></div></div>`;
+    const queue = v.months - leadMonths('battery', s.year) - P.months;
+    return `${top}<div class="kv"><span>Land lease</span><b>${money(v.lease)}/yr per battery</b><span>Cable to the substation</span><b>${v.cable ? money(v.cable) : 'none needed'}</b><span>Running after</span><b>~${v.months} months</b><span>Worth to you</span><b class="${net < 0 ? 'neg' : 'pos'}">~${money(net)}/yr after lease</b><span>Yours on this plot</span><b>${v.mine} of ${v.cap}</b></div>
+      <div class="fine">${queue > 0 ? `The transformer here is strained, so the grid company studies each connection first: ${queue} of those months are its queue. Goodwill shortens it.` : 'The grid company can connect here without a study.'}</div>
       ${!s.fastOpen ? '<div class="tvs warn">A battery earns little before the fast reserve opens.</div>' : ''}
-      <button class="wide" data-act="battery:${t.id}" ${why ? 'disabled' : ''}>${icon('battery')}${why ? esc(why) : `Order a battery · ${money(s.player.batteryPrice)}`}</button>`;
+      <button class="wide" data-calm data-act="battery:${t.id}:${i}" ${why ? 'disabled' : ''} data-risk="${esc(`A 1 MW battery on ${P.name.toLowerCase()} in ${spec().name}: ${money(price)} now, ${money(v.lease)} a year in lease, running in ~${v.months} months.`)}">${icon('battery')}${why ? esc(why) : `Order a battery here · ${money(price)}`}</button>
+      ${v.mine && (t.holdings.player?.battery ?? 0) > 0 ? `<button class="wide" data-calm data-act="sell:${t.id}:${i}" data-risk="${esc(`Sell one battery from this plot for ${money(s.player.batteryResale)}?`)}">Sell one from this plot · ${money(s.player.batteryResale)}</button>` : ''}`;
+  }
+  function rivalBatteries(t: TownSnap): string {
+    const r = Object.entries(t.holdings).filter(([id, h]) => id !== 'player' && h.battery > 0).map(([id, h]) => `<b style="color:${ownerColor(id)}">${esc(ownerName(id))}</b> ${h.battery}`);
+    return r.length ? `<div class="tvs">Rival batteries here: ${r.join(', ')}.</div>` : '';
   }
   function placeCard(s: Snapshot, t: TownSnap, lot: string): string {
     const load = t.demandMw / t.limitMw;
     if (lot === 'substation') return `<div class="tvc-h">${icon('lensLoading', 'aico')}<div><h3>Substation</h3><span>${t.limitMw.toFixed(0)} MW transformer</span></div></div>
       <div class="kv"><span>Load now</span><b class="${load > 1 ? 'neg' : ''}">${t.demandMw.toFixed(0)} MW (${pct(load)})</b><span>Peak last year</span><b>${pct(t.stress)}</b><span>Grid value</span><b>${gvWord(t.gridValue)}</b>${t.reinforceYear ? `<span>New transformer</span><b class="warnc">${t.reinforceYear}</b>` : ''}</div>
-      <div class="fine">The harder this transformer works at its peak, the more your customers here earn for easing it.</div>
+      ${rivalBatteries(t)}<div class="fine">The harder this transformer works at its peak, the more your customers here earn for easing it.</div>
       ${t.marketOpen || t.localAnnounced ? `<div class="tvs">${t.marketOpen ? 'The local flexibility market is open this winter' : 'A local tender closes on 1 November'}: ${t.needMw.toFixed(1)} MW wanted.</div><button class="wide" data-act="markets">${icon('markets')}Bid in Markets</button>` : ''}`;
     if (lot === 'gridoffice') return `<div class="tvc-h">${icon('handshake', 'aico')}<div><h3>Grid company office</h3><span>The people who run the local grid</span></div></div>
       <div class="kv"><span>Goodwill</span><b>${pct(t.goodwill)}</b><span>Peak-shaving bonus</span><b class="pos">+${Math.round(t.goodwill * OPS.request.tariffBonusAtFullGoodwill * 100)}%</b><span>Local market</span><b>${t.marketOpen ? `open, ${t.needMw.toFixed(1)} MW` : t.localAnnounced ? 'tender 1 Nov' : 'none'}</b><span>Conditional deals</span><b>${t.conditionalOffered ? 'offered' : 'not here'}</b></div>

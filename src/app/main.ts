@@ -132,20 +132,20 @@ function buildChrome(): void {
     if (kind === 'policy') { policy.open(); policy.update(snap); return; }
     if (kind === 'team') { team.open(); team.update(snap); return; }
     if (kind === 'goals') { goals.open(); goals.update(snap); return; }
-    if (kind === 'enter') { townView.open(a); return; }
+    if (kind === 'enter') { townView.open(a, b2 ? `${b2}:${b3}` : undefined); return; }
     if (kind === 'visit') { const t = snap.towns.find((x) => x.id === a); const p = t?.prospects.find((x) => x.asset === b2 && !x.owner && !x.block) ?? t?.prospects.find((x) => x.asset === b2 && !x.owner); townView.open(a, p ? `${p.asset}:${p.slot}` : undefined); return; }
     if (kind === 'pitch') { sound.play('click'); send({ type: 'act', action: { type: 'pitch', town: a, asset: b2 as 'industry', slot: Number(b3), angle: b.dataset.act!.split(':')[4] as 'savings' } }); return; }
     if (kind === 'dlg') { dlg = { kind: a as 'poach' | 'marketing', town: b2 }; renderTownDialog(); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
-      : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1 }
-      : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1 }
+      : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1, plot: b2 ? Number(b2) : undefined }
+      : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1, plot: b2 ? Number(b2) : undefined }
       : kind === 'release' ? { type: 'release', town: a, asset: b2 as 'industry', count: 1 }
       : kind === 'poach' ? { type: 'poach', from: b3, town: a, asset: b2 as 'industry' }
       : kind === 'market' ? { type: 'market', town: a, kind: b2 as MarketingKind }
       : { type: 'recruit', town: a, asset: b2 as 'industry', count: 1 };
     // An order that would take the company past its credit limit before it earns needs a second press.
     const risk = b.dataset.risk;
-    if (risk && armed !== b.dataset.act) { armed = b.dataset.act!; clearTimeout(armTimer); armTimer = window.setTimeout(() => { armed = ''; }, 6000); toast(risk + ' Press again to go ahead.', !b.classList.contains('mkb'), 6000); return; }
+    if (risk && armed !== b.dataset.act) { armed = b.dataset.act!; clearTimeout(armTimer); armTimer = window.setTimeout(() => { armed = ''; }, 6000); toast(risk + ' Press again to go ahead.', !b.classList.contains('mkb') && !b.hasAttribute('data-calm'), 6000); return; }
     armed = '';
     send({ type: 'act', action });
   };
@@ -240,7 +240,7 @@ function announce(s: Snapshot): void {
   if (a.type === 'release') { toast(r.ok ? `Contract ended: ${short(ASSETS[a.asset].label)} in ${town}.` : 'The contract could not be ended.', !r.ok); return; }
   if (a.type === 'sellBattery') { toast(r.ok ? `Battery sold in ${town} for ${money(s.player.batteryResale)}.` : 'The battery could not be sold.', !r.ok); return; }
   if (a.type === 'recruit') toast(r.ok ? `Signed: ${short(ASSETS[a.asset].label)} in ${town}. Qualification and testing take ~${leadMonths(a.asset, s.year)} months.` : 'The contract could not be signed.', !r.ok);
-  else toast(r.ok ? `Grid battery ordered for ${town}, delivery ~${leadMonths('battery', s.year)} months.` : 'The battery could not be bought.', !r.ok);
+  else { const e = s.events[s.events.length - 1]; toast(r.ok ? (a.plot !== undefined && e ? e.text : `Grid battery ordered for ${town}, delivery ~${leadMonths('battery', s.year)} months.`) : 'The battery could not be bought.', !r.ok); }
 }
 
 const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
@@ -476,7 +476,7 @@ function offers(s: Snapshot, townId: string): string {
   const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
   const battery = s.year < B.firstYear ? `<div class="offer locked" title="Grid batteries are not affordable yet">${icon('battery', 'aico')}<b>Grid battery</b><span>from ${B.firstYear}</span></div>` : offerCard({ ico: 'battery', name: 'Grid battery', tip: B.label, mw: '1 MW', est: t.estimate.battery, lead: `${icon('clock')}~${leadMonths('battery', s.year)} mo`,
     sub: `<span>${mine.battery ? `${mine.battery} here` : 'none here'}${coming(s, townId, 'battery')}</span>${!s.fastOpen ? `<span class="warnc" title="A battery earns little before the fast reserve opens">fast reserve ~${fastYear(s)}</span>` : ''}`,
-    act: `battery:${townId}`, verb: 'Buy', cost: p.batteryPrice, why, risk: riskAttr(s, why, p.batteryPrice, leadMonths('battery', s.year)) });
+    act: `enter:${townId}:plot:${Math.max(0, t.plots.findIndex((x) => !x.block))}`, verb: 'Pick plot', cost: p.batteryPrice, why: why === 'no credit' ? '' : why, risk: '' });
   return `${rows}${battery}${p.recruitsLeft + doors <= 0 ? `<div class="note">Your team can sign ${p.signCap} contracts a month. A sales person signs far more than an all-rounder. <button class="link" data-act="team">Hire</button></div>` : ''}`;
 }
 /** Sites of one type on their way in a town, in a few words; the progress bars are in Assets. */

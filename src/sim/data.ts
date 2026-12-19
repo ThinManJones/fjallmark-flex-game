@@ -114,6 +114,15 @@ export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
 /** Local flexibility market. krPerMwSeason is the tender ceiling (WIKI: 236,000 SEK/MW/season was a typical cleared price); 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
 /** tariffKeep: a group called at the town's peak also trims its customer's own peak, so it keeps part of the tariff saving (more with the optimizer). */
 export const LOCAL_MARKET = { opens: 2019, tariffKeep: 0.5, tariffKeepOptimizer: 0.8, krPerMwSeason: 400_000, activationKrPerMwh: 3_000, hotspotActivationKrPerMwh: 16_000, penaltyKrPerMwh: 6_000, maxCallHoursPerDay: 2, openAboveLoading: 0.95 };
+/** Battery plots in every town, for a company run by a person. Beside the substation the lease is dear but the connection quick;
+ * further out the land is cheap, a cable must be laid and the grid company takes longer to connect it. */
+export const PLOTS = [
+  { name: 'Beside the substation', lease: 80_000, cable: 0, months: 0, cap: 2 },
+  { name: 'By the goods yard', lease: 40_000, cable: 150_000, months: 2, cap: 3 },
+  { name: 'Edge of the industrial area', lease: 15_000, cable: 400_000, months: 5, cap: 4 },
+];
+/** The grid company's connection queue: behind a transformer that ran above strainedAbove it studies every connection first; goodwill shortens the wait. */
+export const PLOT_QUEUE = { strainedAbove: 0.95, strainedMonths: 3, goodwillCut: 0.5 };
 export const DSO = { connectionCapOverLimit: 1.08, reinforceAfterUnservedHours: 20, reinforceLeadYears: 4, reinforceFactor: 1.3 };
 
 export const FINANCE = { startCash: 5_000_000, /** A company run by a person starts with more, to carry it to the first winter payout. */ handStartCash: 7_000_000, creditLimit: 5_000_000, /** The bank adds this share of what contracts and batteries are worth, re-rated once a year. */ creditAssetShare: 0.5, /** Yearly interest on used credit: from interestBase on the first krona to interestBase + interestSlope with the whole limit drawn. */ interest: 0.06, interestBase: 0.05, interestSlope: 0.05, staffCostPerYear: 700_000, overheadPerYear: 150_000, monthsBelowLimitToBankrupt: 3, sitesPerStaff: 15, mwPerStaff: 20, founders: 2, recruitsPerStaffPerMonth: 2 };
