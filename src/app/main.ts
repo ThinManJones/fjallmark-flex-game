@@ -1,6 +1,6 @@
 // Page wiring: top bar, town list, map overlays, side panel and the link to the simulation worker.
 import { initSound, sound, TRACKS } from './sound.ts';
-import { ASSETS, MARKETING_EFFECT, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
+import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType, Difficulty, MarketingKind } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
@@ -16,7 +16,7 @@ import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts';
 import { createFloaters } from './floaters.ts';
-import { goalsCard, goalsSheet } from './goals.ts'; import { marketingSheet, marketingStrip } from './marketing.ts';
+import { goalsCard, goalsSheet } from './goals.ts'; import { marketingChips, marketingSheet } from './marketing.ts';
 import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -456,28 +456,27 @@ function siteDots(mine: number, pend: number, free: number, total: number): stri
   const run = (n: number, cls: string) => `<i class="${cls}"></i>`.repeat(Math.max(0, Math.round(n * k)));
   return `<span class="sites" title="${mine} yours${pend ? `, ${pend} in qualification` : ''}, ${taken} with rivals, ${free} free of ${total}">${run(mine, 'me')}${run(pend, 'pd')}${run(taken, 'rv')}${run(free, 'fr')}</span>`;
 }
-function offers(s: Snapshot, townId: string): string {
-  const t = s.towns.find((x) => x.id === townId)!; const p = s.player; const me = s.companies[0]; const mine = t.holdings.player;
-  const room = (cost: number) => me.cash - cost >= -p.creditLimit;
-  // Marketing here: door-to-door signings beyond the team's, and the sponsorship's lower fees.
-  const mk = p.marketing?.[townId]; const doors = mk?.doors ?? 0; const brand = (mk?.brandUntil ?? 0) > s.hour;
-  const rows = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => {
-    const A = ASSETS[a]; const free = t.freeSites[a]; const total = TOWNS.find((x) => x.id === townId)!.sites[a];
-    const fee = A.recruitCost * p.feeFactor * (brand ? MARKETING_EFFECT.brandFees : 1);
-    const why = me.bankrupt ? 'bankrupt' : s.year < A.firstYear ? `from ${A.firstYear}` : free <= 0 ? 'none left' : p.recruitsLeft + doors <= 0 ? 'sales team busy' : !room(fee) ? 'no credit' : '';
-    const pend = t.pendingMine[a];
-    if (s.year < A.firstYear) return `<div class="offer locked" title="${esc(A.label)}: not on the market yet">${icon(a, 'aico')}<b>${short(A.label)}</b><span>from ${A.firstYear}</span></div>`;
-    // Nothing left to sign: one quiet line instead of a full card.
-    if (free <= 0) return `<div class="offer locked" title="Every ${esc(short(A.label).toLowerCase())} here has signed with someone">${icon(a, 'aico')}<b>${short(A.label)}</b><span>none free${mine[a] + pend ? ` · ${mine[a] + pend} yours` : ''}</span></div>`;
-    return offerCard({ ico: a, name: short(A.label), tip: A.label, mw: `${A.mw} MW`, est: t.estimate[a], lead: `${icon('clock')}~${leadMonths(a, s.year)} mo`,
-      sub: `${siteDots(mine[a], pend, free, total)}<span>${free} free${mine[a] ? ` · ${mine[a]} yours` : ''}${coming(s, townId, a)}</span>`,
-      act: `visit:${townId}:${a}`, verb: 'Visit', cost: fee, why: why === 'sales team busy' ? 'no visits left' : why === 'none left' || why.startsWith('from') || why === 'bankrupt' ? why : '', risk: '' });
-  }).join('');
-  const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
-  const battery = s.year < B.firstYear ? `<div class="offer locked" title="Grid batteries are not affordable yet">${icon('battery', 'aico')}<b>Grid battery</b><span>from ${B.firstYear}</span></div>` : offerCard({ ico: 'battery', name: 'Grid battery', tip: B.label, mw: '1 MW', est: t.estimate.battery, lead: `${icon('clock')}~${leadMonths('battery', s.year)} mo`,
-    sub: `<span>${mine.battery ? `${mine.battery} here` : 'none here'}${coming(s, townId, 'battery')}</span>${!s.fastOpen ? `<span class="warnc" title="A battery earns little before the fast reserve opens">fast reserve ~${fastYear(s)}</span>` : ''}`,
-    act: `enter:${townId}:plot:${Math.max(0, t.plots.findIndex((x) => !x.block))}`, verb: 'Pick plot', cost: p.batteryPrice, why: why === 'no credit' ? '' : why, risk: '' });
-  return `${rows}${battery}${p.recruitsLeft + doors <= 0 ? `<div class="note">Your team can sign ${p.signCap} contracts a month. A sales person signs far more than an all-rounder. <button class="link" data-act="team">Hire</button></div>` : ''}`;
+/** The town pane for a company run by hand: what the town holds, at a glance. Every action happens inside the town view;
+ * a row only opens the town at that kind of customer. */
+function townSummary(s: Snapshot, townId: string): string {
+  const t = s.towns.find((x) => x.id === townId)!; const spec = TOWNS.find((x) => x.id === townId)!; const mine = t.holdings.player;
+  const mk = s.player.marketing?.[townId]; const visits = Math.max(0, s.player.recruitsLeft) + (mk?.doors ?? 0);
+  const back = t.prospects.filter((p) => !p.owner && p.last === 'later' && !p.block).length;
+  const row = (a: 'industry' | 'freezer' | 'heatpump' | 'ev') => {
+    const A = ASSETS[a]; const free = t.freeSites[a]; const total = spec.sites[a]; const pend = t.pendingMine[a];
+    if (!total) return '';
+    if (s.year < A.firstYear) return `<div class="trow2 off">${icon(a, 'aico')}<b>${short(A.label)}</b><span>from ${A.firstYear}</span></div>`;
+    return `<button class="trow2" data-act="visit:${townId}:${a}" title="Open the town at a ${esc(short(A.label).toLowerCase())}">${icon(a, 'aico')}<span class="tn"><b>${short(A.label)}</b>${siteDots(mine[a], pend, free, total)}</span>
+      <span class="tv"><b class="${t.estimate[a] < 0 ? 'neg' : 'pos'}">${free ? `${t.estimate[a] < 0 ? '−' : '+'}${money(Math.abs(t.estimate[a]))}/yr` : '–'}</b><small>${free ? `${free} free` : 'none free'}${mine[a] + pend ? ` · ${mine[a] + pend} yours` : ''}</small></span></button>`;
+  };
+  const B = ASSETS.battery; const used = t.plots.reduce((n, p) => n + p.mine, 0); const room = t.plots.reduce((n, p) => n + p.cap, 0);
+  const battery = s.year < B.firstYear ? `<div class="trow2 off">${icon('battery', 'aico')}<b>Battery plots</b><span>from ${B.firstYear}</span></div>`
+    : `<button class="trow2" data-act="enter:${townId}:plot:${Math.max(0, t.plots.findIndex((x) => !x.block))}" title="Open the town at its battery plots">${icon('battery', 'aico')}<span class="tn"><b>Battery plots</b><small>${used} of ${room} places yours${coming(s, townId, 'battery')}</small></span>
+      <span class="tv"><b class="${t.estimate.battery < 0 ? 'neg' : 'pos'}">${t.estimate.battery < 0 ? '−' : '+'}${money(Math.abs(t.estimate.battery))}/yr</b><small>per battery</small></span></button>`;
+  const chips = marketingChips(s, townId);
+  const people = `<div class="tsum"><span>${icon('team')}Visits left <b class="${visits ? '' : 'neg'}">${visits}</b></span>${back ? `<span class="mk">${back} asked you back</span>` : ''}<span>Goodwill <b>${Math.round((mk?.goodwill ?? t.goodwill) * 100)}%</b></span>${chips.length ? `<span class="pos">${esc(chips.join(' · '))}</span>` : ''}</div>`;
+  return `<button class="enterbig" data-act="enter:${townId}">${icon('town')}<span><b>Walk into ${esc(spec.name)}</b><small>Meet customers, pick battery plots, see the town hall and the grid company</small></span></button>
+    ${people}<h3>Customers and plots</h3><div class="trows">${(['industry', 'freezer', 'heatpump', 'ev'] as const).map(row).join('')}${battery}</div>`;
 }
 /** Sites of one type on their way in a town, in a few words; the progress bars are in Assets. */
 function coming(s: Snapshot, town: string, asset: string): string {
@@ -496,12 +495,12 @@ function renderPanel(s: Snapshot): void {
   const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk" title="Local flexibility market open this winter">local market · ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk" title="Local tender on 1 November">tender 1 Nov · ${sel.needMw.toFixed(1)} MW</i>` : ''
   const cond = sel.conditionalOffered ? `<i class="mk" title="The grid company offers conditional agreements here. Assign a group to one in Markets.">conditional${sel.conditionalMw > 0.05 ? ` · ${sel.conditionalMw.toFixed(1)} MW` : ''}</i>` : '';
   const free = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => `<tr><td>${short(ASSETS[a].label)}</td><td>${sel.freeSites[a]} of ${spec.sites[a]}</td><td>${(sel.freeSites[a] * ASSETS[a].mw).toFixed(1)}</td></tr>`).join('');
-  el.innerHTML = `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2>${s.player.manual ? `<button class="enter" data-act="enter:${sel.id}" title="Walk into ${esc(spec.name)}: meet customers, pick battery plots (Enter)">${icon('town')}<span>Enter town</span></button>` : ''}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Fed from ${esc(hub.name)}">Zone ${spec.zone}</i>${status}${cond}</span></div>
+  el.innerHTML = `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2><button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Fed from ${esc(hub.name)}">Zone ${spec.zone}</i>${status}${cond}</span></div>
     <div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${speed === 0 ? `${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW now` : `${sel.limitMw.toFixed(0)} MW limit`}</b></div>
       <div class="gauge" title="Highest loading last year, against the transformer limit"><i class="${peak > 1 ? 'over' : peak > 0.85 ? 'warn' : ''}" style="width:${(peak / 1.25 * 100).toFixed(0)}%"></i><u></u></div>
       <div class="fine tline"><span>Peak last year ${(sel.stress * 100).toFixed(0)}%${sel.reinforceYear ? ` · <span class="warnc">new transformer ${sel.reinforceYear}</span>` : ''}</span><span class="gvi" title="Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.">Grid value ${pips(lv)}<b class="gv${lv}">${gvWord(sel.gridValue)}</b></span></div>
       ${sel.goodwill > 0 ? `<div class="meter-row" title="Goodwill with the grid company lifts your peak-shaving income here"><span>Goodwill</span><span class="meter good"><i style="width:${Math.round(sel.goodwill * 100)}%"></i></span><b class="pos">+${Math.round(sel.goodwill * 25)}%</b></div>` : ''}</div>
-    ${marketingStrip(s, sel.id)}${s.player.manual ? '' : '<h3>Unsigned flexible customers</h3>'}${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
+    ${s.player.manual ? townSummary(s, sel.id) : `<h3>Unsigned flexible customers</h3><table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
     ${townActions(s, sel.id)}`;
   el.scrollTop = key === panelKey ? top : 0; panelKey = key;
 }
