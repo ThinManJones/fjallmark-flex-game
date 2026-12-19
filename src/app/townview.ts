@@ -100,18 +100,32 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
       <button class="tvx" data-tv-close title="Back to the map (Esc)">${icon('x')}<span>Map</span></button>`;
   }
 
+  /** A small painted bust for the person you talk to: coat and hair colours come from the name, so the same person always looks the same. */
+  function portrait(name: string): string {
+    let h = 7; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const coat = ['#4f6d8a', '#7a4f45', '#4e6b52', '#6b5a7e', '#8a7140', '#3f5f66'][h % 6], hair = ['#2b2420', '#6a4a2c', '#b8925a', '#8c8680', '#3a2a22'][(h >> 3) % 5], skin = ['#e8c6a4', '#d9ab84', '#c28e68'][(h >> 6) % 3];
+    const long = (h >> 9) % 3 === 0, cap = (h >> 11) % 4 === 0;
+    return `<svg class="face" viewBox="0 0 48 48" aria-hidden="true"><defs><radialGradient id="pb${h}" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#3c5650"/><stop offset="1" stop-color="#16201e"/></radialGradient></defs>
+      <circle cx="24" cy="24" r="23" fill="url(#pb${h})"/><path d="M7 46c2-10 9-14 17-14s15 4 17 14z" fill="${coat}"/><path d="M19 32l5 6 5-6" fill="#efe6cf" opacity=".85"/>
+      ${long ? `<path d="M13 22c0-9 5-13 11-13s11 4 11 13v9H13z" fill="${hair}"/>` : ''}<ellipse cx="24" cy="21" rx="8" ry="9.5" fill="${skin}"/><circle cx="21" cy="22" r="1.1" fill="#2a2318"/><circle cx="27" cy="22" r="1.1" fill="#2a2318"/><path d="M21.5 26.5q2.5 1.8 5 0" stroke="#8a4a3a" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+      ${cap ? `<path d="M15 17c1-6 5-8 9-8s8 2 9 8z" fill="${coat}"/><path d="M14 17h20" stroke="#0006" stroke-width="1.5"/>` : `<path d="M16 19c0-6 4-9 8-9s8 3 8 9c-2-3-5-4-8-4s-6 1-8 4z" fill="${hair}"/>`}
+      <circle cx="24" cy="24" r="23" fill="none" stroke="var(--gold)" stroke-width="2"/></svg>`;
+  }
+
   function siteCard(s: Snapshot, t: TownSnap, p: ProspectView): string {
     const A = ASSETS[p.asset]; const est = t.estimate[p.asset];
     const top = `<div class="tvc-h">${icon(p.asset, 'aico')}<div><h3>${esc(p.name)}</h3><span>${KIND_LABEL[p.asset]} · ${A.mw} MW</span></div></div>
-      <div class="who"><b>${esc(p.contact)}</b>, ${esc(p.role)}<q>${esc(p.line)}</q></div>`;
+      <div class="who">${portrait(p.contact)}<div class="say"><div class="nm"><b>${esc(p.contact)}</b><span>${esc(p.role)}</span></div><q>${esc(p.line)}</q></div></div>`;
     if (p.owner && p.owner !== 'player') return `${top}<div class="tvs" style="--c:${ownerColor(p.owner)}">With <b>${esc(ownerName(p.owner))}</b>${p.pending ? ', still qualifying' : ''}.</div>
       <button class="wide" data-act="dlg:poach:${t.id}">${icon('handshake')}Make an offer to win them over</button>`;
     if (p.owner === 'player') {
       const prod = s.player.assign[t.id]?.[p.asset]; const perf = s.player.perf[t.id]?.[p.asset];
       const q = s.player.pipeline.filter((x) => x.town === t.id && x.asset === p.asset).sort((a, b) => a.readyHour - b.readyHour)[0];
+      // Until something in this group has qualified there is nothing to place in a market yet.
+      const live = (t.holdings.player?.[p.asset] ?? 0) > 0;
       return `${top}<div class="tvs" style="--c:${PLAYER}">${p.pending ? `Your customer, in qualification${q ? `, running from ${when(q.readyHour)}` : ''}.` : 'Your customer.'}</div>
-        <div class="kv"><span>Serves</span><b>${prod ? PRODUCT_LABEL[prod] : '–'}</b><span>${esc(KIND_LABEL[p.asset].split(',')[0])} group here, this year</span><b class="${(perf?.thisYear ?? 0) < 0 ? 'neg' : 'pos'}">${money(perf?.thisYear ?? 0)}</b></div>
-        <button class="wide" data-act="markets">${icon('markets')}Choose what the group serves</button>`;
+        ${live ? `<div class="kv"><span>Serves</span><b>${prod ? PRODUCT_LABEL[prod] : '–'}</b><span>${esc(KIND_LABEL[p.asset].split(',')[0])} group here, this year</span><b class="${(perf?.thisYear ?? 0) < 0 ? 'neg' : 'pos'}">${money(perf?.thisYear ?? 0)}</b></div>
+        <button class="wide" data-act="markets">${icon('markets')}Choose what the group serves</button>` : '<div class="tvs">Once they have qualified you choose which market they serve, in Markets.</div>'}`;
     }
     const known = !!p.odds; const blocked = p.block;
     const mood = p.interest >= 0.6 ? 'keen' : p.interest >= 0.4 ? 'open' : 'wary';
