@@ -13,7 +13,7 @@
 #townview .tvc-h { display: flex; gap: 10px; align-items: center; padding-right: 22px; margin-bottom: 9px; } #townview .tvc-h .aico { width: 28px; height: 28px; color: var(--amber); flex: none; }
 #townview .tvc-h h3 { margin: 0 0 2px; font-size: 16.5px; color: var(--paper); } #townview .tvc-h span { color: var(--muted); font-size: 13px; }
 #townview h4 { margin: 10px 0 5px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--amber); font-weight: 600; }
-#townview .who { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; } #townview .who .face { width: 50px; height: 50px; flex: none; filter: drop-shadow(0 2px 3px #000a); }
+#townview .who { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; } #townview .who .face { width: 56px; height: 56px; flex: none; filter: drop-shadow(0 2px 3px #000a); }
 #townview .who .say { position: relative; flex: 1; padding: 7px 11px 8px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 10px; box-shadow: 0 2px 0 #a8915e, 0 4px 10px #0008; font-size: 13.5px; }
 #townview .who .say::before { content: ''; position: absolute; left: -7px; top: 15px; border: 7px solid transparent; border-left: 0; border-right-color: #efe5cd; }
 #townview .who .nm { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; } #townview .who .nm b { color: #2a2318; font-size: 14px; } #townview .who .nm span { color: #6b5d45; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
