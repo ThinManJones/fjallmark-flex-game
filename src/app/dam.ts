@@ -78,8 +78,7 @@ function render(s: Snapshot, armed: string): string {
   return `<h2>${icon('bolt')}Fjällkraft's dam</h2>
     <div class="dtop">
       <div class="dres">${tank(h.level)}<div class="dwater"><small>Water year ${h.waterYear}</small><b class="w-${word.toLowerCase()}">${word}</b><span>Dry years, Fjällkraft holds water back and bids high. Wet years, it bids low.</span></div></div>
-      <div class="dchief"><div class="who"><span class="face">${portrait(h.chief)}</span><div><b>${esc(h.chief)}</b><small>Dispatch chief, Fjällkraft</small></div></div>
-        <div class="say">${esc(quote(s))}</div>${gw}${acts}</div>
+      <div class="dchief"><div class="who">${portrait(h.chief)}<div class="say"><div class="nm"><b>${esc(h.chief)}</b><span>Dispatch chief, Fjällkraft</span></div><q>${esc(quote(s))}</q></div></div>${gw}${acts}</div>
     </div>
     <div class="dbid"><div class="dbh"><b>Fjällkraft's winter bid</b><small>${esc(bidNote)}</small></div>${scale(h)}</div>
     <div class="dlow"><div class="dhistw"><b class="cap">Past winters</b>${history(h)}</div>${deal}</div>`;
