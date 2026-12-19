@@ -14,7 +14,7 @@ import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge } from './ui.ts';
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
-import { createAdvisor } from './advisor.ts';
+import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts';
 import { createFloaters } from './floaters.ts';
 import { goalsCard, goalsSheet } from './goals.ts'; import { marketingSheet, marketingStrip } from './marketing.ts';
 import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts';
@@ -132,6 +132,9 @@ function buildChrome(): void {
     if (kind === 'policy') { policy.open(); policy.update(snap); return; }
     if (kind === 'team') { team.open(); team.update(snap); return; }
     if (kind === 'goals') { goals.open(); goals.update(snap); return; }
+    if (kind === 'enter') { townView.open(a); return; }
+    if (kind === 'visit') { const t = snap.towns.find((x) => x.id === a); const p = t?.prospects.find((x) => x.asset === b2 && !x.owner && !x.block) ?? t?.prospects.find((x) => x.asset === b2 && !x.owner); townView.open(a, p ? `${p.asset}:${p.slot}` : undefined); return; }
+    if (kind === 'pitch') { sound.play('click'); send({ type: 'act', action: { type: 'pitch', town: a, asset: b2 as 'industry', slot: Number(b3), angle: b.dataset.act!.split(':')[4] as 'savings' } }); return; }
     if (kind === 'dlg') { dlg = { kind: a as 'poach' | 'marketing', town: b2 }; renderTownDialog(); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
       : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1 }
@@ -224,6 +227,7 @@ function announce(s: Snapshot): void {
     toast(r.ok && e ? e.text : fail, !r.ok, 5000); return;
   }
   if (a.type === 'takeover') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that takeover.', !r.ok, 6000); return; }
+  if (a.type === 'pitch') { const e = s.events[s.events.length - 1]; const no = / turns you down/.test(e?.text ?? ''); toast(r.ok && e ? e.text : 'That visit could not be made.', !r.ok || no, 6500); if (r.ok) sound.play(/ signs with /.test(e?.text ?? '') ? 'ok' : no ? 'bad' : 'click'); return; }
   if (a.type === 'market') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'That campaign could not be paid for here now.', !r.ok, 5000); if (r.ok) sound.play('coin'); return; }
   if (a.type === 'lobby') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The lobbying could not be paid for, or the reform has already happened.', !r.ok, 6000); return; }
   if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Market autopilot research first.', !r.ok); return; }
@@ -404,7 +408,7 @@ function offerCard(o: { ico: string; name: string; tip?: string; mw: string; est
   return `<div class="offer c">${icon(o.ico, 'aico')}<div class="ob"><div class="ot"><b title="${esc(o.tip ?? '')}">${o.name}</b><span class="est ${o.est < 0 ? 'neg' : 'pos'}" title="Expected result per year at today's prices">${Math.abs(o.est) < 500 ? '±0 kkr' : `${o.est < 0 ? '−' : '+'}${money(Math.abs(o.est))}`}/yr</span></div>
     <div class="os"><span title="Size, and how long until it earns">${o.mw} · ${o.lead}</span>${payback(o.cost, o.est)}</div>
     <div class="oa">${o.sub}</div></div>
-    <button data-act="${o.act}" ${o.why ? 'disabled' : ''} ${o.risk}>${o.why ? o.why : `<b>${o.verb}</b><small>${money(o.cost)}</small>`}</button></div>`;
+    <button data-act="${o.act}" ${o.why ? 'disabled' : ''} ${o.risk}>${o.why ? o.why : `<b>${o.verb}</b><small>${o.verb === 'Visit' ? `fee ${money(o.cost)}` : money(o.cost)}</small>`}</button></div>`;
 }
 /** Offers the player can make to rivals' customers in this town. */
 function poachBlock(s: Snapshot, townId: string): string {
@@ -465,7 +469,7 @@ function offers(s: Snapshot, townId: string): string {
     if (s.year < A.firstYear) return `<div class="offer locked" title="${esc(A.label)}: not on the market yet">${icon(a, 'aico')}<b>${short(A.label)}</b><span>from ${A.firstYear}</span></div>`;
     return offerCard({ ico: a, name: short(A.label), tip: A.label, mw: `${A.mw} MW`, est: t.estimate[a], lead: `${icon('clock')}~${leadMonths(a, s.year)} mo`,
       sub: `${siteDots(mine[a], pend, free, total)}<span>${free} free${mine[a] ? ` · ${mine[a]} yours` : ''}${coming(s, townId, a)}</span>`,
-      act: `recruit:${townId}:${a}`, verb: 'Sign', cost: fee, why, risk: riskAttr(s, why, fee, leadMonths(a, s.year)) });
+      act: `visit:${townId}:${a}`, verb: 'Visit', cost: fee, why: why === 'sales team busy' ? 'no visits left' : why === 'none left' || why.startsWith('from') || why === 'bankrupt' ? why : '', risk: '' });
   }).join('');
   const B = ASSETS.battery; const why = me.bankrupt ? 'bankrupt' : s.year < B.firstYear ? `from ${B.firstYear}` : !room(p.batteryPrice) ? 'no credit' : '';
   const battery = s.year < B.firstYear ? `<div class="offer locked" title="Grid batteries are not affordable yet">${icon('battery', 'aico')}<b>Grid battery</b><span>from ${B.firstYear}</span></div>` : offerCard({ ico: 'battery', name: 'Grid battery', tip: B.label, mw: '1 MW', est: t.estimate.battery, lead: `${icon('clock')}~${leadMonths('battery', s.year)} mo`,
@@ -490,7 +494,7 @@ function renderPanel(s: Snapshot): void {
   const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk">local market open · wants ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk">tender on 1 November · ${sel.needMw.toFixed(1)} MW</i>` : ''
   const cond = sel.conditionalOffered ? `<i class="mk" title="The grid company offers conditional agreements here. Assign a group to one in Markets.">conditional agreements${sel.conditionalMw > 0.05 ? ` · ${sel.conditionalMw.toFixed(1)} MW` : ''}</i>` : '';
   const free = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => `<tr><td>${short(ASSETS[a].label)}</td><td>${sel.freeSites[a]} of ${spec.sites[a]}</td><td>${(sel.freeSites[a] * ASSETS[a].mw).toFixed(1)}</td></tr>`).join('');
-  el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}${cond}</span></div><button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button></div>
+  el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}${cond}</span></div>${s.player.manual ? `<button class="enter" data-act="enter:${sel.id}" title="Walk into ${esc(spec.name)}: meet customers, pick battery plots (Enter)">${icon('town')}<span>Enter town</span></button>` : ''}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button></div>
     <div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${speed === 0 ? `${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW now` : `${sel.limitMw.toFixed(0)} MW limit`}</b></div>
       <div class="gauge" title="Highest loading last year, against the transformer limit"><i class="${peak > 1 ? 'over' : peak > 0.85 ? 'warn' : ''}" style="width:${(peak / 1.25 * 100).toFixed(0)}%"></i><u></u></div>
       <div class="fine tline"><span>Peak last year ${(sel.stress * 100).toFixed(0)}%${sel.reinforceYear ? ` · <span class="warnc">new transformer ${sel.reinforceYear}</span>` : ''}</span><span class="gvi" title="Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.">Grid value ${pips(lv)}<b class="gv${lv}">${gvWord(sel.gridValue)}</b></span></div>
@@ -510,15 +514,18 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
   if (snap.autoPaused) force = true;
   if (snap.autoPaused) { sound.play('alert'); resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
   map.setSnapshot(snap); floaters.update(snap); renderTop(snap); addEvents(snap); announce(snap); lastStaff = snap.player.staff; renderHud(snap);
-  const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); rivals.update(snap); policy.update(snap); team.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (dlg) renderTownDialog(); }
+  const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); rivals.update(snap); policy.update(snap); team.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (dlg) renderTownDialog(); }
   scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap); advisor.update(snap);
 };
 buildChrome();
+const townView = createTownView({ onAct: (e) => onActRef?.(e), onClose: () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } } });
+window.addEventListener('keydown', (e) => { if (e.key === 'Enter' && map.selected && !townView.isOpen() && snap?.player.manual && !(e.target as HTMLElement).closest('input, textarea, button, select') && !document.querySelector('#intro, .modal.open')) townView.open(map.selected); });
 const advisor = createAdvisor($('map'), {
   town: (id) => { map.selected = id; map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, id); } },
   open: (w) => { if (!snap) return; if (w === 'markets') { markets.open(); markets.update(snap); } else if (w === 'research') { research.open(); research.update(snap); } else if (w === 'team') { team.open(); team.update(snap); } else { financeOpen = true; renderFinance(); } },
 });
 if (import.meta.env.DEV) (window as unknown as { dev: (fn: string) => void }).dev = (fn) => send({ type: 'dev', fn });
+if (import.meta.env.DEV) (window as unknown as { townView: typeof townView }).townView = townView;
 map.onSelect = () => { if (map.selected) map.focus(map.selected, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } };
 const NAME_IDEAS = ['Nordflex', 'Älvkraft Flex', 'Fjällflex', 'Stålvik Effekt', 'Lagom Megawatt', 'Norrsken Flex', 'Tallkraft', 'Isfjärd Energi'];
 let mapReady = false;
@@ -544,7 +551,7 @@ function intro(): void {
     if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace the saved ${saved.meta.name}? Press again`; return; }
     if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level);
     if (saved) clearSave();
-    el.remove(); started = true; report.clearArchive(); markets.clearTricks(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
+    el.remove(); started = true; townView.close(); report.clearArchive(); markets.clearTricks(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   let level = difficulty;
@@ -553,7 +560,7 @@ function intro(): void {
   const resume = (): void => {
     if (!saved) return;
     if (!mapReady) { startWhenReady = true; introGo = resume; (el.querySelector('#intro-continue b') as HTMLElement).textContent = 'Continuing when the map is ready…'; return; }
-    companyName = saved.meta.name; difficulty = saved.meta.difficulty; el.remove(); started = true; speed = 0; resumeSpeed = 0; $('postmortem').className = '';
+    companyName = saved.meta.name; difficulty = saved.meta.difficulty; el.remove(); started = true; townView.close(); speed = 0; resumeSpeed = 0; $('postmortem').className = '';
     outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined;
     send({ type: 'load', data: saved.data }); send({ type: 'speed', hoursPerSecond: 0 }); paintButtons();
     toast(`Welcome back to ${companyName}. Paused: press space or 2 to 5 to let time run.`, false, 6000);

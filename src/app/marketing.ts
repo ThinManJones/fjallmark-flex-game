@@ -49,3 +49,15 @@ export function marketingSheet(s: Snapshot, town: string): string {
   return `<h2>${icon('town')}Marketing in ${esc(name)}</h2><p class="lede">Each option pulls a different lever, so pick the town where it pays.</p>
     <div class="mstat">${status.map((x) => `<span>${x}</span>`).join('')}</div>${cards}`;
 }
+
+/** One marketing option as a full-width action row for the town view: what it does, what is running, and its price. */
+export function marketingAction(s: Snapshot, town: string, k: MarketingKind): string {
+  const m = s.player.marketing?.[town]; if (!m || !s.player.manual) return '';
+  const M = MARKETING[k]; const o = m.options[k];
+  const running = k === 'doors' ? m.doors > 0 : k === 'meeting' ? m.loyalUntil > s.hour : k === 'sponsor' ? m.brandUntil > s.hour : false;
+  const status = running ? (k === 'doors' ? `${m.doors} extra visits left this month` : `running until ${when(k === 'meeting' ? m.loyalUntil : m.brandUntil)}`) : '';
+  const why = o.block === 'used recently' ? `again ${when(o.nextHour)}` : o.block;
+  const confirm = `${M.label} in ${TOWNS.find((t) => t.id === town)?.name ?? town} for ${money(o.cost)}: ${M.effect}`;
+  return `<div class="tvact${running ? ' on' : ''}">${icon(ICON[k], 'aico')}<div><b>${esc(M.label)}</b><p>${esc(M.effect)}</p>${status ? `<span class="pos">${esc(status)}</span>` : ''}</div>
+    <button class="mkb" data-act="market:${town}:${k}" ${o.block ? 'disabled' : ''} data-risk="${esc(confirm)}">${o.block ? esc(why) : `<b>${k === 'partner' ? 'Start' : k === 'doors' ? 'Send' : k === 'meeting' ? 'Hold' : 'Sponsor'}</b><small>${money(o.cost)}</small>`}</button></div>`;
+}
