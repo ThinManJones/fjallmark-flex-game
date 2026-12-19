@@ -1,0 +1,43 @@
+// The do-it-yourself qualification job: a framed dialog that hosts one mini game (the meter wiring at an industrial site,
+// the activation test at a freezer warehouse), then shows how it went and sends the score to the sim.
+import type { Incident } from '../sim/data.ts';
+import { QUALJOB } from '../sim/data.ts';
+import { activationGame } from './qualActivation.ts';
+import { meterGame } from './qualMeter.ts';
+import { esc, icon, money } from './ui.ts';
+import './qualgame.css';
+
+export interface QualDialog { open(inc: Incident, save: number): void; isOpen(): boolean }
+
+export function createQualGame(answer: (id: number, choice: 'diy' | 'installer', score?: number) => void): QualDialog {
+  const root = document.createElement('div'); root.id = 'qualgame'; root.className = 'modal'; document.body.appendChild(root);
+  let inc: Incident | null = null; let stop: (() => void) | null = null; let result: { score: number; note: string } | null = null; let save = 0;
+  const close = (): void => { stop?.(); stop = null; inc = null; result = null; root.classList.remove('open'); root.innerHTML = ''; };
+  const send = (choice: 'diy' | 'installer'): void => { if (!inc) return; const id = inc.id, sc = result?.score; close(); answer(id, choice, choice === 'diy' ? sc : undefined); };
+  const verdict = (score: number): { cls: string; head: string; line: string } => score >= QUALJOB.clean
+    ? { cls: 'good', head: 'Clean job', line: `The test passes and you keep ${money(save)} of the fee.` }
+    : score >= QUALJOB.pass ? { cls: 'mid', head: 'It will do', line: `The test passes after some fiddling. You keep ${money(Math.round(save / 2000) * 1000)}.` }
+    : { cls: 'bad', head: 'Botched', line: `The test fails. ${inc?.game === 'meter' ? 'The installer' : 'The test firm'} comes after all, and the retest takes two months.` };
+  function finish(score: number, note: string): void {
+    if (!inc) return; result = { score, note }; const v = verdict(score);
+    const end = root.querySelector<HTMLElement>('.qg-end')!; end.className = `qg-end ${v.cls}`;
+    end.innerHTML = `<div class="qg-score"><i></i><span><b>${v.head}</b>${esc(note)}</span></div><div class="qg-line">${esc(v.line)}</div><button class="go" data-qg="done">Continue</button>`;
+  }
+  root.addEventListener('pointerdown', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-qg]'); if (!b) return; e.stopPropagation();
+    if (b.dataset.qg === 'done') send('diy'); else if (b.dataset.qg === 'installer') send('installer');
+  });
+  window.addEventListener('keydown', (e) => { if (inc && e.key === 'Escape') { e.stopImmediatePropagation(); if (result) send('diy'); else send('installer'); } }, true);
+  return {
+    isOpen: () => !!inc,
+    open(i, s) {
+      close(); inc = i; save = s; const meter = i.game === 'meter';
+      root.innerHTML = `<div class="sheet qg"><div class="qg-head"><span class="qg-ico">${icon(meter ? 'wrench' : 'freezer')}</span><div><em>${meter ? 'Fit the meter yourselves' : 'Run the test yourselves'} · up to ${money(s)} to keep</em><h2>${esc(i.site ?? '')}</h2></div>
+        <button class="qg-out" data-qg="installer" title="Leave it to the professionals; the test goes as usual">${icon('x')}<span>${meter ? 'Call the installer' : 'Call the test firm'}</span></button></div>
+        <div class="qg-host"></div><div class="qg-end"></div></div>`;
+      root.classList.add('open');
+      const host = root.querySelector<HTMLElement>('.qg-host')!;
+      stop = (meter ? meterGame : activationGame)(host, { site: i.site ?? '', contact: i.contact ?? '', mw: i.mw ?? 1, seed: i.id * 977 + (i.signed ?? 0), done: finish });
+    },
+  };
+}

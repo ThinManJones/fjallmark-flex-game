@@ -25,7 +25,7 @@ export type Action =
   | { type: 'research'; id: ResearchId }
   | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
   | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> }
-  | { type: 'respond'; id: number; choice: string }
+  | { type: 'respond'; id: number; choice: string; /** A mini game's result, 0..1 (qualification jobs). */ score?: number }
   | { type: 'autoAssign'; on: boolean }
   | { type: 'takeover'; target: string }
   | { type: 'lobby'; reform: D.ReformId; direction: 'faster' | 'slower' }
@@ -108,7 +108,7 @@ export interface Company {
   ease: { income: number; events: number; credit: number; fees: number };
   bot?: Bot;
 }
-export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean; /** Sites or batteries that are out of service and come back at readyHour. */ repair?: boolean; /** Comes back without a line in the dispatches. */ quiet?: boolean }
+export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean; /** The named site it was signed at (pitches). */ slot?: number; /** The do-it-yourself question was settled. */ qual?: boolean; /** Sites or batteries that are out of service and come back at readyHour. */ repair?: boolean; /** Comes back without a line in the dispatches. */ quiet?: boolean }
 export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: number; cash?: number; aggression?: number; wageFactor?: number; /** Difficulty levers; left out, everything is at medium. */ ease?: Partial<D.Ease> }
 /** A market reform as everyone sees it: the real month stays with the regulator. */
 export interface ReformView { id: D.ReformId; name: string; expectedYear: number; opened: boolean; openedAt?: string }
@@ -187,7 +187,7 @@ export class Simulation {
   mapSeed = 0;
   constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean; /** Newcomers that may replace fallen rivals from 2019 on. */ entrants?: EntrantSpec[] }) {
     Object.defineProperty(this, 'entrantPool', { value: opts.entrants ?? [], enumerable: false });
-    this.seed = opts.seed; this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7); this.pitchRng = new Rng(opts.seed * 49979687 + 17);
+    this.seed = opts.seed; this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7); this.pitchRng = new Rng(opts.seed * 49979687 + 17); this.qualRng = new Rng(opts.seed * 15485863 + 29);
     // Reforms added after the first two draw from their own generators, so earlier games keep their dates and their luck.
     this.reformMonth = Object.fromEntries(D.REFORM_IDS.map((id, i) => [id, D.REFORMS[id].baseYear * 12 + (opts.varyReforms ? Math.round(((i < 2 ? this.policyRng : new Rng(opts.seed * 15485863 + 29 + i)).next() * 2 - 1) * D.LOBBY.spreadMonths) : 0)])) as Record<D.ReformId, number>;
     this.towns = D.TOWNS.map((spec) => ({ spec, limitMw: spec.limitMw, demandMw: 0, seasonMaxLoading: 0, marketOpen: false, needMw: 0, dayMax: 0, prevDayMax: 0, alloc: {}, paid: {}, budgetMwh: {}, callsToday: 0, activeNow: false, stress: spec.peakMw / spec.limitMw, yearMax: 0, unservedHoursYear: 0, overloadHoursYear: 0 }));
@@ -196,7 +196,7 @@ export class Simulation {
         id: c.id, name: c.name, cash: c.cash ?? c.ease?.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, team: [], candidates: [], payFrozen: false, backPay: 0, frozenMonths: 0, startYear: c.startYear ?? D.START_YEAR,
         holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
         ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
-        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9, raise: 0, chance: 0 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
+        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9, raise: 0, chance: 0, qual: -1e9 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
         assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
         assignNext: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])), assigned: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])),
         bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
@@ -266,7 +266,7 @@ export class Simulation {
   // ---------- the team ----------
   private peopleRng: Rng; private memberSeq = 0;
   /** Pitches have their own dice, so a person's visits never change the rest of the game's luck. */
-  private pitchRng: Rng;
+  private pitchRng: Rng; private qualRng: Rng;
   headcount(c: Company): number { return c.staff + c.team.length; }
   /** How much portfolio the team can look after, in all-rounders. */
   opsCap(c: Company): number { return c.staff + c.team.reduce((n, m) => n + m.ops, 0); }
@@ -678,7 +678,7 @@ export class Simulation {
         const fee = this.signingFee(c, a.town, a.asset);
         c.cash -= fee; this.book(c, 'recruit', -fee); mem.last = 'yes'; mem.signedHour = this.hour; delete mem.coolUntil;
         this.reconcileSlots(this.town(a.town));
-        c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + this.leadMonthsFor(c, a.asset) * 730 });
+        c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + this.leadMonthsFor(c, a.asset) * 730, slot: a.slot });
         this.town(a.town).slots![a.asset]![a.slot] = c.id;
         this.say('company', `${who.name} signs with ${c.name}. ${first}: "Let's do it."`);
       } else if ((r - odds) / (1 - odds) < P.laterShare) {
@@ -717,7 +717,7 @@ export class Simulation {
       this.say('company', `${c.name} ends ${n === 1 ? 'a contract' : n + ' contracts'} (${spec.label.replace(/ \(.*/, '').toLowerCase()}) in ${this.town(a.town).spec.name}.`);
       return true;
     }
-    if (a.type === 'respond') return this.respond(c, a.id, a.choice);
+    if (a.type === 'respond') return this.respond(c, a.id, a.choice, a.score);
     if (a.type === 'takeover') {
       const target = this.companies.find((x) => x.id === a.target);
       if (!target || target === c || !this.active(target)) return false;
@@ -942,6 +942,41 @@ export class Simulation {
     this.say('ops', `${inc.title}. ${inc.text}`);
     return inc;
   }
+  /** A new site asks whether you will fit the meter and run the test yourselves. Holds the group until answered. */
+  private raiseQual(c: Company, p: Pending): void {
+    const Q = D.QUALJOB; const t = this.town(p.town).spec; const a = p.asset as SiteAsset;
+    const who = p.slot !== undefined ? prospect(p.town, a, p.slot) : undefined;
+    const site = who?.name ?? `${p.count === 1 ? 'The new' : `${p.count} new`} ${this.short(a, p.count)} in ${t.name}`; const contact = who?.contact.split(' ')[0] ?? 'The site manager';
+    const save = Math.round((Q.save[a] * p.count * c.ease.fees) / 1000) * 1000; const meter = a === 'industry';
+    const fail = Math.round(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1) * 100);
+    const deadlineHour = this.hour + D.OPS.deadlineHours;
+    const inc: Incident = { id: ++this.incidentSeq, kind: 'qual', startHour: this.hour, deadlineHour, town: p.town, asset: a, count: p.count, mw: D.ASSETS[a].mw * p.count, site, contact, game: meter ? 'meter' : 'activation', signed: p.startHour, pay: save, tone: 'chance',
+      who: { icon: meter ? 'wrench' : 'freezer', label: who ? `${who.contact}, ${who.role}` : `${site}` },
+      quote: meter ? 'The old meter came off this morning. Your installer or your own hands, it is up to you.' : 'The grid operator wants its activation test this week. Will you run it, or send the test firm?',
+      title: meter ? `Meter to fit at ${site}` : `Activation test at ${site}`,
+      text: meter ? `${site} in ${t.name} is ready for its meter and prequalification test. Fit the meter yourselves and keep up to ${this.kkr(save)} of the fee.` : `${site} in ${t.name} is ready for its prequalification test. Run the activation yourselves and keep up to ${this.kkr(save)} of the fee.`,
+      options: [
+        { key: 'installer', label: meter ? 'Book the meter installer' : 'Send the test firm', detail: `Already paid for in the signing fee. The test goes as usual: about ${fail}% of tests fail and need a retest.`, fallback: true },
+        { key: 'diy', label: meter ? 'Wire the meter yourselves' : 'Run the test yourselves', detail: `Keep ${this.kkr(save)} for a clean job, half for a fiddly one; a clean job passes for sure. Botch it and the test fails (retest ${D.QUALIFY.retestMonths} months).` } ] };
+    p.qual = true; p.readyHour = deadlineHour + 24;
+    c.incidents.push(inc); c.ops.last.qual = this.hour; c.stats.incidents++;
+    this.say('ops', `${inc.title}. ${inc.text}`);
+  }
+  private respondQual(c: Company, inc: Incident, choice: string, score?: number): boolean {
+    const Q = D.QUALJOB; c.incidents = c.incidents.filter((i) => i !== inc);
+    const p = c.pipeline.find((q) => !q.repair && q.town === inc.town && q.asset === inc.asset && q.startHour === inc.signed); if (!p) return true;
+    const site = inc.site ?? 'the site'; p.readyHour = this.hour;
+    if (choice !== 'diy') { this.say('ops', inc.game === 'meter' ? `The installer fits the meter at ${site}. The test is booked.` : `The test firm runs the activation at ${site}.`); return true; }
+    const sc = clamp(score ?? 0, 0, 1); const save = Math.round((Q.save[inc.asset!] * (inc.count ?? 1) * c.ease.fees) / 1000) * 1000;
+    if (sc >= Q.pass) {
+      const kept = sc >= Q.clean ? save : Math.round(save / 2000) * 1000; c.cash += kept; this.book(c, 'recruit', kept); p.retested = true; this.outTone = 'good';
+      this.say('ops', sc >= Q.clean ? `Clean job at ${site}: the test passes and you keep ${this.kkr(kept)} of the fee.` : `It took some fiddling at ${site}, but the test passes. You keep ${this.kkr(kept)} of the fee.`);
+    } else {
+      p.retested = true; p.readyHour = this.hour + D.QUALIFY.retestMonths * 730; this.outTone = 'bad';
+      this.say('ops', `Botched at ${site}: the test fails. The retest takes ${D.QUALIFY.retestMonths} months and ${inc.game === 'meter' ? 'the installer' : 'the test firm'} comes after all.`);
+    }
+    return true;
+  }
   private respondBid(c: Company, inc: Incident, choice: string): boolean {
     const rival = this.companies.filter((x) => x !== c && this.active(x)).sort((x, y) => y.cash - x.cash)[0];
     c.incidents = c.incidents.filter((i) => i !== inc);
@@ -961,15 +996,16 @@ export class Simulation {
     return true;
   }
   private outTone: D.Outcome['tone'] = 'plain';
-  private respond(c: Company, id: number, choice: string): boolean {
+  private respond(c: Company, id: number, choice: string, score?: number): boolean {
     const inc = c.incidents.find((i) => i.id === id); const opt = inc?.options.find((o) => o.key === choice); const n = this.events.length; this.outTone = 'plain';
-    if (!inc || !opt || !this.respondTo(c, inc, opt, choice)) return false;
+    if (!inc || !opt || !this.respondTo(c, inc, opt, choice, score)) return false;
     c.outcome = { id: inc.id, title: inc.title, choice: opt.label, text: this.events.slice(n).map((e) => e.text).join(' '), tone: this.outTone, ...(inc.who ? { who: inc.who } : {}) };
     return true;
   }
-  private respondTo(c: Company, inc: Incident, opt: D.IncidentOption, choice: string): boolean {
+  private respondTo(c: Company, inc: Incident, opt: D.IncidentOption, choice: string, score?: number): boolean {
     this.easeNow = c.ease.events;
     if (inc.kind === 'bid') return this.respondBid(c, inc, choice);
+    if (inc.kind === 'qual') return this.respondQual(c, inc, choice, score);
     const O = D.OPS; const cost = opt.cost ?? 0;
     if (cost && c.cash - cost < -this.creditLimit(c)) return false;
     c.incidents = c.incidents.filter((i) => i !== inc);
@@ -1174,6 +1210,10 @@ export class Simulation {
         if (p.readyHour > this.hour) { still.push(p); continue; }
         const name = this.town(p.town).spec.name; const label = D.ASSETS[p.asset].label.replace(/ \(.*/, '').toLowerCase();
         if (p.repair) { c.holdings[p.town][p.asset] += p.count; if (!c.bot && !p.quiet) this.say('ops', `${p.count === 1 ? 'The' : 'The ' + p.count} ${label}${p.count === 1 ? '' : 's'} in ${name} ${p.count === 1 ? 'is' : 'are'} back in service.`); continue; }
+        if (!c.bot && !p.qual && !p.retested && (p.asset === 'industry' || p.asset === 'freezer') && this.hour > (c.ops.last.qual ?? -1e9)) {
+          p.qual = true;
+          if (!c.incidents.length && this.qualRng.chance(D.QUALJOB.chance[p.asset])) { this.raiseQual(c, p); still.push(p); continue; }
+        }
         if (p.asset !== 'battery' && !p.retested && this.rng.chance(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1) * (this.branded(c, p.town) ? D.MARKETING_EFFECT.brandTests : 1))) {
           p.retested = true; p.readyHour = this.hour + D.QUALIFY.retestMonths * 730; still.push(p);
           if (!c.bot) this.say('company', `The ${label} in ${name} failed its prequalification test. A retest takes ${D.QUALIFY.retestMonths} months.`);

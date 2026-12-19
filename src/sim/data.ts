@@ -110,6 +110,12 @@ export const leadMonths = (asset: AssetType, year: number): number =>
   asset === 'battery' ? (year < 2020 ? 12 : 9) : { industry: 6, freezer: 3, heatpump: 4, ev: 3 }[asset] - (year >= 2020 ? 1 : 0);
 /** Chance that the prequalification test fails once, which costs a retest. */
 export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
+/**
+ * Now and then a new industrial site or freezer warehouse asks whether you will fit the meter and run the test yourselves
+ * (hand-run company only). Doing it saves part of the signing fee: all of it for a clean job, half for a fiddly one; a botched
+ * job fails the test. Scores come from the mini games in the browser (0..1).
+ */
+export const QUALJOB = { chance: { industry: 0.5, freezer: 0.35 } as Record<string, number>, save: { industry: 120_000, freezer: 20_000 } as Record<string, number>, clean: 0.75, pass: 0.4 };
 
 /** Local flexibility market. krPerMwSeason is the tender ceiling (WIKI: 236,000 SEK/MW/season was a typical cleared price); 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
 /** tariffKeep: a group called at the town's peak also trims its customer's own peak, so it keeps part of the tariff saving (more with the optimizer). */
@@ -329,7 +335,7 @@ export const CLAWBACK = { chance: 0.4, share: [0.1, 0.3] as [number, number], mi
   reasons: ['the meters could not tell the response from the ordinary swings in load', 'the baseline was set from too few days', 'the rebound after each activation was counted against the delivery', 'two sites behind one meter were paid as if each had delivered'] };
 /** How much milder a delivery audit is for a company with verified baselines. */
 export const AUDIT_WITH_BASELINE = { costFactor: 0.35, luck: 0.85, outFactor: 0.33 };
-export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid' | 'raise' | 'chance';
+export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid' | 'raise' | 'chance' | 'qual';
 /** odds: chance in 100 that an uncertain option goes well. needs: the team role that opened or improved the option. */
 export interface IncidentOption { key: string; label: string; detail: string; cost?: number; odds?: number; needs?: Role; /** Taken if the deadline passes without an answer. */ fallback?: boolean }
 /** Who brings the matter to the company: a kind of person, never a named one. */
@@ -337,7 +343,7 @@ export interface Speaker { icon: string; label: string }
 /** What came of the last decision. */
 export interface Outcome { id: number; title: string; choice: string; text: string; tone: 'good' | 'bad' | 'plain'; who?: Speaker }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
-export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; /** Who speaks, what they say, and whether it is a threat, an opening or a staff matter. */ who?: Speaker; quote?: string; tone?: 'threat' | 'chance' | 'people'; /** The employee a raise request is about. */ member?: number; /** Points added to the odds because someone on the team helps. */ boost?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; /** Who speaks, what they say, and whether it is a threat, an opening or a staff matter. */ who?: Speaker; quote?: string; tone?: 'threat' | 'chance' | 'people'; /** The employee a raise request is about. */ member?: number; /** A qualification job: the site, its contact, which mini game, and when the contract was signed (finds the pending group). */ site?: string; contact?: string; game?: 'meter' | 'activation'; signed?: number; /** Points added to the odds because someone on the team helps. */ boost?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
 
 /** What one answer to a dilemma does. Costs are months of the company's average income, never below floor (kr). */
 export interface Effect { costMonths?: number; floor?: number; /** Customers of the affected group that leave for good. */ loseSites?: number;

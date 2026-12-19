@@ -7,7 +7,7 @@ import { loadGame, saveGame } from '../src/sim/save.ts';
 /** A hand-run company with money, no surprise events, in 2018 when batteries are on sale. */
 const at2018 = (seed = 3) => {
   const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 60_000_000 }] });
-  const calm = () => { for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 }; };
+  const calm = () => { for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 }; };
   calm(); while (sim.year < 2018) { sim.step(); sim.companies[0].cash = 60_000_000; sim.companies[0].incidents = []; }
   return sim;
 };

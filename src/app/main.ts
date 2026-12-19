@@ -15,6 +15,7 @@ import type { SaveMessage } from './protocol.ts';
 import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
+import { createQualGame } from './qualgame.ts';
 import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge } from './ui.ts';
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts';
@@ -36,7 +37,7 @@ const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSe
 const guide = createGuide();
 /** Income and news rising from the towns on the map. */
 const floaters = createFloaters($('map'), (id) => map.screenOf(id), () => speed, () => sound.play('coin'));
-const scores = createScores(); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send); const goals = sheet('goals', (s) => goalsSheet(s), () => {});
+const scores = createScores(); const qualGame = createQualGame((id, choice, score) => send({ type: 'act', action: { type: 'respond', id, choice, ...(score !== undefined ? { score } : {}) } })); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send); const goals = sheet('goals', (s) => goalsSheet(s), () => {});
 let towns: ReturnType<typeof createTowns>; let bell: ReturnType<typeof createBell>;
 /** Cash at each month start, for the sparkline in the company view. */
 let hist: { k: number; cash: number }[] = [];
@@ -99,7 +100,7 @@ function buildChrome(): void {
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
   alerts.addEventListener('pointerdown', (e) => {
     if ((e.target as HTMLElement).closest('button[data-out]')) { e.stopPropagation(); outcomeSeen = snap?.player.outcome?.id ?? outcomeSeen; alertsKey = ''; if (snap) { renderAlerts(snap); resumeIfClear(snap); } return; }
-    const bi = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-inc]'); if (bi && !bi.disabled) { e.stopPropagation(); const [id, choice] = bi.dataset.inc!.split(':'); send({ type: 'act', action: { type: 'respond', id: Number(id), choice } }); return; }
+    const bi = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-inc]'); if (bi && !bi.disabled) { e.stopPropagation(); const [id, choice] = bi.dataset.inc!.split(':'); const qi = snap?.player.incidents.find((x) => x.id === Number(id)); if (qi?.kind === 'qual' && choice === 'diy') { qualGame.open(qi, qi.pay ?? 0); return; } send({ type: 'act', action: { type: 'respond', id: Number(id), choice } }); return; }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-neg]'); if (!b || b.disabled) return; e.stopPropagation();
     const [id, choice] = b.dataset.neg!.split(':');
     send({ type: 'act', action: { type: 'negotiate', id: Number(id), choice: choice as 'bonus' | 'talk' | 'release' } });
@@ -114,7 +115,7 @@ function buildChrome(): void {
   $('scores-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); scores.open(); });
   $('menu-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('open'); $('menu-btn').classList.toggle('on', menu.classList.contains('open')); });
   window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu, #menu-btn')) { menu.className = ''; $('menu-btn').classList.remove('on'); } });
-  window.addEventListener('keydown', (e) => { const t = e.target as HTMLElement; if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (document.getElementById('intro')) return; const n = Number(e.key); if (n >= 1 && n <= SPEEDS.length && !e.ctrlKey && !e.metaKey && !e.altKey) { speed = SPEEDS[n - 1][1]; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); return; } if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
+  window.addEventListener('keydown', (e) => { const t = e.target as HTMLElement; if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return; if (document.getElementById('intro') || qualGame.isOpen()) return; const n = Number(e.key); if (n >= 1 && n <= SPEEDS.length && !e.ctrlKey && !e.metaKey && !e.altKey) { speed = SPEEDS[n - 1][1]; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); return; } if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) { e.preventDefault(); speed = speed ? 0 : 168; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); } });
   $('guide-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); guide.toggle(); });
   $('finance-btn').addEventListener('click', () => { financeOpen = !financeOpen; renderFinance(); });
   $('markets-btn').addEventListener('click', () => { markets.toggle(); if (snap) markets.update(snap); });

@@ -5,7 +5,7 @@ import { Simulation } from '../src/sim/sim.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 
 /** A hand-run company with money and no surprise events. */
-const fresh = (seed = 3) => { const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 20_000_000 }, { id: 'fjordflex', name: 'Fjordflex' }] }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 }; sim.step(); return sim; };
+const fresh = (seed = 3) => { const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 20_000_000 }, { id: 'fjordflex', name: 'Fjordflex' }] }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 }; sim.step(); return sim; };
 
 test('marketing: door-to-door signs beyond the team in that town only, and is used first', () => {
   const sim = fresh(); const me = sim.companies[0]; const cap = sim.signCap(me);
