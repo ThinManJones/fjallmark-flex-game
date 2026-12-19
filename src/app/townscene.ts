@@ -1044,6 +1044,7 @@ export class TownScene {
     }
     for (const l of this.layout.lots) this.drawLot(l, this.state.lots[l.id]);
     this.drawFocus();
+    for (const l of this.layout.lots) this.drawBadge(l, this.state.lots[l.id]);
     g.restore();
     // Soft edges into the chrome.
     g.setTransform(dpr, 0, 0, dpr, 0, 0); const W = this.fit.w, H = this.fit.h, e = 46;
@@ -1079,12 +1080,23 @@ export class TownScene {
     if (this.selected === l.id) {
       const o = 4 * u; g.strokeStyle = '#f0c36c'; g.lineWidth = 2.4 * u; g.setLineDash([8 * u, 5 * u]); g.lineDashOffset = -this.t * 10 * u; roundRect(g, x - o, y - o, w + 2 * o, h + 2 * o, r + o); g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
     }
-    if (st?.badge && !(l.kind === 'plot' && /^\d+$/.test(st.badge))) {
-      const bx = x + w - 3 * u, by = y + 3 * u; const text = st.badge; g.font = `600 ${12.5 * u}px 'Figtree', 'Segoe UI', system-ui, sans-serif`; const tw = Math.max(19 * u, g.measureText(text).width + 10 * u), bh = 19 * u;
-      g.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(g, bx - tw / 2 + u, by - bh / 2 + 2 * u, tw, bh, bh / 2); g.fill();
-      g.fillStyle = text === '!' ? '#e2a94b' : '#26373a'; roundRect(g, bx - tw / 2, by - bh / 2, tw, bh, bh / 2); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = u; g.stroke();
-      g.fillStyle = text === '!' ? '#1b1408' : '#f2eee4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, bx, by + 0.5);
-    }
+  }
+  /**
+   * A lot's badge ("!" = a customer asked you back; a number elsewhere) as a round gold token on the building's corner.
+   * Drawn after the focus veil and glow, so it is never washed out, at a size that reads at any zoom.
+   */
+  private drawBadge(l: Lot, st: LotState | undefined): void {
+    if (!st?.badge || (l.kind === 'plot' && /^\d+$/.test(st.badge))) return;
+    const g = this.g; const u = 1 / this.fit.s; const pad = 3 * u; const text = st.badge; const alert = text === '!';
+    const bh = 24 * u; g.font = `700 ${15 * u}px 'Figtree', 'Segoe UI', system-ui, sans-serif`; const tw = Math.max(bh, g.measureText(text).width + 12 * u);
+    const bx = l.x + l.w + pad - 2 * u, by = l.y - pad + 2 * u - (alert ? 1.5 * u * Math.sin(this.t * 3) : 0);
+    g.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(g, bx - tw / 2 + 1.5 * u, by - bh / 2 + 2.5 * u, tw, bh, bh / 2); g.fill();
+    if (alert) { const gr = g.createRadialGradient(bx - 3 * u, by - 4 * u, 1 * u, bx, by, bh * 0.7); gr.addColorStop(0, '#ffe7a8'); gr.addColorStop(0.55, '#f0c36c'); gr.addColorStop(1, '#a87a2c'); g.fillStyle = gr; }
+    else g.fillStyle = '#26373a';
+    roundRect(g, bx - tw / 2, by - bh / 2, tw, bh, bh / 2); g.fill();
+    g.strokeStyle = alert ? '#3a2a10' : 'rgba(255,255,255,0.7)'; g.lineWidth = 1.5 * u; g.stroke();
+    g.strokeStyle = 'rgba(255,248,225,0.55)'; g.lineWidth = 1 * u; roundRect(g, bx - tw / 2 + 2 * u, by - bh / 2 + 2 * u, tw - 4 * u, bh - 4 * u, bh / 2 - 2 * u); if (alert) g.stroke();
+    g.fillStyle = alert ? '#2a1c06' : '#f2eee4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, bx, by + 1 * u);
   }
   /**
    * The building in focus stands out: the rest of the town sinks under a soft veil, the building gets a warm glow and a
