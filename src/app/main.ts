@@ -371,11 +371,11 @@ function renderAlerts(s: Snapshot): void {
         return `<button data-inc="${i.id}:${o.key}" ${poor ? 'disabled' : ''}><span>${esc(o.label)}</span><span class="stakes">${stakes}</span><small>${esc(o.detail)}</small></button>`; }).join('')}</div></div>`; }).join('');
   const html = outHtml + incHtml + list.slice(0, 4).map((n) => {
     const A = ASSETS[n.asset]; const t = s.towns.find((x) => x.id === n.town)!; const name = TOWNS.find((x) => x.id === n.town)!.name;
-    const bonus = RETENTION.bonusShare * A.recruitCost; const days = Math.max(0, Math.ceil((n.deadlineHour - s.hour) / 24));
-    const chance = Math.min(0.95, RETENTION.talkChance[n.reason] + salesOdds(s)); const worth = t.estimate[n.asset];
+    const bonus = n.keep ?? RETENTION.bonusShare * A.recruitCost; const days = Math.max(0, Math.ceil((n.deadlineHour - s.hour) / 24));
+    const chance = Math.min(0.95, (n.talk ?? RETENTION.talkChance[n.reason]) + salesOdds(s)); const worth = t.estimate[n.asset];
     const poor = s.companies[0].cash - bonus < -p.creditLimit;
     return `<div class="alert"><b>${esc(s.companies.find((c) => c.id === n.rival)?.name ?? 'A rival')} is courting your ${short(A.label).toLowerCase()} in ${esc(name)}</b>
-      <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : 'They were offered a better share.'} ${A.mw} MW, worth ${perYear(worth)} here. ${days} days left.</small>
+      <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : (t.heat ?? 0) > 0.5 ? 'Flex pays well here now, and rivals bid high for customers.' : 'They were offered a better share.'} ${A.mw} MW, worth ${perYear(worth)} here. ${days} days left.</small>
       <div class="row"><button data-neg="${n.id}:bonus" ${poor ? 'disabled' : ''} title="They stay for certain.">Match offer · ${money(bonus)}</button><button data-neg="${n.id}:talk" title="Free, but it may fail and then they leave.">Talk ${oddsBar(chance)}</button><button data-neg="${n.id}:release" title="They move to the rival now, at no cost to you.">Let go</button></div></div>`;
   }).join('') + (list.length > 4 ? `<div class="alert more">and ${list.length - 4} more waiting</div>` : '');
   const key = (out ? 'o' + out.id : '') + incs.map((i) => 'i' + i.id).join(',') + list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);

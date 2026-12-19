@@ -34,7 +34,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
         holdings: Object.fromEntries(s.companies.map((c) => [c.id, { ...c.holdings[t.spec.id] }])),
         stress: t.stress, gridValue: s.gridValue(t.spec.id), goodwill: me.ops.goodwill[t.spec.id] ?? 0,
         estimate: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateYearly(t.spec.id, a, me)])) as Record<D.AssetType, number>,
-        estimateByProduct: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateByProduct(t.spec.id, a, me)])) as Record<D.AssetType, Record<D.Product, number | null>>,
+        heat: s.heat(t.spec.id), estimateByProduct: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.estimateByProduct(t.spec.id, a, me)])) as Record<D.AssetType, Record<D.Product, number | null>>,
         localCeiling: D.LOCAL_MARKET.krPerMwSeason, localAnnounced: !!t.announced, conditionalOffered: s.conditionalOffered(t.spec.id), conditionalMw: s.conditionalMw(t.spec.id),
         prospects: s.prospectList(me, t.spec.id), plots: s.plotView(me, t.spec.id),
         pendingMine: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.pending(me, a, t.spec.id)])) as Record<D.AssetType, number>,

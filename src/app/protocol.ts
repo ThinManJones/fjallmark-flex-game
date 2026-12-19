@@ -41,6 +41,7 @@ export interface TownSnap { /** The town's named customers, one per site, as the
   /** Rough net kr per year of one more site of each type here, at today's prices. */
   estimate: Record<AssetType, number>;
   /** Net kr per site per year for each product at today's prices; null when not eligible now. */
+  /** How hot flexibility is here, 0..1: keener customers, fiercer rivals. */ heat?: number;
   estimateByProduct: Record<AssetType, Record<Product, number | null>>;
   /** Ceiling price of the local market tender here, kr per MW per season. */
   localCeiling: number;

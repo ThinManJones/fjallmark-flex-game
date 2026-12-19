@@ -36,7 +36,7 @@ export type Action =
   | { type: 'pitch'; town: string; asset: SiteAsset; slot: number; angle: Care; /** The sales person who goes (Member id); left out, a founder or the door-to-door team goes. */ by?: number };
 
 /** A customer that has an offer from a rival and moves there at deadlineHour unless the company keeps it. 'fatigue': it was called so often that it is hard to persuade. */
-export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number }
+export interface Negotiation { id: number; town: string; asset: Exclude<AssetType, 'battery'>; rival: string; reason: 'offer' | 'fatigue'; calledHours: number; deadlineHour: number; /** What matching the offer costs, kr, and the chance that talking keeps them before sales help (hot towns: dearer, harder). */ keep?: number; talk?: number }
 
 export type Bot = (sim: Simulation, me: Company) => Action[];
 
@@ -501,11 +501,16 @@ export class Simulation {
     return clamp(this.baseOdds(c, townId, asset, slot, angle) + (m ? closeBonus(m, asset) : 0), D.PITCH.minYes, D.PITCH.maxYes);
   }
   /** The chance of a yes before the visitor's own skill, not clamped. */
+  /** How hot flexibility is in a town, 0..1: the year and last year's peak loading (see D.HEAT). */
+  heat(townId: string): number {
+    const H = D.HEAT; const t = this.town(townId);
+    return 0.5 * clamp((this.year - H.fromYear) / H.years, 0, 1) + 0.5 * clamp((t.stress - H.stressFrom) / H.stressSpan, 0, 1);
+  }
   baseOdds(c: Company, townId: string, asset: SiteAsset, slot: number, angle: Care): number {
     const P = D.PITCH; const mem = this.prospectMemory(c, townId, asset, slot); const row = this.slotOwners(townId, asset);
     const rivals = row.filter((id) => id && id !== c.id).length / Math.max(1, row.length);
     const p = (angle === prospect(townId, asset, slot).care ? P.right : P.wrong) + P.interestWeight * (mem.interest - P.startInterest) + P.goodwill * (c.ops.goodwill[townId] ?? 0)
-      + (this.loyal(c, townId) ? P.loyal : 0) + (this.branded(c, townId) ? P.branded : 0) - P.rivalPenalty * rivals;
+      + (this.loyal(c, townId) ? P.loyal : 0) + (this.branded(c, townId) ? P.branded : 0) - P.rivalPenalty * rivals + D.HEAT.pitch * this.heat(townId);
     return p;
   }
   /** Why the company cannot pitch to this customer now, or '' if it can. */
@@ -723,13 +728,13 @@ export class Simulation {
       const i = c.negotiations.findIndex((n) => n.id === a.id); if (i < 0) return false;
       const n = c.negotiations[i]; const name = this.town(n.town).spec.name; const label = D.ASSETS[n.asset].label.replace(/ \(.*/, '').toLowerCase();
       if (a.choice === 'bonus') {
-        const cost = D.RETENTION.bonusShare * D.ASSETS[n.asset].recruitCost;
+        const cost = n.keep ?? D.RETENTION.bonusShare * D.ASSETS[n.asset].recruitCost;
         if (c.cash - cost < -this.creditLimit(c)) return false;
         c.cash -= cost; this.book(c, 'recruit', -cost); c.negotiations.splice(i, 1);
         this.say('company', `The ${label} in ${name} stays with you after you matched the offer.`); return true;
       }
       c.negotiations.splice(i, 1);
-      if (a.choice === 'talk' && this.rng.chance(Math.min(0.95, D.RETENTION.talkChance[n.reason] + this.salesOdds(c) + (this.loyal(c, n.town) ? D.MARKETING_EFFECT.loyalTalk : 0)))) { this.say('company', `You talked the ${label} in ${name} into staying.`); return true; }
+      if (a.choice === 'talk' && this.rng.chance(Math.min(0.95, (n.talk ?? D.RETENTION.talkChance[n.reason]) + this.salesOdds(c) + (this.loyal(c, n.town) ? D.MARKETING_EFFECT.loyalTalk : 0)))) { this.say('company', `You talked the ${label} in ${name} into staying.`); return true; }
       this.leave(c, n, a.choice === 'talk' ? 'The talks failed.' : 'You let them go.'); return true;
     }
     if (a.type === 'poach') {
@@ -1650,7 +1655,7 @@ export class Simulation {
       for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
         if (a === 'battery') continue;
         // A town meeting keeps a hand-run company's customers there loyal: rivals get through far less often.
-        const p = (D.CHURN.basePerMonth + D.CHURN.perActivationHour * c.fatigue[a]) * (this.loyal(c, t.id) ? D.MARKETING_EFFECT.loyalOffers : 1);
+        const p = (D.CHURN.basePerMonth + D.CHURN.perActivationHour * c.fatigue[a]) * (this.loyal(c, t.id) ? D.MARKETING_EFFECT.loyalOffers : 1) * (c.bot ? 1 : 1 + D.HEAT.offers * this.heat(t.id));
         let n = c.holdings[t.id][a];
         for (let i = c.holdings[t.id][a]; i > 0; i--) if (this.rng.chance(p)) n--;
         const lost = c.holdings[t.id][a] - n;
@@ -1661,7 +1666,8 @@ export class Simulation {
           const already = c.negotiations.filter((x) => x.town === t.id && x.asset === a).length;
           for (let k = 0; k < Math.min(lost, n - already); k++) {
             const rival = this.courtingRival(c); if (!rival) break;
-            c.negotiations.push({ id: ++this.negotiationSeq, town: t.id, asset: a, rival: rival.id, reason: tired ? 'fatigue' : 'offer', calledHours: Math.round(c.fatigue[a]), deadlineHour: this.hour + D.RETENTION.noticeMonths * 730 });
+            c.negotiations.push({ id: ++this.negotiationSeq, town: t.id, asset: a, rival: rival.id, reason: tired ? 'fatigue' : 'offer', calledHours: Math.round(c.fatigue[a]), deadlineHour: this.hour + D.RETENTION.noticeMonths * 730,
+              keep: Math.round((D.RETENTION.bonusShare * D.ASSETS[a].recruitCost * (1 + D.HEAT.keepCost * this.heat(t.id))) / 1000) * 1000, talk: Math.max(0.05, D.RETENTION.talkChance[tired ? 'fatigue' : 'offer'] - D.HEAT.talk * this.heat(t.id)) });
             this.say('loss', `${rival.name} has offered your ${D.ASSETS[a].label.replace(/ \(.*/, '').toLowerCase()} in ${t.name} a better deal. ${tired ? `It was called ${Math.round(c.fatigue[a])} hours this month and is tempted.` : ''} You have a month to respond.`);
           }
         }
