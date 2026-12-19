@@ -8,7 +8,7 @@ import { salesEdge } from '../sim/staff.ts';
 loadTerrain();
 import { initTooltips } from './tooltip.ts'; initTooltips(); // every hover hint as a game plaque, never the browser's own
 import { initSound, sound, TRACKS } from './sound.ts';
-import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
+import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, MODULE_MW, MODULES_PER_MW, leadMonths } from '../sim/data.ts';
 import type { AssetType, Difficulty, MarketingKind } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { PLAYER_BOTS } from '../sim/bots.ts';
@@ -21,7 +21,7 @@ import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 import { createQualGame } from './qualgame.ts';
-import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, oddsBar, pips, roleBadge } from './ui.ts';
+import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, mwOf, oddsBar, pips, roleBadge } from './ui.ts';
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts';
 import { createFloaters } from './floaters.ts';
@@ -146,16 +146,16 @@ function buildChrome(): void {
     if (kind === 'pitch') { sound.play('click'); const by = b.dataset.act!.split(':')[5]; send({ type: 'act', action: { type: 'pitch', town: a, asset: b2 as 'industry', slot: Number(b3), angle: b.dataset.act!.split(':')[4] as 'savings', ...(by !== undefined ? { by: Number(by) } : {}) } }); return; }
     if (kind === 'dlg') { dlg = { kind: a as 'poach' | 'marketing', town: b2 }; renderTownDialog(); return; }
     const action: Action = kind === 'staff' ? { type: 'setStaff', staff: snap.player.staff + Number(a) }
-      : kind === 'battery' ? { type: 'buyBattery', town: a, count: 1, plot: b2 ? Number(b2) : undefined }
-      : kind === 'sell' ? { type: 'sellBattery', town: a, count: 1, plot: b2 ? Number(b2) : undefined }
+      : kind === 'battery' ? { type: 'buyBattery', town: a, count: b3 ? Number(b3) : MODULES_PER_MW, plot: b2 ? Number(b2) : undefined }
+      : kind === 'sell' ? { type: 'sellBattery', town: a, count: b3 ? Number(b3) : Math.min(MODULES_PER_MW, snap.towns.find((t) => t.id === a)?.holdings.player?.battery ?? 1), plot: b2 ? Number(b2) : undefined }
       : kind === 'release' ? { type: 'release', town: a, asset: b2 as 'industry', count: 1 }
       : kind === 'poach' ? { type: 'poach', from: b3, town: a, asset: b2 as 'industry' }
       : kind === 'market' ? { type: 'market', town: a, kind: b2 as MarketingKind }
       : { type: 'recruit', town: a, asset: b2 as 'industry', count: 1 };
     // An order that would take the company past its credit limit before it earns needs a second press.
     const risk = b.dataset.risk;
-    if (risk && armed !== b.dataset.act) { armed = b.dataset.act!; clearTimeout(armTimer); armTimer = window.setTimeout(() => { armed = ''; }, 6000); toast(risk + ' Press again to go ahead.', !b.classList.contains('mkb') && !b.hasAttribute('data-calm'), 6000); return; }
-    armed = '';
+    if (risk && armed !== b.dataset.act) { arm(b.dataset.act!, b.dataset.confirm ?? 'Press again to confirm'); clearTimeout(armTimer); armTimer = window.setTimeout(() => arm(''), 6000); toast(risk + ' Press again to go ahead.', !b.classList.contains('mkb') && !b.hasAttribute('data-calm'), 6000); return; }
+    arm('');
     send({ type: 'act', action });
   };
   $('postmortem').addEventListener('pointerdown', (e) => {
@@ -181,7 +181,14 @@ const dayLabel = (h: number) => { const d = Math.floor((h % 8760) / 24); const m
 const MONTH_FIRST = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 const readyLabel = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
 const perYear = (kr: number) => `<span class="${kr < 0 ? 'neg' : 'pos'}">≈ ${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}/yr</span>`;
-let armed = ''; let armTimer = 0; let wasBankrupt = false;
+let armed = ''; let armTimer = 0;
+/** The button waiting for its second press wears a gold "press again" face. Panels redraw several times a second, so the face is a
+ * style rule keyed to the button's action rather than a class on one element: it survives every redraw. */
+const armStyle = document.head.appendChild(document.createElement('style'));
+function arm(act: string, say = ''): void {
+  armed = act;
+  armStyle.textContent = act ? `[data-risk][data-act="${CSS.escape(act)}"] { position: relative; } [data-risk][data-act="${CSS.escape(act)}"]::after { content: ${JSON.stringify(say)}; } [data-risk][data-act="${CSS.escape(act)}"]::after { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 6px; text-align: center; line-height: 1.15; font-size: 13px; font-weight: 700; color: #1d1405; background: linear-gradient(180deg, #f6d48a, #c9953e); box-shadow: inset 0 0 0 1px #fff3, 0 0 12px #f0c36c88; border-radius: inherit; animation: armpulse .9s ease-in-out infinite alternate; pointer-events: none; }` : '';
+} let wasBankrupt = false;
 const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
 /** The company's result per month over roughly the last twelve months, without one-off signing and battery purchases. */
 function monthlyNet(s: Snapshot): number {
@@ -248,7 +255,7 @@ function announce(s: Snapshot): void {
   if (a.type === 'poach') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The offer could not be made.', !r.ok || /matched your offer/.test(e?.text ?? ''), 4500); return; }
   if (a.type === 'assign') { if (!r.ok) toast(`That group in ${town} cannot switch product now.`, true); return; }
   if (a.type === 'release') { toast(r.ok ? `Contract ended: ${short(ASSETS[a.asset].label)} in ${town}.` : 'The contract could not be ended.', !r.ok); return; }
-  if (a.type === 'sellBattery') { toast(r.ok ? `Battery sold in ${town} for ${money(s.player.batteryResale)}.` : 'The battery could not be sold.', !r.ok); return; }
+  if (a.type === 'sellBattery') { toast(r.ok ? `${mwOf(a.count)} of battery sold in ${town} for ${money(s.player.batteryResale * a.count * MODULE_MW)}.` : 'The battery could not be sold.', !r.ok); return; }
   if (a.type === 'recruit') toast(r.ok ? `Signed: ${short(ASSETS[a.asset].label)} in ${town}. Qualification and testing take ~${leadMonths(a.asset, s.year)} months.` : 'The contract could not be signed.', !r.ok);
   else { const e = s.events[s.events.length - 1]; toast(r.ok ? (a.plot !== undefined && e ? e.text : `Grid battery ordered for ${town}, delivery ~${leadMonths('battery', s.year)} months.`) : 'The battery could not be bought.', !r.ok); }
 }
@@ -259,6 +266,8 @@ const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : 
 function renderFinance(): void { drawFinance($('finance'), snap, financeOpen, renderFinance); }
 const gvClass = (v: number) => `gv${v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3}`;
 const result = (kr: number, blank = false) => (blank || Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : 'pos'}">${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}</td>`);
+/** Sites in a group: a battery of four modules is one site. */
+const siteN = (a: AssetType, n: number): number => (a === 'battery' ? Math.round((n / MODULES_PER_MW) * 100) / 100 : n);
 const releaseFee = (s: Snapshot, a: AssetType) => ASSETS[a].recruitCost * s.player.releaseFeeShare;
 /** Asset and portfolio overview: every town and asset type the player holds, worst performers first. */
 function renderPortfolio(): void {
@@ -268,7 +277,7 @@ function renderPortfolio(): void {
     const n = t.holdings.player?.[a] ?? 0; const pend = t.pendingMine[a] ?? 0; const f = p.perf?.[t.id]?.[a] ?? { thisYear: 0, lastYear: 0 };
     // Rank on last year's result per site; a group with no full year yet is ranked on the year so far.
     const basis = Math.abs(f.lastYear) >= 500 ? f.lastYear : f.thisYear;
-    return { t, a, n, pend, f, hasLast: Math.abs(f.lastYear) >= 500, rank: n ? basis / n : 0, name: TOWNS.find((x) => x.id === t.id)!.name };
+    return { t, a, n, pend, f, hasLast: Math.abs(f.lastYear) >= 500, rank: n ? basis / siteN(a, n) : 0, name: TOWNS.find((x) => x.id === t.id)!.name };
   })).filter((g) => g.n + g.pend > 0).sort((x, y) => (x.n ? 0 : 1) - (y.n ? 0 : 1) || x.rank - y.rank);
   const label = (a: AssetType) => (a === 'battery' ? 'Grid battery' : short(ASSETS[a].label));
   let body: string;
@@ -280,16 +289,16 @@ function renderPortfolio(): void {
     const verdict = running.length < 2 ? '' : `<div class="note">Best per site: <b class="pos">${label(best.a)} in ${esc(best.name)}</b> (${money(best.rank)} each). Worst: <b class="${worst.rank < 0 ? 'neg' : ''}">${label(worst.a)} in ${esc(worst.name)}</b> (${money(worst.rank)} each).</div>`;
     const rows = groups.map((g) => {
       const A = ASSETS[g.a]; const bat = g.a === 'battery';
-      const btn = bat ? `<button data-act="sell:${g.t.id}" ${g.n ? '' : 'disabled'}>${g.n ? `Sell · ${money(p.batteryResale)}` : 'on order'}</button>`
+      const btn = bat ? `<button data-act="sell:${g.t.id}" ${g.n ? '' : 'disabled'}>${g.n ? `Sell ${mwOf(Math.min(MODULES_PER_MW, g.n))} · ${money(p.batteryResale * Math.min(MODULES_PER_MW, g.n) * MODULE_MW)}` : 'on order'}</button>`
         : `<button data-act="release:${g.t.id}:${g.a}" ${g.n ? '' : 'disabled'}>${g.n ? `End contract · fee ${money(releaseFee(s, g.a))}` : 'in qualification'}</button>`;
-      return `<tr class="${g.n && g.rank < -500 ? 'loser' : g.n && g.rank > 500 ? 'winner' : ''}"><td>${esc(g.name)}</td><td class="l">${label(g.a)}</td><td>${g.n}${g.pend ? `<small> +${g.pend} ${bat ? 'on order' : 'in qualification'}</small><div class="pcell">${pipeFor(s, g.t.id, g.a).slice(0, 1).map((q) => pipeBar(q, s)).join('')}</div>` : ''}</td><td>${(g.n * A.mw).toFixed(1)}</td>
-        <td class="${gvClass(g.t.gridValue)}">${gvWord(g.t.gridValue)}</td>${result(g.f.lastYear, !g.hasLast)}${result(g.f.thisYear)}${result(g.t.estimate[g.a])}<td>${btn}</td></tr>`;
+      return `<tr class="${g.n && g.rank < -500 ? 'loser' : g.n && g.rank > 500 ? 'winner' : ''}"><td>${esc(g.name)}</td><td class="l">${label(g.a)}</td><td>${bat ? mwOf(g.n) : g.n}${g.pend ? `<small> +${bat ? mwOf(g.pend) : g.pend} ${bat ? 'on order' : 'in qualification'}</small><div class="pcell">${pipeFor(s, g.t.id, g.a).slice(0, 1).map((q) => pipeBar(q, s)).join('')}</div>` : ''}</td><td>${(g.n * A.mw).toFixed(1)}</td>
+        <td class="${gvClass(g.t.gridValue)}">${gvWord(g.t.gridValue)}</td>${result(g.f.lastYear, !g.hasLast)}${result(g.f.thisYear)}${result(g.t.estimate[g.a] * (bat ? MODULES_PER_MW : 1))}<td>${btn}</td></tr>`;
     }).join('');
     body = `<table class="totals"><tr><th>Asset type</th><th>Sites</th><th>MW</th><th>Result ${s.year - 1}</th><th>${s.year} so far</th></tr>
-      ${totals.map((x) => `<tr><td>${label(x.a)}</td><td>${x.n}${x.pend ? `<small> +${x.pend}</small>` : ''}</td><td>${(x.n * ASSETS[x.a].mw).toFixed(1)}</td>${result(x.last)}${result(x.now)}</tr>`).join('')}
-      <tr class="total"><td>All assets</td><td>${sum((x) => x.n)}</td><td>${sum((x) => x.n * ASSETS[x.a].mw).toFixed(1)}</td>${result(sum((x) => x.last))}${result(sum((x) => x.now))}</tr></table>${verdict}
+      ${totals.map((x) => `<tr><td>${label(x.a)}</td><td>${siteN(x.a, x.n)}${x.pend ? `<small> +${siteN(x.a, x.pend)}</small>` : ''}</td><td>${(x.n * ASSETS[x.a].mw).toFixed(1)}</td>${result(x.last)}${result(x.now)}</tr>`).join('')}
+      <tr class="total"><td>All assets</td><td>${sum((x) => siteN(x.a, x.n))}</td><td>${sum((x) => x.n * ASSETS[x.a].mw).toFixed(1)}</td>${result(sum((x) => x.last))}${result(sum((x) => x.now))}</tr></table>${verdict}
       <table class="groups"><tr><th>Town</th><th class="l">Asset</th><th>Sites</th><th>MW</th><th>Grid value</th><th>Result ${s.year - 1}</th><th>${s.year} so far</th><th>Expected / site / yr</th><th></th></tr>${rows}</table>
-      <div class="note">Results are income from all products minus penalties and running costs for that group; salaries and office are not included. Ending a contract costs ${(p.releaseFeeShare * 100).toFixed(0)}% of its signing cost. A used battery sells for ${money(p.batteryResale)} today.</div>`;
+      <div class="note">Results are income from all products minus penalties and running costs for that group; salaries and office are not included. Ending a contract costs ${(p.releaseFeeShare * 100).toFixed(0)}% of its signing cost. A used battery sells for ${money(p.batteryResale)} per MW today.</div>`;
   }
   el.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Assets and portfolio</h2><div class="note">Worst performers first.</div>${body}</div>`;
   el.querySelector('.sheet')!.scrollTop = scroll;
@@ -306,7 +315,7 @@ function renderTop(s: Snapshot): void {
   const me = s.companies[0];
   $('date').textContent = s.finished ? 'End of 2026' : `${s.day} ${MONTHS[s.month]} ${s.year}`;
   $('s-cash').textContent = me.bankrupt ? 'Bankrupt' : money(me.cash); $('s-cash').style.color = me.cash < 0 ? 'var(--red)' : '';
-  $('s-mw').textContent = `${me.mw.toFixed(1)} MW · ${me.sites} sites`;
+  $('s-mw').textContent = `${me.mw.toFixed(1)} MW · ${Math.round(me.sites)} sites`;
   // Research in the top bar: the running project with its progress, or how many are ready to start.
   const act = s.player.research?.active; const btn = $('research-btn');
   if (act && s.player.manual) {
@@ -403,7 +412,7 @@ function companyBlock(s: Snapshot): string {
     ${total ? `<div class="mixbar">${parts.map((x) => `<i style="width:${(x.v / total * 100).toFixed(1)}%;background:${x.c}" title="${x.l}: ${money(x.v)}"></i>`).join('')}</div><div class="mixkey">${[...parts].sort((a, b) => b.v - a.v).slice(0, 3).map((x) => `<span><i class="dot" style="background:${x.c}"></i>${x.l} ${Math.round(x.v / total * 100)}%</span>`).join('')}</div>` : '<div class="tw">No market income yet. Sign customers, then place them in Markets.</div>'}
     </div>`;
   const pipe = [...p.pipeline].sort((a, b) => a.readyHour - b.readyHour); const nx = pipe[0];
-  const pipeline = `<div class="card tile" data-act="portfolio" title="Open Assets"><div class="ctitle"><span>${icon('pipeline')}On the way</span><b>${pipe.length || ''}</b></div>${nx ? `<div class="kv pipe"><span>Next: ${nx.count > 1 ? nx.count + ' × ' : ''}${nx.asset === 'battery' ? 'Grid battery' : short(ASSETS[nx.asset].label)}, ${esc(TOWNS.find((t) => t.id === nx.town)!.name)}</span></div>${pipeBar(nx, s)}` : '<div class="tw">Nothing on order. Pick a town on the left to sign customers.</div>'}</div>`;
+  const pipeline = `<div class="card tile" data-act="portfolio" title="Open Assets"><div class="ctitle"><span>${icon('pipeline')}On the way</span><b>${pipe.length || ''}</b></div>${nx ? `<div class="kv pipe"><span>Next: ${nx.asset === 'battery' ? `Grid battery ${mwOf(nx.count)}` : `${nx.count > 1 ? nx.count + ' × ' : ''}${short(ASSETS[nx.asset].label)}`}, ${esc(TOWNS.find((t) => t.id === nx.town)!.name)}</span></div>${pipeBar(nx, s)}` : '<div class="tw">Nothing on order. Pick a town on the left to sign customers.</div>'}</div>`;
   return head + cash + goalsCard(s) + team + income + pipeline;
 }
 
@@ -483,10 +492,10 @@ function townSummary(s: Snapshot, townId: string): string {
     return `<button class="trow2${!ready && cool ? ' cool' : ''}" data-act="visit:${townId}:${a}" title="${esc(!ready && cool ? `Every free ${short(A.label).toLowerCase()} here has said no or asked you to wait. The first will see you again in ${readyLabel(next)}.` : `Open the town at a ${short(A.label).toLowerCase()}`)}">${icon(a, 'aico')}<span class="tn"><b>${short(A.label)}</b>${siteDots(mine[a], pend, free, total, cool)}</span>
       <span class="tv"><b class="${!ready ? '' : t.estimate[a] < 0 ? 'neg' : 'pos'}">${ready ? `${t.estimate[a] < 0 ? '−' : '+'}${money(Math.abs(t.estimate[a]))}/yr` : '–'}</b><small>${note}${mine[a] + pend ? ` · ${mine[a] + pend} yours` : ''}</small></span></button>`;
   };
-  const B = ASSETS.battery; const used = t.plots.reduce((n, p) => n + p.mine, 0); const room = t.plots.reduce((n, p) => n + p.cap, 0);
+  const B = ASSETS.battery; const used = t.plots.reduce((n, p) => n + p.mine, 0) * MODULE_MW; const room = t.plots.reduce((n, p) => n + p.cap, 0) * MODULE_MW;
   const battery = s.year < B.firstYear ? `<div class="trow2 off">${icon('battery', 'aico')}<b>Battery plots</b><span>from ${B.firstYear}</span></div>`
-    : `<button class="trow2" data-act="enter:${townId}:plot:${Math.max(0, t.plots.findIndex((x) => !x.block))}" title="Open the town at its battery plots">${icon('battery', 'aico')}<span class="tn"><b>Battery plots</b><small>${used} of ${room} places yours${coming(s, townId, 'battery')}</small></span>
-      <span class="tv"><b class="${t.estimate.battery < 0 ? 'neg' : 'pos'}">${t.estimate.battery < 0 ? '−' : '+'}${money(Math.abs(t.estimate.battery))}/yr</b><small>per battery</small></span></button>`;
+    : `<button class="trow2" data-act="enter:${townId}:plot:${Math.max(0, t.plots.findIndex((x) => !x.block))}" title="Open the town at its battery plots">${icon('battery', 'aico')}<span class="tn"><b>Battery plots</b><small>${+used.toFixed(2)} of ${room} MW yours${coming(s, townId, 'battery')}</small></span>
+      <span class="tv"><b class="${t.estimate.battery < 0 ? 'neg' : 'pos'}">${t.estimate.battery < 0 ? '−' : '+'}${money(Math.abs(t.estimate.battery * MODULES_PER_MW))}/yr</b><small>per MW</small></span></button>`;
   const chips = marketingChips(s, townId);
   const people = `<div class="tsum"><span>${icon('team')}Visits left <b class="${visits ? '' : 'neg'}">${visits}</b></span>${back ? `<span class="mk">${back} asked you back</span>` : ''}<span>Goodwill <b>${Math.round((mk?.goodwill ?? t.goodwill) * 100)}%</b></span>${chips.length ? `<span class="pos">${esc(chips.join(' · '))}</span>` : ''}</div>`;
   return `<button class="enterbig" data-act="enter:${townId}">${icon('town')}<span><b>Walk into ${esc(spec.name)}</b><small>Meet customers, pick battery plots, see the town hall and the grid company</small></span></button>
@@ -495,7 +504,8 @@ function townSummary(s: Snapshot, townId: string): string {
 /** Sites of one type on their way in a town, in a few words; the progress bars are in Assets. */
 function coming(s: Snapshot, town: string, asset: string): string {
   const q = pipeFor(s, town, asset); if (!q.length) return ''; const n = q.reduce((m, x) => m + x.count, 0); const out = q.filter((x) => x.repair).reduce((m, x) => m + x.count, 0);
-  return ` · <span class="cm" title="${q.map((x) => `${x.count} ${x.repair ? 'out of service, back' : 'operational'} ${readyLabel(x.readyHour)}`).join('; ')}">${out === n ? `${n} under repair` : `${n} on the way`}</span>`;
+  const k = (c: number) => (asset === 'battery' ? mwOf(c) : String(c));
+  return ` · <span class="cm" title="${q.map((x) => `${k(x.count)} ${x.repair ? 'out of service, back' : 'operational'} ${readyLabel(x.readyHour)}`).join('; ')}">${out === n ? `${k(n)} under repair` : `${k(n)} on the way`}</span>`;
 }
 const fastYear = (s: Snapshot): number => s.reforms.find((r) => r.id === 'fast')?.expectedYear ?? s.year;
 function renderPanel(s: Snapshot): void {

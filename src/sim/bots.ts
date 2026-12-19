@@ -89,7 +89,7 @@ export const careful: Bot = (sim, me) => [
 
 const buyBatteries = (sim: Simulation, me: Company, n: number): Action[] => {
   const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
-  return n > 0 ? [{ type: 'buyBattery', town, count: n }] : [];
+  return n > 0 ? [{ type: 'buyBattery', town, count: n * D.MODULES_PER_MW }] : [];
 };
 
 /** Careful, plus one battery each January 2018-2021 once the fast reserve is open, on credit when the bank allows it with some room to spare. */
@@ -142,7 +142,7 @@ export const rivalBatteryInvestor: Bot = (sim, me) => {
   const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
   // Batteries earn nothing until the fast reserve opens, so it pays to hurry the ministry along.
   if (sim.month === 0 && !sim.reformOpen('fast') && me.lobbied < 1 && me.cash > 5_000_000) out.push({ type: 'lobby', reform: 'fast', direction: 'faster' });
-  if (sim.reformOpen('fast') && sim.year <= 2021 && sim.month % 3 === 0 && sim.estimateYearly(town, 'battery', me) * 5 > capex && me.cash > capex * 0.5) out.push({ type: 'buyBattery', town, count: 1 });
+  if (sim.reformOpen('fast') && sim.year <= 2021 && sim.month % 3 === 0 && sim.estimateYearly(town, 'battery', me) * D.MODULES_PER_MW * 5 > capex && me.cash > capex * 0.5) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });
   return out;
 };
 
@@ -168,7 +168,7 @@ export const entrantBatteryBuilder: Bot = (sim, me) => {
   const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'industry', 1, 3_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0.02), ...autoResearch(sim, me, ['forecasting', 'fastPrequal', 'trading', 'optimizer'], 3_000_000)];
   const capex = D.batteryCapex(sim.year);
   const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
-  if (sim.reformOpen('fast') && sim.month % 3 === 1 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 10 && sim.estimateYearly(town, 'battery', me) * 6 > capex && me.cash > capex * 0.6) out.push({ type: 'buyBattery', town, count: 1 });
+  if (sim.reformOpen('fast') && sim.month % 3 === 1 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 10 * D.MODULES_PER_MW && sim.estimateYearly(town, 'battery', me) * D.MODULES_PER_MW * 6 > capex && me.cash > capex * 0.6) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });
   return out;
 };
 /** Hemkraft: an app for households. Signs heat pumps and EV chargers two a month wherever they earn a little, and lives on volume. */
@@ -182,7 +182,7 @@ export const entrantTrader: Bot = (sim, me) => {
   const out: Action[] = [staffUp(sim, me), ...autoAssign(sim, me), ...autoBid(sim, me, 0.04), ...autoResearch(sim, me, ['forecasting', 'trading', 'optimizer'], 1_500_000)];
   const capex = D.batteryCapex(sim.year);
   const town = [...sim.towns].filter((t) => t.spec.zone === 'FM4').sort((a, b) => b.demandMw / b.limitMw - a.demandMw / a.limitMw)[0]?.spec.id ?? 'T04';
-  if (sim.month % 6 === 2 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 6 && me.cash > capex * 1.2) out.push({ type: 'buyBattery', town, count: 1 });
+  if (sim.month % 6 === 2 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 6 * D.MODULES_PER_MW && me.cash > capex * 1.2) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });
   return out;
 };
 /** Newcomers that may take a fallen rival's place, in the order this game will call on them. */

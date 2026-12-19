@@ -117,8 +117,8 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
     if (r && me.cash - r.cost > 1_000_000 && net > -60_000) out.push({ key: 'research', level: 'tip', title: 'The research desk is idle', text: `${r.name} costs ${money(r.cost)} and takes ${r.months} months. ${RESEARCH[r.id]?.effect ?? r.effect} Every technology gets cheaper each year, but being early is what buys the advantage.`, label: 'Open Research', act: { kind: 'open', w: 'research' } });
   }
   if (s.fastOpen && s.year >= 2017 && s.year <= 2022 && !s.towns.some((t) => (t.holdings.player?.battery ?? 0) + (t.pendingMine?.battery ?? 0) > 0) && me.cash > 1.5 * p.batteryPrice) {
-    let bt: { id: string; est: number } | undefined; for (const t of s.towns) if (!bt || t.estimate.battery > bt.est) bt = { id: t.id, est: t.estimate.battery };
-    if (bt && bt.est > 0 && p.batteryPrice / bt.est < 6) out.push({ key: 'battery', level: 'tip', title: 'Batteries earn their keep now', text: `With the fast reserve open, a grid battery in ${townName(bt.id)} earns about ${money(bt.est)} a year for ${money(p.batteryPrice)}, paid back in ${months((p.batteryPrice / bt.est) * 12)}. Delivery takes a while, so order before prices fall as rivals pile in.`, label: `Show ${townName(bt.id)}`, act: { kind: 'town', id: bt.id } });
+    let bt: { id: string; est: number } | undefined; for (const t of s.towns) if (!bt || t.estimate.battery * 4 > bt.est) bt = { id: t.id, est: t.estimate.battery * 4 }; // per MW
+    if (bt && bt.est > 0 && p.batteryPrice / bt.est < 6) out.push({ key: 'battery', level: 'tip', title: 'Batteries earn their keep now', text: `With the fast reserve open, a 1 MW grid battery in ${townName(bt.id)} earns about ${money(bt.est)} a year for ${money(p.batteryPrice)}, paid back in ${months((p.batteryPrice / bt.est) * 12)}. Short of cash? A small 0.25 MW battery gets you started. Delivery takes a while, so order before prices fall as rivals pile in.`, label: `Show ${townName(bt.id)}`, act: { kind: 'town', id: bt.id } });
   }
   return out;
 }

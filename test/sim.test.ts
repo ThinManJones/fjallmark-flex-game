@@ -105,11 +105,11 @@ test('contracts can be ended and batteries sold', () => {
   assert.equal(me.holdings.T05.freezer, 0);
   assert.equal(sim.act(me, { type: 'release', town: 'T05', asset: 'freezer', count: 1 }), false);
   while (sim.year < 2018) sim.step();
-  me.cash = 20_000_000; sim.act(me, { type: 'buyBattery', town: 'T04', count: 1 });
-  assert.equal(sim.act(me, { type: 'sellBattery', town: 'T04', count: 1 }), false, 'a battery on order cannot be sold');
+  me.cash = 20_000_000; sim.act(me, { type: 'buyBattery', town: 'T04', count: D.MODULES_PER_MW });
+  assert.equal(sim.act(me, { type: 'sellBattery', town: 'T04', count: D.MODULES_PER_MW }), false, 'a battery on order cannot be sold');
   while (sim.pending(me, 'battery') > 0) sim.step();
   cash = me.cash;
-  assert.equal(sim.act(me, { type: 'sellBattery', town: 'T04', count: 1 }), true);
+  assert.equal(sim.act(me, { type: 'sellBattery', town: 'T04', count: D.MODULES_PER_MW }), true);
   assert.equal(me.holdings.T04.battery, 0); assert.equal(me.cash, cash + D.batteryResale(sim.year));
 });
 
@@ -277,7 +277,7 @@ test('poaching takes a customer from a rival or loses part of the offer', () => 
 function opsGame(seed = 5): { sim: Simulation; me: Simulation['companies'][number] } {
   const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [] }] });
   const me = sim.companies[0];
-  me.holdings.T05.freezer = 4; me.holdings.T05.industry = 1; me.holdings.T04.battery = 1;
+  me.holdings.T05.freezer = 4; me.holdings.T05.industry = 1; me.holdings.T04.battery = D.MODULES_PER_MW;
   sim.step();
   return { sim, me };
 }
@@ -285,13 +285,13 @@ test('operations: a fault takes sites out of service and a technician brings the
   const { sim, me } = opsGame();
   const before = sim.sites(me); const inc = sim.raise(me, 'fault')!;
   assert.ok(inc && inc.count! > 0);
-  assert.equal(sim.sites(me), before - inc.count!);
+  assert.equal(sim.sites(me), before - (inc.asset === 'battery' ? inc.count! / D.MODULES_PER_MW : inc.count!), 'a battery counts as one site, whatever its modules');
   const cash = me.cash;
   assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'fix' }));
   assert.ok(me.cash < cash); assert.equal(me.incidents.length, 0);
   me.ops.last.fault = 1e9; me.ops.last.cold = 1e9; me.ops.last.request = 1e9; // no new incidents while we wait
   for (let i = 0; i < 24 * 9; i++) sim.step();
-  assert.equal(me.holdings[inc.town!][inc.asset!] + 0, inc.asset === 'battery' ? 1 : inc.asset === 'freezer' ? 4 : 1);
+  assert.equal(me.holdings[inc.town!][inc.asset!] + 0, inc.asset === 'battery' ? D.MODULES_PER_MW : inc.asset === 'freezer' ? 4 : 1);
 });
 test('operations: an unanswered incident takes the cautious default at the deadline', () => {
   const { sim, me } = opsGame();
@@ -351,7 +351,7 @@ test('operations: every fault type fits its texts and comes with a faster paid w
   for (let seed = 1; seed <= 40; seed++) {
     const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0];
     for (let i = 0; i < 8760 * 7; i += 8760) sim.hour = i; sim.step(); // 2018, so every type can occur
-    me.holdings.T05.freezer = 4; me.holdings.T05.industry = 2; me.holdings.T04.battery = 1; me.holdings.T06.heatpump = 3; me.holdings.T06.ev = 2;
+    me.holdings.T05.freezer = 4; me.holdings.T05.industry = 2; me.holdings.T04.battery = D.MODULES_PER_MW; me.holdings.T06.heatpump = 3; me.holdings.T06.ev = 2;
     const inc = sim.raise(me, 'fault')!; seen.add(inc.fault!);
     assert.ok(!/[{}]/.test(inc.title + inc.text), inc.text);
   }
@@ -520,7 +520,7 @@ test('Kilowatt & Söner: starts in 2014, trades, survives, and is a different co
 });
 test('company value: cash plus what the assets would fetch, for every company', () => {
   const sim = bare('a', 'b', 'c'); const [a, b, c] = sim.companies; sim.step();
-  a.cash = 5_000_000; b.cash = 6_000_000; c.cash = 1_000_000; a.holdings.T04.industry = 5; a.holdings.T04.battery = 1;
+  a.cash = 5_000_000; b.cash = 6_000_000; c.cash = 1_000_000; a.holdings.T04.industry = 5; a.holdings.T04.battery = D.MODULES_PER_MW;
   assert.equal(sim.companyValue(a), a.cash + sim.assetValue(a)); assert.equal(sim.companyValue(b), b.cash);
   assert.equal(sim.assetValue(a), 5 * D.ASSETS.industry.recruitCost * D.TAKEOVER.siteValueShare + D.batteryResale(sim.year));
   const ranked = [...sim.companies].sort((x, y) => sim.companyValue(y) - sim.companyValue(x)).map((x) => x.id);

@@ -152,6 +152,9 @@ const LOCAL_SEASON_HOURS = (30 + 31 + 31 + 28 + 31) * 24;
 const softEffect = (e: D.Effect): D.Effect => { const A = D.AUDIT_WITH_BASELINE; return { ...e, ...(e.costMonths ? { costMonths: e.costMonths * A.costFactor, floor: (e.floor ?? 0) * A.costFactor } : {}), ...(e.outDays ? { outDays: Math.round(e.outDays * A.outFactor) } : {}), ...(e.chance ? { chance: { p: A.luck, lucky: softEffect(e.chance.lucky), unlucky: softEffect(e.chance.unlucky) } } : {}) }; };
 const softAudit = (S: D.DilemmaSpec): D.DilemmaSpec => ({ ...S, options: S.options.map((o) => ({ ...o, effect: softEffect(o.effect) })) });
 
+/** Battery modules as megawatts, for messages: '0.25 MW', '1 MW'. */
+const mwText = (modules: number): string => `${Number((modules * D.MODULE_MW).toFixed(2))} MW`;
+
 export class Simulation {
   readonly rng: Rng;
   /** Its own stream, so the incumbent's bids do not shift the weather of a seed. */
@@ -178,6 +181,8 @@ export class Simulation {
   incumbentNext?: { year: number; bid: Record<Zone, number>; skew: number };
   /** Each winter tender's water and Fjällkraft's bid (average of the zones), for the chart at the dam. */
   hydroLog: { year: number; water: number; bid: number }[] = [];
+  /** Batteries are counted in 0.25 MW modules (saves without this flag counted whole 1 MW batteries). */
+  batteryModules = true;
   /** Latest result of each seasonal tender. */
   tenders: TenderResult[] = [];
   /** Average daily price spread a battery can trade on, kr per MWh, over the last full year per zone. */
@@ -238,7 +243,7 @@ export class Simulation {
   /** What a company's contracts, batteries and orders are worth to a buyer, kr. */
   assetValue(c: Company): number {
     const T = D.TAKEOVER; let v = 0;
-    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) : D.ASSETS[a].recruitCost * T.siteValueShare);
+    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) * D.MODULE_MW : D.ASSETS[a].recruitCost * T.siteValueShare);
     for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) v += c.holdings[t.id][a] * one(a);
     for (const p of c.pipeline) v += p.count * one(p.asset) * 0.5;
     return v;
@@ -277,7 +282,8 @@ export class Simulation {
   }
   company(id: string): Company { return this.companies.find((c) => c.id === id)!; }
   count(c: Company, asset: AssetType): number { return D.TOWNS.reduce((n, t) => n + c.holdings[t.id][asset], 0); }
-  sites(c: Company): number { return D.ASSET_TYPES.reduce((n, a) => n + this.count(c, a), 0); }
+  /** Sites and batteries; a battery counts as one site per MW (old saves held 1 MW batteries). */
+  sites(c: Company): number { return D.ASSET_TYPES.reduce((n, a) => n + this.count(c, a) / (a === 'battery' ? D.MODULES_PER_MW : 1), 0); }
   totalMw(c: Company): number { return D.ASSET_TYPES.reduce((n, a) => n + this.count(c, a) * D.ASSETS[a].mw, 0); }
   // ---------- the team ----------
   private peopleRng: Rng; private memberSeq = 0;
@@ -464,7 +470,7 @@ export class Simulation {
   plotCounts(c: Company, townId: string): number[] {
     const arr = ((c.plots ??= {})[townId] ??= D.PLOTS.map(() => 0)); const total = c.holdings[townId].battery + this.pending(c, 'battery', townId);
     let diff = total - arr.reduce((n, x) => n + x, 0);
-    for (let i = D.PLOTS.length - 1; diff > 0 && i >= 0; i--) { const k = Math.min(diff, Math.max(0, D.PLOTS[i].cap - arr[i])); arr[i] += k; diff -= k; }
+    for (let i = D.PLOTS.length - 1; diff > 0 && i >= 0; i--) { const k = Math.min(diff, Math.max(0, D.PLOTS[i].cap * D.MODULES_PER_MW - arr[i])); arr[i] += k; diff -= k; }
     if (diff > 0) arr[D.PLOTS.length - 1] += diff;
     for (let i = 0; diff < 0 && i < arr.length; i++) { const k = Math.min(-diff, arr[i]); arr[i] -= k; diff += k; }
     return arr;
@@ -478,9 +484,9 @@ export class Simulation {
   plotView(c: Company, townId: string): PlotView[] {
     const arr = this.plotCounts(c, townId);
     return D.PLOTS.map((P, i) => {
-      const cost = D.batteryCapex(this.year) + P.cable;
-      const block = c.bot ? 'not for scripts' : this.year < D.ASSETS.battery.firstYear ? `from ${D.ASSETS.battery.firstYear}` : arr[i] >= P.cap ? 'plot full' : c.cash - cost < -this.creditLimit(c) ? 'no credit' : '';
-      return { mine: arr[i], cap: P.cap, lease: P.lease, cable: P.cable, months: this.plotMonths(c, townId, i), block };
+      const room = P.cap * D.MODULES_PER_MW - arr[i]; const cost = D.batteryOrderCost(this.year, 1) + P.cable * D.MODULE_MW;
+      const block = c.bot ? 'not for scripts' : this.year < D.ASSETS.battery.firstYear ? `from ${D.ASSETS.battery.firstYear}` : room <= 0 ? 'plot full' : c.cash - cost < -this.creditLimit(c) ? 'no credit' : '';
+      return { mine: arr[i], cap: P.cap * D.MODULES_PER_MW, lease: P.lease, cable: P.cable, months: this.plotMonths(c, townId, i), block };
     });
   }
   /** Who holds each site of one type in a town (company id or null). */
@@ -596,11 +602,11 @@ export class Simulation {
   localTariffKeep(c: Company): number { return this.has(c, 'optimizer') ? D.LOCAL_MARKET.tariffKeepOptimizer : D.LOCAL_MARKET.tariffKeep; }
   estimateByProduct(townId: string, asset: AssetType, c?: Company): Record<Product, number | null> {
     const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone;
-    const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP : 0);
+    const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP * D.MODULE_MW : 0);
     const out = { tariff: null, winter: null, fast: null, local: null, conditional: null, trade: null } as Record<Product, number | null>;
     const tariff = A.tariffService ? A.mw * A.share * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId) : 0;
     const side = c && this.has(c, 'optimizer') ? 0.5 * tariff : 0;
-    const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
+    const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * D.MODULE_MW * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
     if (this.canServe(c, asset, 'tariff')) out.tariff = tariff - cost;
     if (this.canServe(c, asset, 'winter')) {
       const W = D.WINTER_RESERVE;
@@ -642,7 +648,7 @@ export class Simulation {
   /** The product worth most for this group over the coming months: seasonal tenders only count in October, before they are held. */
   bestProduct(c: Company, townId: string, asset: AssetType): Product {
     const e = this.estimateByProduct(townId, asset, c); let best: Product = c.assign[townId][asset]; let top = -Infinity;
-    const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP : 0);
+    const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP * D.MODULE_MW : 0);
     for (const p of D.PRODUCTS) {
       if (e[p] === null) continue;
       let v = e[p]! + cost;
@@ -854,23 +860,23 @@ export class Simulation {
     if (a.type === 'sellBattery') {
       const n = Math.min(Math.max(0, Math.floor(a.count)), c.holdings[a.town].battery);
       if (n <= 0) return false;
-      const income = n * D.batteryResale(this.year);
+      const income = n * D.MODULE_MW * D.batteryResale(this.year);
       c.holdings[a.town].battery -= n; c.cash += income; this.book(c, 'capex', income);
       // A person chooses which plot to clear; otherwise the dearest lease goes first.
       if (!c.bot) { const arr = c.plots?.[a.town]; if (arr && a.plot !== undefined && arr[a.plot] !== undefined) arr[a.plot] -= Math.min(n, arr[a.plot]); this.plotCounts(c, a.town); }
-      this.say('company', `${c.name} sells ${n === 1 ? 'a grid battery' : n + ' grid batteries'} in ${this.town(a.town).spec.name}.`);
+      this.say('company', `${c.name} sells ${mwText(n)} of grid battery in ${this.town(a.town).spec.name}.`);
       return true;
     }
     if (this.year < D.ASSETS.battery.firstYear || a.count <= 0) return false;
     const plot = !c.bot && a.plot !== undefined && D.PLOTS[a.plot] ? a.plot : undefined;
-    if (plot !== undefined && this.plotCounts(c, a.town)[plot] + a.count > D.PLOTS[plot].cap) return false;
-    const cost = a.count * D.batteryCapex(this.year) + (plot !== undefined ? a.count * D.PLOTS[plot].cable : 0);
+    if (plot !== undefined && this.plotCounts(c, a.town)[plot] + a.count > D.PLOTS[plot].cap * D.MODULES_PER_MW) return false;
+    const cost = D.batteryOrderCost(this.year, a.count) + (plot !== undefined ? a.count * D.MODULE_MW * D.PLOTS[plot].cable : 0);
     if (c.cash - cost < -this.creditLimit(c)) return false;
     c.cash -= cost; this.book(c, 'capex', -cost);
     const months = plot !== undefined ? this.plotMonths(c, a.town, plot) : D.leadMonths('battery', this.year);
     if (plot !== undefined) { const arr = this.plotCounts(c, a.town); arr[plot] += a.count; }
     c.pipeline.push({ town: a.town, asset: 'battery', count: a.count, startHour: this.hour, readyHour: this.hour + months * 730 });
-    this.say('company', `${c.name} orders ${a.count === 1 ? 'a grid battery' : a.count + ' grid batteries'} for ${this.town(a.town).spec.name}. Delivery and grid connection take ${months} months.`);
+    this.say('company', `${c.name} orders a ${mwText(a.count)} grid battery for ${this.town(a.town).spec.name}. Delivery and grid connection take ${months} months.`);
     return true;
   }
 
@@ -943,7 +949,7 @@ export class Simulation {
       const g = groups[gi]; const have = c.holdings[g.t.id][g.a];
       const specs = D.FAULTS.filter((f) => f.assets.includes(g.a) && this.year >= (f.fromYear ?? 0));
       const F = specs.find((f) => f.key === variant) ?? specs[Math.floor(this.rng.next() * specs.length) % specs.length];
-      const count = F.hit === 'one' ? 1 : F.hit === 'half' ? Math.ceil(have / 2) : have;
+      const count = F.hit === 'one' ? (g.a === 'battery' ? Math.min(have, D.MODULES_PER_MW) : 1) : F.hit === 'half' ? Math.ceil(have / 2) : have;
       // The quick fix is priced against what is at stake: sometimes it is worth it, sometimes waiting is cheaper.
       const loss = (Math.max(0, this.estimateYearly(g.t.id, g.a, c)) * count * F.waitDays) / 365; const [lo, hi] = O.fault.fixShareOfLoss;
       const cost = Math.round((Math.max(F.cost * Math.sqrt(count), loss * (lo + (hi - lo) * this.rng.next())) * c.ease.events) / 1000) * 1000;
@@ -1020,7 +1026,7 @@ export class Simulation {
   private raiseBid(c: Company): Incident | undefined {
     const T = D.TAKEOVER; const rival = this.companies.filter((x) => x !== c && this.active(x) && x.cash > 0).sort((x, y) => y.cash - x.cash)[0];
     if (!rival) return undefined;
-    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) : D.ASSETS[a].recruitCost * T.siteValueShare) * (T.bidValueShare / T.siteValueShare);
+    const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) * D.MODULE_MW : D.ASSETS[a].recruitCost * T.siteValueShare) * (T.bidValueShare / T.siteValueShare);
     const townValue = (id: string) => D.ASSET_TYPES.reduce((n, a) => n + c.holdings[id][a] * one(a), 0);
     const best = [...D.TOWNS].sort((x, y) => townValue(y.id) - townValue(x.id))[0]; const part = Math.round(townValue(best.id) / 10_000) * 10_000;
     const whole = Math.round(Math.min(rival.cash * 0.8, D.TOWNS.reduce((n, t) => n + townValue(t.id), 0) + T.baseValue * 0.5) / 10_000) * 10_000;
@@ -1037,20 +1043,27 @@ export class Simulation {
   }
   /** A new site asks whether you will fit the meter and run the test yourselves. Holds the group until answered. */
   private raiseQual(c: Company, p: Pending): void {
-    const Q = D.QUALJOB; const t = this.town(p.town).spec; const a = p.asset as SiteAsset;
-    const who = p.slot !== undefined ? prospect(p.town, a, p.slot) : undefined;
-    const site = who?.name ?? `${p.count === 1 ? 'The new' : `${p.count} new`} ${this.short(a, p.count)} in ${t.name}`; const contact = who?.contact.split(' ')[0] ?? 'The site manager';
-    const save = Math.round((Q.save[a] * p.count * c.ease.fees) / 1000) * 1000; const meter = a === 'industry';
+    const Q = D.QUALJOB; const t = this.town(p.town).spec; const a = p.asset;
+    const who = p.slot !== undefined && a !== 'battery' ? prospect(p.town, a as SiteAsset, p.slot) : undefined;
+    const site = who?.name ?? (a === 'battery' ? `${t.name} grid battery` : `${p.count === 1 ? 'The new' : `${p.count} new`} ${this.short(a, p.count)} in ${t.name}`);
+    const contact = who?.contact.split(' ')[0] ?? (a === 'battery' ? 'Your engineer' : 'The site manager');
+    const save = Math.round((Q.save[a] * p.count * c.ease.fees) / 1000) * 1000;
+    const game = a === 'industry' ? 'meter' : a === 'battery' ? 'battery' : a === 'ev' ? 'charger' : 'activation';
     const fail = Math.round(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1) * 100);
     const deadlineHour = this.hour + D.OPS.deadlineHours;
-    const inc: Incident = { id: ++this.incidentSeq, kind: 'qual', startHour: this.hour, deadlineHour, town: p.town, asset: a, count: p.count, mw: D.ASSETS[a].mw * p.count, site, contact, game: meter ? 'meter' : 'activation', signed: p.startHour, pay: save, tone: 'chance',
-      who: { icon: meter ? 'wrench' : 'freezer', label: who ? `${who.contact}, ${who.role}` : `${site}` },
-      quote: meter ? 'The old meter came off this morning. Your installer or your own hands, it is up to you.' : 'The grid operator wants its activation test this week. Will you run it, or send the test firm?',
-      title: meter ? `Meter to fit at ${site}` : `Activation test at ${site}`,
-      text: meter ? `${site} in ${t.name} is ready for its meter and prequalification test. Fit the meter yourselves and keep up to ${this.kkr(save)} of the fee.` : `${site} in ${t.name} is ready for its prequalification test. Run the activation yourselves and keep up to ${this.kkr(save)} of the fee.`,
+    const T = {
+      meter: { icon: 'wrench', quote: 'The old meter came off this morning. Your installer or your own hands, it is up to you.', title: `Meter to fit at ${site}`, text: `${site} in ${t.name} is ready for its meter and prequalification test. Fit the meter yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Book the meter installer', diy: 'Wire the meter yourselves' },
+      activation: { icon: 'freezer', quote: 'The grid operator wants its activation test this week. Will you run it, or send the test firm?', title: `Activation test at ${site}`, text: `${site} in ${t.name} is ready for its prequalification test. Run the activation yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
+      battery: { icon: 'battery', quote: 'Riksnätet sends its frequency test signal on Thursday. We can drive the battery through it ourselves, or pay the test firm.', title: `Reserve test at ${site}`, text: `The ${mwText(p.count)} battery in ${t.name} is connected and needs its fast reserve prequalification. Run the frequency test yourselves and keep up to ${this.kkr(save)} of the test firm's fee.`, firm: 'Send the test firm', diy: 'Run the frequency test yourselves' },
+      charger: { icon: 'ev', quote: 'The test is set for the busiest morning of the week. Every vehicle still has to leave charged.', title: `Activation test at ${site}`, text: `${site} in ${t.name} is ready for its activation test. Throttle the chargers yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
+    }[game];
+    const firmFail = a === 'battery' ? 'The test firm knows these batteries: the test passes as usual.' : `The test goes as usual: about ${fail}% of tests fail and need a retest.`;
+    const inc: Incident = { id: ++this.incidentSeq, kind: 'qual', startHour: this.hour, deadlineHour, town: p.town, asset: a, count: p.count, mw: D.ASSETS[a].mw * p.count, site, contact, game, signed: p.startHour, pay: save, tone: 'chance',
+      who: { icon: T.icon, label: who ? `${who.contact}, ${who.role}` : a === 'battery' ? `Commissioning engineer, ${t.name}` : `${site}` },
+      quote: T.quote, title: T.title, text: T.text,
       options: [
-        { key: 'installer', label: meter ? 'Book the meter installer' : 'Send the test firm', detail: `Already paid for in the signing fee. The test goes as usual: about ${fail}% of tests fail and need a retest.`, fallback: true },
-        { key: 'diy', label: meter ? 'Wire the meter yourselves' : 'Run the test yourselves', detail: `Keep ${this.kkr(save)} for a clean job, half for a fiddly one; a clean job passes for sure. Botch it and the test fails (retest ${D.QUALIFY.retestMonths} months).` } ] };
+        { key: 'installer', label: T.firm, detail: `Already paid for${a === 'battery' ? ' with the battery' : ' in the signing fee'}. ${firmFail}`, fallback: true },
+        { key: 'diy', label: T.diy, detail: `Keep ${this.kkr(save)} for a clean job, half for a fiddly one; a clean job passes for sure. Botch it and the test fails (retest ${D.QUALIFY.retestMonths} months).` } ] };
     p.qual = true; p.readyHour = deadlineHour + 24;
     c.incidents.push(inc); c.ops.last.qual = this.hour; c.stats.incidents++;
     this.say('ops', `${inc.title}. ${inc.text}`);
@@ -1059,7 +1072,7 @@ export class Simulation {
     const Q = D.QUALJOB; c.incidents = c.incidents.filter((i) => i !== inc);
     const p = c.pipeline.find((q) => !q.repair && q.town === inc.town && q.asset === inc.asset && q.startHour === inc.signed); if (!p) return true;
     const site = inc.site ?? 'the site'; p.readyHour = this.hour;
-    if (choice !== 'diy') { this.say('ops', inc.game === 'meter' ? `The installer fits the meter at ${site}. The test is booked.` : `The test firm runs the activation at ${site}.`); return true; }
+    if (choice !== 'diy') { this.say('ops', inc.game === 'meter' ? `The installer fits the meter at ${site}. The test is booked.` : `The test firm runs the ${inc.game === 'battery' ? 'reserve' : 'activation'} test at ${site}.`); return true; }
     const sc = clamp(score ?? 0, 0, 1); const save = Math.round((Q.save[inc.asset!] * (inc.count ?? 1) * c.ease.fees) / 1000) * 1000;
     if (sc >= Q.pass) {
       const kept = sc >= Q.clean ? save : Math.round(save / 2000) * 1000; c.cash += kept; this.book(c, 'recruit', kept); p.retested = true; this.outTone = 'good';
@@ -1312,7 +1325,7 @@ export class Simulation {
         if (p.readyHour > this.hour) { still.push(p); continue; }
         const name = this.town(p.town).spec.name; const label = D.ASSETS[p.asset].label.replace(/ \(.*/, '').toLowerCase();
         if (p.repair) { c.holdings[p.town][p.asset] += p.count; if (!c.bot && !p.quiet) this.say('ops', `${p.count === 1 ? 'The' : 'The ' + p.count} ${label}${p.count === 1 ? '' : 's'} in ${name} ${p.count === 1 ? 'is' : 'are'} back in service.`); continue; }
-        if (!c.bot && !p.qual && !p.retested && (p.asset === 'industry' || p.asset === 'freezer') && this.hour > (c.ops.last.qual ?? -1e9)) {
+        if (!c.bot && !p.qual && !p.retested && D.QUALJOB.chance[p.asset] !== undefined && this.hour > (c.ops.last.qual ?? -1e9)) {
           p.qual = true;
           if (!c.incidents.length && this.qualRng.chance(D.QUALJOB.chance[p.asset])) { this.raiseQual(c, p); still.push(p); continue; }
         }
@@ -1324,7 +1337,7 @@ export class Simulation {
         // A new group starts in the product that looks best on the day it goes live, unless one was chosen already.
         if (!c.holdings[p.town][p.asset] && !c.assigned[p.town][p.asset]) { c.assign[p.town][p.asset] = this.bestProduct(c, p.town, p.asset); delete c.assignNext[p.town][p.asset]; }
         c.holdings[p.town][p.asset] += p.count;
-        if (p.asset === 'battery') this.say('company', `${c.name} connects ${p.count === 1 ? 'a grid battery' : p.count + ' grid batteries'} in ${name}.`);
+        if (p.asset === 'battery') this.say('company', `${c.name} connects a ${mwText(p.count)} grid battery in ${name}.`);
         else if (!c.bot) this.say('company', `The ${label} in ${name} passed its tests and is now earning.`);
       }
       c.pipeline = still;
@@ -1588,7 +1601,7 @@ export class Simulation {
         const p = c.assign[t.spec.id].battery;
         const k = p === 'trade' ? D.TRADE.capture * (algo ? D.TRADE.algoFactor : 1) : p === 'fast' && algo ? D.TRADE.capture * D.TRADE.algoFactor * D.TRADE.whileInFastShare : 0;
         if (!k) continue;
-        const kr = n * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]);
+        const kr = n * D.MODULE_MW * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]);
         this.pay(c, 'arbitrage', kr); this.attr(c, t.spec.id, 'battery', kr);
       }
     }
@@ -1603,7 +1616,7 @@ export class Simulation {
         const n = c.holdings[t.spec.id][a]; if (!n) continue;
         service += n * D.SERVICE_COST[a];
         let net = -(n * D.SERVICE_COST[a]) / 12;
-        if (a === 'battery') net -= (n * D.BATTERY_UPKEEP) / 12;
+        if (a === 'battery') net -= (n * D.BATTERY_UPKEEP * D.MODULE_MW) / 12;
         const p = c.assign[t.spec.id][a];
         const part = !D.ASSETS[a].tariffService ? 0 : p === 'tariff' ? 1 : p === 'local' && this.locked(c, t.spec.id, a) ? this.localTariffKeep(c) : (p === 'fast' || p === 'local' || p === 'conditional') && this.has(c, 'optimizer') ? 0.5 : 0;
         if (p === 'conditional' && this.conditionalOffered(t.spec.id)) { const kr = (n * D.ASSETS[a].mw * D.ASSETS[a].share * D.CONDITIONAL.krPerMwYear) / 12; conditional += kr; net += kr; }
@@ -1615,10 +1628,10 @@ export class Simulation {
       this.pay(c, 'upkeep', -service / 12);
       this.payroll(c);
       this.pay(c, 'overhead', -F.overheadPerYear / 12);
-      this.pay(c, 'upkeep', (-this.count(c, 'battery') * D.BATTERY_UPKEEP) / 12);
+      this.pay(c, 'upkeep', (-this.count(c, 'battery') * D.BATTERY_UPKEEP * D.MODULE_MW) / 12);
       // Land leases for battery plots (company run by a person).
       if (!c.bot) for (const t of D.TOWNS) { const arr = c.plots?.[t.id]; if (!arr && !c.holdings[t.id].battery && !this.pending(c, 'battery', t.id)) continue;
-        const lease = this.plotCounts(c, t.id).reduce((n, k, i) => n + k * D.PLOTS[i].lease, 0) / 12; if (lease) { this.pay(c, 'upkeep', -lease); this.attr(c, t.id, 'battery', -lease); } }
+        const lease = this.plotCounts(c, t.id).reduce((n, k, i) => n + k * D.PLOTS[i].lease * D.MODULE_MW, 0) / 12; if (lease) { this.pay(c, 'upkeep', -lease); this.attr(c, t.id, 'battery', -lease); } }
       if (c.cash < 0) this.pay(c, 'interest', (c.cash * this.interestRate(c)) / 12);
       for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) {
         if (a === 'battery') continue;

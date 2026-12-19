@@ -55,6 +55,15 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     }
     target[k] = v;
   }
+  // Saves from before battery modules held whole 1 MW batteries: each becomes four 0.25 MW modules.
+  if (!(f.state as { batteryModules?: boolean }).batteryModules) {
+    for (const c of fresh.companies) {
+      for (const t of Object.values(c.holdings)) t.battery *= D.MODULES_PER_MW;
+      for (const p of c.pipeline) if (p.asset === 'battery') p.count *= D.MODULES_PER_MW;
+      for (const arr of Object.values(c.plots ?? {})) for (let i = 0; i < arr.length; i++) arr[i] *= D.MODULES_PER_MW;
+    }
+    fresh.batteryModules = true;
+  }
   // The running year's statistics are the last entry of the list, the same object.
   const stats = target.stats as { year: number }[]; const cur = target.cur as { year: number } | undefined;
   if (stats?.length && cur && stats[stats.length - 1].year === cur.year) target.cur = stats[stats.length - 1];

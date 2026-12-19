@@ -24,7 +24,7 @@ export const ASSETS: Record<AssetType, AssetSpec> = {
   freezer: { label: 'Freezer warehouse', mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
   heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 150_000, share: 0.2, fastFactor: 0.3, fastFromYear: 2017, slow: false, tariffService: false, hours: 2, reliability: [0.93, 0.93], winterOnly: true },
   ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.4, fastFromYear: 2019, slow: false, tariffService: false, hours: 2, reliability: [0.9, 0.9], winterOnly: false },
-  battery: { label: 'Grid battery 1 MW / 1 MWh (owned)', mw: 1, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
+  battery: { label: 'Grid battery (owned), in 0.25 MW / 0.25 MWh modules', mw: 0.25, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
 };
 
 /** A group of sites (one town, one asset type) serves exactly one product at a time. */
@@ -56,8 +56,19 @@ const byYear = (table: Record<number, number>) => (year: number): number => {
 
 /** Battery price, kr per 1 MW / 1 MWh unit. Assumption. */
 export const batteryCapex = byYear({ 2014: 12_000_000, 2017: 8_000_000, 2019: 6_000_000, 2021: 4_500_000, 2023: 3_800_000, 2026: 2_800_000 });
-export const BATTERY_UPKEEP = 100_000; // kr per year
-/** What a used, operating battery fetches when sold, kr. */
+export const BATTERY_UPKEEP = 100_000; // kr per year per MW
+/** Batteries are counted in modules of this many MW (and MWh): holdings, orders, plots and incidents count modules. Prices, upkeep, resale, leases and cables are quoted per MW. */
+export const MODULE_MW = 0.25;
+export const MODULES_PER_MW = 4;
+/** Sizes a person can order: a small battery costs more per MW, a large one less. */
+export const BATTERY_SIZES = [
+  { id: 'small', label: 'Small', modules: 1, priceFactor: 1.25 },
+  { id: 'standard', label: 'Standard', modules: 4, priceFactor: 1 },
+  { id: 'large', label: 'Large', modules: 8, priceFactor: 0.92 },
+] as const;
+/** Price of one order of this many modules, kr (before any cable). */
+export const batteryOrderCost = (year: number, modules: number): number => modules * MODULE_MW * batteryCapex(year) * (modules >= 8 ? 0.92 : modules >= 4 ? 1 : 1.25);
+/** What a used, operating battery fetches when sold, kr per MW. */
 export const batteryResale = (year: number): number => 0.45 * batteryCapex(year);
 /** Ending a customer contract early costs this share of the signing cost. */
 export const RELEASE_FEE_SHARE = 0.2;
@@ -115,13 +126,16 @@ export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
  * (hand-run company only). Doing it saves part of the signing fee: all of it for a clean job, half for a fiddly one; a botched
  * job fails the test. Scores come from the mini games in the browser (0..1).
  */
-export const QUALJOB = { chance: { industry: 0.5, freezer: 0.35 } as Record<string, number>, save: { industry: 120_000, freezer: 20_000 } as Record<string, number>, clean: 0.75, pass: 0.4 };
+/** Do-it-yourself qualification jobs (hand-run company only): how often a new group offers one, and the fee kept per site
+ * (per 0.25 MW module for batteries: 80 kkr a MW for running the fast reserve test yourselves). */
+export const QUALJOB = { chance: { industry: 0.5, freezer: 0.35, battery: 0.5, ev: 0.4 } as Record<string, number>, save: { industry: 120_000, freezer: 20_000, battery: 20_000, ev: 25_000 } as Record<string, number>, clean: 0.75, pass: 0.4 };
 
 /** Local flexibility market. krPerMwSeason is the tender ceiling (WIKI: 236,000 SEK/MW/season was a typical cleared price); 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
 /** tariffKeep: a group called at the town's peak also trims its customer's own peak, so it keeps part of the tariff saving (more with the optimizer). */
 export const LOCAL_MARKET = { opens: 2019, tariffKeep: 0.5, tariffKeepOptimizer: 0.8, krPerMwSeason: 400_000, activationKrPerMwh: 3_000, hotspotActivationKrPerMwh: 16_000, penaltyKrPerMwh: 6_000, maxCallHoursPerDay: 2, openAboveLoading: 0.95 };
 /** Battery plots in every town, for a company run by a person. Beside the substation the lease is dear but the connection quick;
  * further out the land is cheap, a cable must be laid and the grid company takes longer to connect it. */
+/** Battery plots per town: lease kr per MW and year, cable kr per MW, extra months, room in MW. */
 export const PLOTS = [
   { name: 'Beside the substation', lease: 80_000, cable: 0, months: 0, cap: 2 },
   { name: 'By the goods yard', lease: 40_000, cable: 150_000, months: 2, cap: 3 },
@@ -366,7 +380,7 @@ export interface Speaker { icon: string; label: string }
 /** What came of the last decision. */
 export interface Outcome { id: number; title: string; choice: string; text: string; tone: 'good' | 'bad' | 'plain'; who?: Speaker }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
-export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; /** Who speaks, what they say, and whether it is a threat, an opening or a staff matter. */ who?: Speaker; quote?: string; tone?: 'threat' | 'chance' | 'people'; /** The employee a raise request is about. */ member?: number; /** A qualification job: the site, its contact, which mini game, and when the contract was signed (finds the pending group). */ site?: string; contact?: string; game?: 'meter' | 'activation'; signed?: number; /** Points added to the odds because someone on the team helps. */ boost?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; /** Who speaks, what they say, and whether it is a threat, an opening or a staff matter. */ who?: Speaker; quote?: string; tone?: 'threat' | 'chance' | 'people'; /** The employee a raise request is about. */ member?: number; /** A qualification job: the site, its contact, which mini game, and when the contract was signed (finds the pending group). */ site?: string; contact?: string; game?: 'meter' | 'activation' | 'battery' | 'charger'; signed?: number; /** Points added to the odds because someone on the team helps. */ boost?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
 
 /** What one answer to a dilemma does. Costs are months of the company's average income, never below floor (kr). */
 export interface Effect { costMonths?: number; floor?: number; /** Customers of the affected group that leave for good. */ loseSites?: number;
