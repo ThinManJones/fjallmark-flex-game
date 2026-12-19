@@ -3,14 +3,16 @@
 import { isWoman } from '../sim/prospects.ts';
 
 /** A small painted bust for the person you talk to: coat and hair colours come from the name, so the same person always looks the same. */
-export function portrait(name: string): string {
+export function portrait(name: string, opts: { woman?: boolean; face?: number } = {}): string {
   let h = 7; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  // Another face for the same name (the founder's face picker); 0 keeps the face everyone else already has.
+  if (opts.face) h = (h ^ Math.imul(opts.face, 2654435761)) >>> 0;
   const bit = (k: number, n: number) => Math.floor(h / n ** k) % n;
   const coat = ['#3f5f7a', '#7a4f45', '#4e6b52', '#6b5a7e', '#8a7140', '#3f6166', '#5a5f68'][bit(0, 7)];
   const skin = ['#f0d0b0', '#e2b48e', '#c99470', '#a8734f'][bit(1, 4)];
   const hair = ['#2b2420', '#5a3c26', '#9a6e3c', '#c9a46a', '#8e8a86', '#d8d4cc'][bit(2, 6)];
   // Women: long, bun or bob; men: short, thinning or cropped, sometimes a beard.
-  const woman = isWoman(name); const style = woman ? [1, 2, 5][bit(3, 3)] : [0, 3, 4][bit(3, 3)];
+  const woman = opts.woman ?? isWoman(name); const style = woman ? [1, 2, 5][bit(3, 3)] : [0, 3, 4][bit(3, 3)];
   const beard = !woman && bit(4, 3) === 0, glasses = bit(5, 4) === 0;
   const sky = ['#5d7f86', '#6f7f63', '#7c6f5f', '#5f6f86'][bit(6, 4)];
   const shade = 'rgba(80,40,20,.28)';

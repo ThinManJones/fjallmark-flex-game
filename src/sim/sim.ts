@@ -112,6 +112,8 @@ export interface Company {
   goals?: Goal[]; goalsDone?: string[]; goalsTried?: string[]; perks?: Perk;
   /** Marketing per town (hand-run company): until when each effect lasts, door-to-door signings left this month, and when each option may be used again. Missing in saves from before marketing. */
   marketing?: Record<string, TownMarketing>;
+  /** The person who runs a hand-run company, and the background perk they chose. */
+  founder?: D.Founder;
   /** Relations with Fjällkraft's dam (hand-run company): goodwill 0..100, when lunch and data sharing may be repeated, and this year's winter hedge. */
   hydro?: HydroTies;
   /** What the hand-run company knows about each named customer, by 'town:asset:slot'. Missing in saves from before the town view. */
@@ -123,7 +125,7 @@ export interface Company {
   bot?: Bot;
 }
 export interface Pending { town: string; asset: AssetType; count: number; /** When it was signed or ordered. */ startHour: number; readyHour: number; retested?: boolean; /** The named site it was signed at (pitches). */ slot?: number; /** The do-it-yourself question was settled. */ qual?: boolean; /** Sites or batteries that are out of service and come back at readyHour. */ repair?: boolean; /** Comes back without a line in the dispatches. */ quiet?: boolean }
-export interface CompanyInit { id: string; name: string; bot?: Bot; startYear?: number; cash?: number; aggression?: number; wageFactor?: number; /** Difficulty levers; left out, everything is at medium. */ ease?: Partial<D.Ease> }
+export interface CompanyInit { id: string; name: string; founder?: D.Founder; bot?: Bot; startYear?: number; cash?: number; aggression?: number; wageFactor?: number; /** Difficulty levers; left out, everything is at medium. */ ease?: Partial<D.Ease> }
 /** A market reform as everyone sees it: the real month stays with the regulator. */
 export interface ReformView { id: D.ReformId; name: string; expectedYear: number; opened: boolean; openedAt?: string }
 
@@ -223,13 +225,13 @@ export class Simulation {
         id: c.id, name: c.name, cash: c.cash ?? c.ease?.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, team: [], candidates: [], payFrozen: false, backPay: 0, frozenMonths: 0, startYear: c.startYear ?? D.START_YEAR,
         holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
         ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
-        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9, raise: 0, chance: 0, qual: -1e9 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
+        pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: c.founder && D.PERKS[c.founder.perk].goodwill ? Object.fromEntries(D.TOWNS.map((t) => [t.id, D.PERKS[c.founder!.perk].goodwill!])) : {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9, raise: 0, chance: 0, qual: -1e9 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
         assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
         assignNext: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])), assigned: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])),
         bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
         research: { done: [] },
         recruitsThisMonth: 0, monthsBelow: 0, bankrupt: false, bot: c.bot, stats: { customersLost: 0, customersWon: 0, incidents: 0, takeovers: [], peakMw: 0, clawbacks: 0 },
-        creditLine: D.FINANCE.creditLimit + (c.ease?.credit ?? 0), lobbied: 0, seasonIncome: { winter: 0, local: 0 }, aggression: c.aggression ?? 1, wageFactor: (c.wageFactor ?? 1) * (c.ease?.wages ?? 1),
+        creditLine: D.FINANCE.creditLimit + (c.ease?.credit ?? 0), lobbied: 0, seasonIncome: { winter: 0, local: 0 }, aggression: c.aggression ?? 1, wageFactor: (c.wageFactor ?? 1) * (c.ease?.wages ?? 1) * (c.founder ? D.PERKS[c.founder.perk].wages ?? 1 : 1), ...(c.founder ? { founder: c.founder } : {}), ...(c.founder && D.PERKS[c.founder.perk].dam ? { hydro: { goodwill: D.PERKS[c.founder.perk].dam!, lunchHour: 0, dataHour: 0 } } : {}),
         ease: { income: c.ease?.income ?? 1, events: c.ease?.events ?? 1, credit: c.ease?.credit ?? 0, fees: c.ease?.fees ?? 1 },
       });
     }
@@ -302,7 +304,7 @@ export class Simulation {
   /** Contracts the team can sign in a month. */
   signCap(c: Company): number { return c.staff * D.FINANCE.recruitsPerStaffPerMonth + c.team.reduce((n, m) => n + m.signs, 0) + (c.perks?.signs ?? 0); }
   /** Extra income from tenders, reserves and trading thanks to market experts. */
-  marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0); }
+  marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0) + (c.founder ? D.PERKS[c.founder.perk].market ?? 0 : 0); }
   /** What a signing fee or a lobbying round costs, as a share of the list price. */
   /** A company's marketing in a town, created on first use. */
   marketing(c: Company, town: string): TownMarketing { const m = (c.marketing ??= {}); return (m[town] ??= { loyalUntil: 0, brandUntil: 0, doorsMonth: -1, doorsLeft: 0, next: {} }); }
@@ -383,7 +385,7 @@ export class Simulation {
       if (this.floodNow()) this.pay(c, 'arbitrage', mw * H.flood.damBonus);
     }
   }
-  hydroTies(c: Company): HydroTies { return (c.hydro ??= { goodwill: 0, lunchHour: 0, dataHour: 0 }); }
+  hydroTies(c: Company): HydroTies { return (c.hydro ??= { goodwill: c.founder ? D.PERKS[c.founder.perk].dam ?? 0 : 0, lunchHour: 0, dataHour: 0 }); }
   /** The chief's hint of the coming winter bid (fractions of the ceiling), once goodwill allows and the melt is in. */
   hydroHint(c: Company): { lo: number; hi: number } | undefined {
     const H = D.HYDRO.hint; const g = c.hydro?.goodwill ?? 0; const n = this.incumbentNext;
@@ -545,7 +547,10 @@ export class Simulation {
   /** Chance that a pitch with this angle gets a yes. */
   pitchOdds(c: Company, townId: string, asset: SiteAsset, slot: number, angle: Care, by?: number): number {
     const m = this.visitor(c, by) ?? c.team.find((x) => x.id === by && x.role === 'sales');
-    return clamp(this.baseOdds(c, townId, asset, slot, angle) + (m ? closeBonus(m, asset) : 0), D.PITCH.minYes, D.PITCH.maxYes);
+    return clamp(this.baseOdds(c, townId, asset, slot, angle) + (m ? closeBonus(m, asset) : this.founderClose(c)), D.PITCH.minYes, D.PITCH.maxYes);
+  }
+  /** The founder's own edge when they make the visit themselves. */
+  founderClose(c: Company): number { return c.founder ? D.PERKS[c.founder.perk].close ?? 0 : 0;
   }
   /** The chance of a yes before the visitor's own skill, not clamped. */
   /** How hot flexibility is in a town, 0..1: the year and last year's peak loading (see D.HEAT). */
@@ -985,7 +990,7 @@ export class Simulation {
 
   // A ledger from a save made before a key existed lacks it: start that key at zero.
   private book(c: Company, key: LedgerKey, amount: number): void { const l = (c.ledger[this.year] ??= emptyLedger()); l[key] = (l[key] ?? 0) + amount; }
-  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && (c.team.length || c.techLeader) && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
+  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && (c.team.length || c.techLeader || c.founder?.perk === 'trader') && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
   private attr(c: Company, townId: string, asset: AssetType, amount: number): void { c.perf[townId][asset].thisYear += amount; }
   private reliability(c: Company, asset: AssetType): number {
     const base = D.ASSETS[asset].reliability[this.has(c, 'metering') ? 1 : 0];

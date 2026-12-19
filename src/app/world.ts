@@ -1,9 +1,9 @@
 // Two menus that used to crowd the side panel: the rivals (league table and takeovers) and policy (reforms, lobbying, the fast reserve market).
-import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TAKEOVER, TEAM, TRAITS, type Role } from '../sim/data.ts';
+import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TAKEOVER, TEAM, TRAITS, PERKS, type Role, type Perk, type Founder } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { brings, css, esc, icon, memberTitle, money, mwOf, roleBadge, traitChip } from './ui.ts';
-import { portrait } from './portrait.ts';
+import { portrait } from './portrait.ts'; import { founderFace } from './founder.ts';
 import { persona } from '../sim/rivals.ts';
 
 export interface Sheet { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void }
@@ -43,6 +43,11 @@ function ceoPiece(id: string): string {
   const p = persona(id); if (!p) return '';
   return `<div class="rceo" title="${esc(p.about)}">${portrait(p.ceo)}<div class="say"><div class="nm"><b>${esc(p.ceo)}</b><span>${esc(p.role)}</span></div><q>${esc(p.motto)}</q></div></div>`;
 }
+const FOUNDER_SAYS: Record<Perk, string> = { seller: 'People sign with people. I make the visits myself.', trader: 'Buy the dip, sell the peak, sleep at night.', frugal: 'Every krona we keep is a krona we earn.', engineer: 'I know these substations. I helped build half of them.' };
+/** Your own founder on your card, in the same speech bubble the rivals' chiefs get. */
+function founderPiece(f: Founder): string {
+  return `<div class="rceo" title="${esc(`${PERKS[f.perk].label}: ${PERKS[f.perk].about}`)}">${founderFace(f)}<div class="say"><div class="nm"><b>${esc(f.name)}</b><span>Founder · ${esc(PERKS[f.perk].label)}</span></div><q>${esc(FOUNDER_SAYS[f.perk])}</q></div></div>`;
+}
 function styleChips(id: string): string {
   const p = persona(id); if (!p) return '';
   return `<span class="rstyle">${p.style.map((t, i) => `<i class="${i ? '' : 'lead'}">${esc(t)}</i>`).join('')}</span>`;
@@ -60,7 +65,7 @@ export function createRivals(send: (m: ToWorker) => void): Sheet {
         <button data-confirm="${c.id}" class="${isArmed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="${esc(`You get its contracts, batteries and orders. ${terms} The amount is everything you pay, its debt included.`)}">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : isArmed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></div>` : '';
       return `<div class="rival${gone ? ' gone' : ''}${you ? ' you' : ''}"><span class="rank">${gone ? '–' : i + 1}</span><div class="rbody">
         <div class="rhead"><b><i class="dot" style="background:${col}"></i>${esc(c.name)}${you ? ' <small>(you)</small>' : ''}</b>${gone || you ? '' : styleChips(c.id)}<span class="rval">${c.acquiredBy ? `bought by ${esc(c.acquiredBy)}` : c.bankrupt ? 'bankrupt' : money(c.value)}</span></div>
-        ${gone || you ? '' : ceoPiece(c.id)}${gone ? '' : `<div class="vbar" title="Cash ${money(c.cash)} · contracts, batteries and orders ${money(c.assetValue)}"><i style="width:${cashW.toFixed(1)}%;background:${col}"></i><i class="as" style="width:${assetW.toFixed(1)}%;background:${col}"></i></div>
+        ${gone ? '' : you ? (s.player.founder ? founderPiece(s.player.founder) : '') : ceoPiece(c.id)}${gone ? '' : `<div class="vbar" title="Cash ${money(c.cash)} · contracts, batteries and orders ${money(c.assetValue)}"><i style="width:${cashW.toFixed(1)}%;background:${col}"></i><i class="as" style="width:${assetW.toFixed(1)}%;background:${col}"></i></div>
         <div class="rstats"><span><small>Cash</small><b class="${c.cash < 0 ? 'neg' : ''}">${money(c.cash)}</b></span><span><small>Portfolio</small><b>${c.mw.toFixed(1)} MW</b></span><span><small>Sites</small><b>${Math.round(c.sites)}</b></span><span><small>Batteries</small><b>${mwOf(c.batteries)}</b></span><span><small>Staff</small><b>${c.staff}</b></span><span><small>Income, 12 mo</small><b>${money(c.income12)}</b></span></div>${take}`}</div></div>`;
     }).join('');
     return `<h2>${icon('rivals')}Rivals</h2><div class="note">Ranked on company value: cash (solid) plus what the contracts, batteries and orders would fetch (lighter).</div><div class="rgrid">${cards}</div>`;

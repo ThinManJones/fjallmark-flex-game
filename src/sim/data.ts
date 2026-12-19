@@ -462,6 +462,18 @@ export interface Member { id: number; role: Role; level: Level; trait: Trait; /*
   /** Sales people only: added to the chance of a yes on their visits; the kind of customer they know best (a further SALES.knack); whether they read what a customer cares about before meeting them; signatures won (experience); visits made this month. */
   close?: number; knack?: Exclude<AssetType, 'battery'>; reads?: boolean; won?: number; used?: number; sinceHour: number; /** Hour of the last raise, bonus or refusal. */ askedHour: number; /** Was refused a raise and stayed. */ sour?: boolean; /** Salary when hired, kr per year. */ hired?: number }
 export interface Candidate extends Omit<Member, 'sinceHour' | 'askedHour' | 'sour' | 'hired'> { /** One-off cost of hiring, kr. */ fee: number; /** Came with a company that was taken over, and waits until this hour. */ from?: string; untilHour?: number }
+/** The founder's background, picked on the title card (hand-run company only). Each is worth about the same: a small, steady edge. */
+export type Perk = 'seller' | 'trader' | 'frugal' | 'engineer';
+export const PERKS: Record<Perk, { label: string; about: string; close?: number; market?: number; wages?: number; goodwill?: number; dam?: number }> = {
+  seller: { label: 'Born seller', about: 'Your own visits win a yes more often (+8%).', close: 0.08 },
+  trader: { label: 'Old trader', about: 'Reserves, local markets and trading pay you 6% more.', market: 0.06 },
+  frugal: { label: 'Frugal', about: 'Every wage costs you 10% less.', wages: 0.9 },
+  engineer: { label: 'Grid engineer', about: 'The grid companies know you (15% goodwill in every town) and so does the dam chief.', goodwill: 0.15, dam: 30 },
+};
+export const PERK_IDS = Object.keys(PERKS) as Perk[];
+/** Who runs the hand-run company: shown on the title card, in the town view and to rivals. */
+export interface Founder { name: string; face: number; woman: boolean; perk: Perk }
+
 export const TEAM = {
   /** Candidates on offer at a time; the list is renewed every month. */
   candidates: 3, seniorChance: 0.35, salarySpread: 0.1, juniorSalary: 0.8, seniorSalary: 1.3,
