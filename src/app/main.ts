@@ -58,6 +58,20 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
 ];
 /** Width of the town panel that slides over the map's left edge, px. */
 const TOWN_PANEL_W = 360;
+// David: the town pane can be tucked away and brought back when needed. The choice sticks between towns and sessions.
+const PANE_KEY = 'fjallmark.townpane.hidden';
+let paneHidden = localStorage.getItem(PANE_KEY) === '1';
+const paneW = (): number => (paneHidden ? 0 : TOWN_PANEL_W);
+const CHEV = (d: string) => `<svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function paintPaneTab(): void {
+  const tab = document.getElementById('tptab'); if (!tab) return;
+  const name = map?.selected ? TOWNS.find((t) => t.id === map.selected)?.name ?? '' : '';
+  $('map').classList.toggle('tp-hidden', paneHidden);
+  const html = paneHidden ? `${CHEV('M3 2l5 6-5 6')}<span>${esc(name)}</span>` : CHEV('M7 2L2 8l5 6');
+  if (tab.innerHTML !== html) tab.innerHTML = html;
+  tab.title = paneHidden ? `Show the ${name} pane` : 'Hide the town pane';
+}
+function setPane(hide: boolean): void { paneHidden = hide; localStorage.setItem(PANE_KEY, hide ? '1' : '0'); paintPaneTab(); if (!hide && map?.selected) map.focus(map.selected, TOWN_PANEL_W); }
 const LENS_ICON: Record<Lens, string> = { loading: 'lensLoading', price: 'lensPrice', potential: 'lensPotential', value: 'lensValue', contracts: 'lensContracts' };
 const navIcon = icon;
 const SPEED_TIPS: Record<number, string> = { 0: 'Pause (space or 1)', 24: 'One day per second (2)', 168: 'One week per second (3)', 720: 'One month per second (4)', 4380: 'Half a year per second (5)' };
@@ -97,10 +111,12 @@ function buildChrome(): void {
     window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#soundpop, #sound-btn')) { pop.classList.remove('open'); btn.classList.remove('on'); } });
     paintBtn();
   }
-  towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
+  towns = createTowns($('towns'), (id) => { map.selected = id; if (id) map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } });
   const lenses = document.createElement('div'); lenses.id = 'lenses'; lenses.innerHTML = LENSES.map(([k, l]) => `<button data-l="${k}" data-label="${l}" aria-label="${l}">${icon(LENS_ICON[k])}</button>`).join(''); $('map').appendChild(lenses);
   const hud = document.createElement('div'); hud.id = 'hud'; $('map').appendChild(hud);
   const townPanel = document.createElement('div'); townPanel.id = 'townpanel'; townPanel.className = 'side'; $('map').appendChild(townPanel); $('panel').classList.add('side');
+  const paneTab = document.createElement('button'); paneTab.id = 'tptab'; $('map').appendChild(paneTab);
+  paneTab.addEventListener('pointerdown', (e) => { e.stopPropagation(); setPane(!paneHidden); });
   const legend = document.createElement('div'); legend.id = 'legend'; $('map').appendChild(legend);
   const alerts = document.createElement('div'); alerts.id = 'alerts'; $('map').appendChild(alerts);
   alerts.addEventListener('pointerdown', (e) => {
@@ -516,6 +532,7 @@ function renderPanel(s: Snapshot): void {
   { const c = $('panel'); const ctop = c.scrollTop; c.innerHTML = companyBlock(s); c.scrollTop = ctop; }
   const el = $('townpanel'); const top = el.scrollTop; const key = sel ? sel.id : '';
   $('map').classList.toggle('town-open', !!sel);
+  paintPaneTab();
   if (!sel) { panelKey = ''; return; }
   const spec = TOWNS.find((t) => t.id === sel.id)!; const hub = HUBS.find((h) => h.id === spec.hub)!; const load = sel.demandMw / sel.limitMw;
   const peak = Math.min(1.25, sel.stress); const lv = gvLevel(sel.gridValue);
@@ -540,7 +557,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
   let force = false;
   // A pause is when the player reads the panel, so it is always redrawn from this last snapshot.
   if (snap.autoPaused) force = true;
-  if (snap.autoPaused) { sound.play('alert'); resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
+  if (snap.autoPaused) { sound.play('alert'); resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, paneW()); force = true; } }
   map.setSnapshot(snap); floaters.update(snap); renderTop(snap); addEvents(snap); announce(snap); lastStaff = snap.player.staff; renderHud(snap);
   const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); rivals.update(snap); policy.update(snap); team.update(snap); dam.update(snap); damBadge.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (dlg) renderTownDialog(); }
   scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap); advisor.update(snap); tutorial.update(snap);
@@ -549,14 +566,14 @@ buildChrome();
 const townView = createTownView({ onAct: (e) => onActRef?.(e), onClose: () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } } });
 window.addEventListener('keydown', (e) => { if (e.key === 'Enter' && map.selected && !townView.isOpen() && snap?.player.manual && !(e.target as HTMLElement).closest('input, textarea, button, select') && !document.querySelector('#intro, .modal.open')) townView.open(map.selected); });
 const tutorial = createTutorial({
-  town: (id) => { map.selected = id; map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, id); } },
+  town: (id) => { if (paneHidden) setPane(false); map.selected = id; map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, id); } },
   enter: (id) => { map.selected = id; townView.open(id); },
   townOpen: () => (townView.isOpen() ? townView.town() : null),
   markets: () => { if (snap) { markets.open(); markets.update(snap); } },
 });
 const advisor = createAdvisor($('map'), {
   quiet: () => tutorial.active(),
-  town: (id) => { map.selected = id; map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, id); } },
+  town: (id) => { if (paneHidden) setPane(false); map.selected = id; map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, id); } },
   open: (w) => { if (!snap) return; if (w === 'markets') { markets.open(); markets.update(snap); } else if (w === 'research') { research.open(); research.update(snap); } else if (w === 'team') { team.open(); team.update(snap); } else { financeOpen = true; renderFinance(); } },
 });
 if (import.meta.env.DEV) (window as unknown as { dev: (fn: string) => void }).dev = (fn) => send({ type: 'dev', fn });

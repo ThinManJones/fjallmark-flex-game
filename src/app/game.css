@@ -443,3 +443,12 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 #rivals .rgrid .rstats { grid-template-columns: repeat(3, auto); row-gap: 8px; }
 #rivals .rgrid .take { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #rivals .rgrid .take small { font-size: 13px; color: var(--muted); }
+/* Town pane tab: a small plaque on the pane's edge that tucks the pane away; when tucked, it names the town and brings it back. */
+#tptab { position: absolute; left: 360px; top: calc(50% - 44px); z-index: 3; display: none; flex-direction: column; align-items: center; gap: 8px; width: 24px; min-height: 88px; padding: 10px 0; background: linear-gradient(90deg, #1b2725, #22302d); border: 1px solid var(--gold-dim); border-left: 0; border-radius: 0 8px 8px 0; box-shadow: 6px 0 14px #0008; color: var(--amber); transition: left .18s ease-out, background .12s; }
+#tptab:hover { background: linear-gradient(90deg, #22302d, #2c3b36); color: #f0c36c; }
+#tptab .chev { width: 10px; height: 16px; flex: none; }
+#tptab span { writing-mode: vertical-rl; font-family: 'Fraunces', Georgia, serif; font-size: 14px; letter-spacing: .04em; color: var(--paper); white-space: nowrap; }
+#map.town-open #tptab { display: flex; }
+#map.town-open.tp-hidden #tptab { left: 0; }
+#map.town-open.tp-hidden #townpanel { transform: translateX(-105%); visibility: hidden; }
+#map.town-open.tp-hidden #hud, #map.town-open.tp-hidden #lenses, #map.town-open.tp-hidden #legend { transform: none; }

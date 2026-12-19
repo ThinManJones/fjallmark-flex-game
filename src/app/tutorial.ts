@@ -61,7 +61,7 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
   function view(s: Snapshot): { title: string; text: string; buttons: string; spot: string } {
     const name = townName(st!.town); const nm = esc(name); const inside = hooks.townOpen();
     if (st!.step === 0) {
-      const paneOpen = !!document.querySelector('#map.town-open');
+      const paneOpen = !!document.querySelector('#map.town-open:not(.tp-hidden)');
       return { title: `Walk into ${name}`, text: `Its transformer works hardest at the winter peak, so customers there earn the most for easing it. Open the town and step inside to meet the people who run its factories.`,
         buttons: paneOpen ? `<button data-g="enter" class="go">Walk in</button>` : `<button data-g="show" class="go">Show ${nm}</button>`, spot: paneOpen ? '#townpanel .enterbig' : '' };
     }
