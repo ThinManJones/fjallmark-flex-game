@@ -35,9 +35,10 @@ export const meterGame: QualGame = (host, opts) => {
   const readOf = (i: number, cs = clamps) => { const c = cs[i]; return load[c.cable] * (c.cable === i ? 1 : -0.5) * (c.down ? 1 : -1); };
 
   let checksLeft = CHECKS; let reading: number[] | null = null; let stale = false; let over = false; let left = TIME; const t0 = performance.now();
+  const siteWord = opts.site.split(' ').slice(-1)[0] || 'site';
   const root = document.createElement('div'); root.className = 'qm';
   root.innerHTML = `
-    <div class="qm-top"><span class="qm-plaque">Clamp each phase to the meter input with the same number. Arrow toward the load. Click a clamp to turn it, drag it to another cable to swap.</span></div>
+    <div class="qm-top"><span class="qm-plaque">Clamp each phase to the meter input with the same number. Arrows point the way power flows: down, from the grid to the ${esc(siteWord)}. Click a clamp to turn it, drag it to another cable to swap.</span></div>
     <div class="qm-say"><b>${esc(opts.contact)}:</b> <i>“The old meter came off this morning. Our electrician says the rest is up to you.”</i></div>
     <svg class="qm-board" viewBox="0 0 600 232" width="600" height="232"></svg>
     <div class="qm-foot"><span class="qm-checks"></span><span class="qm-time"></span><span class="qm-msg"></span><button class="qm-go">Energise and check</button></div>`;
@@ -52,7 +53,7 @@ export const meterGame: QualGame = (host, opts) => {
       <marker id="qmArr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ece6d6"/></marker></defs>`);
     // Supply and load ends.
     p.push(`<rect x="40" y="20" width="320" height="8" rx="2" fill="#4a5a55"/><text x="200" y="14" class="lb" text-anchor="middle">▼ From the grid</text>`);
-    p.push(`<rect x="40" y="206" width="320" height="18" rx="3" fill="#3b4a46"/><text x="200" y="219" class="lb dark" text-anchor="middle">To the ${esc(opts.site.split(' ').slice(-1)[0] ?? 'site')}  ▼</text>`);
+    p.push(`<rect x="40" y="206" width="320" height="18" rx="3" fill="#3b4a46"/><text x="200" y="219" class="lb dark" text-anchor="middle">To the ${esc(siteWord)}  ▼</text>`);
     CABLE_X.forEach((x, k) => {
       p.push(`<line x1="${x}" y1="24" x2="${x}" y2="206" stroke="#0c1312" stroke-width="11" stroke-linecap="round"/><line x1="${x}" y1="24" x2="${x}" y2="206" stroke="${PHASE_COL[k]}" stroke-width="8"/>`);
       p.push(`<rect x="${x - 34}" y="38" width="68" height="38" rx="4" fill="#141d1cee" stroke="#6d5a2c"/><text x="${x}" y="55" class="ph" text-anchor="middle">L${k + 1}</text><text x="${x}" y="70" class="lb" text-anchor="middle">${f(load[k])} ${unit}</text>`);
