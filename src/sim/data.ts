@@ -10,7 +10,7 @@ export interface AssetSpec {
   firstYear: number;     // general availability
   recruitCost: number;   // kr per site (batteries use BATTERY_CAPEX instead)
   share: number;         // FSP share of gross income. WIKI: 20% aggregator fee for households
-  fastFactor: number;    // share of mw that counts in the fast frequency reserve (0 = not eligible)
+  fastFactor: number;    // share of mw that counts in the frequency containment reserve (FCR) (0 = not eligible)
   fastFromYear: number;  // year the type can first be remote-controlled fast enough
   slow: boolean;         // eligible for the winter peak reserve
   tariffService: boolean;// earns the peak-tariff savings fee
@@ -34,7 +34,7 @@ export const ASSETS: Record<AssetType, AssetSpec> = {
 /** A group of sites (one town, one asset type) serves exactly one product at a time. */
 export type Product = 'tariff' | 'winter' | 'fast' | 'local' | 'conditional' | 'trade';
 export const PRODUCTS: Product[] = ['tariff', 'winter', 'fast', 'local', 'conditional', 'trade'];
-export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Fast frequency reserve', local: 'Local flexibility market', conditional: 'Conditional agreement', trade: 'Price trading' };
+export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Frequency reserve (FCR)', local: 'Local flexibility market', conditional: 'Conditional agreement', trade: 'Price trading' };
 export type ResearchId = string;
 export interface ResearchSpec { name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; requires?: ResearchId[] }
 /** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
@@ -77,14 +77,14 @@ export const batteryResale = (year: number): number => 0.45 * batteryCapex(year)
 /** Ending a customer contract early costs this share of the signing cost. */
 export const RELEASE_FEE_SHARE = 0.2;
 
-/** Fast reserve: unsaturated value in kr per MW per year. WIKI: ~4.5M theoretical at 2021-23 prices. */
+/** Frequency reserve: unsaturated value in kr per MW per year. WIKI: ~4.5M theoretical at 2021-23 prices. */
 export const fastReserveBase = byYear({ 2017: 1_500_000, 2018: 1_800_000, 2019: 2_200_000, 2020: 2_800_000, 2021: 3_500_000, 2026: 3_500_000 });
-/** Year the fast reserve opens in a game without regulatory uncertainty; each game draws its own date around it (see REFORMS). */
+/** Year the frequency reserve opens in a game without regulatory uncertainty; each game draws its own date around it (see REFORMS). */
 export const FAST_RESERVE_OPENS = 2017;
 export type ReformId = 'fast' | 'local' | 'conditional';
 /** Market reforms. Each game draws the real date within spreadMonths of the base year; companies only ever see the nearest year. */
 export const REFORMS: Record<ReformId, { name: string; short: string; baseYear: number; opened: string }> = {
-  fast: { name: 'Fast reserve opens to batteries and loads', short: 'the fast reserve', baseYear: 2017, opened: 'Riksnätet opens the fast frequency reserve to batteries, and to aggregated loads that pass prequalification.' },
+  fast: { name: 'Frequency reserve opens to batteries and loads', short: 'the frequency reserve', baseYear: 2017, opened: 'Riksnätet opens the frequency containment reserve (FCR) to batteries, and to aggregated loads that pass prequalification.' },
   local: { name: 'Local flexibility markets', short: 'local flexibility markets', baseYear: 2019, opened: 'Grid companies may now buy local flexibility where transformers run hot.' },
   conditional: { name: 'Conditional connection agreements', short: 'conditional agreements', baseYear: 2022, opened: 'Grid companies may now sign conditional agreements (villkorade avtal) where transformers are strained: a fixed fee for accepting curtailment on their signal, and a smaller need to buy on the local market.' },
 };
@@ -100,9 +100,9 @@ export const LOBBY = { spreadMonths: 12, firstCost: 600_000, costStep: 200_000, 
 export const lobbyCost = (timesBefore: number): number => LOBBY.firstCost + LOBBY.costStep * timesBefore;
 export const FAST_RESERVE_NEED_MW = 60;       // regional share of the TSO need. WIKI: need is flat over time
 export const FAST_SATURATION_EXPONENT = 1.3;
-/** Fast reserve supply from everyone who is not a modelled company (hydro, other batteries), MW. WIKI: ~8x overhang by 2026. */
+/** Frequency reserve supply from everyone who is not a modelled company (hydro, other batteries), MW. WIKI: ~8x overhang by 2026. */
 export const backgroundFastSupply = byYear({ 2017: 5, 2018: 10, 2019: 15, 2020: 22, 2021: 35, 2022: 55, 2023: 95, 2024: 170, 2025: 260, 2026: 350 });
-export const DISTURBANCES_PER_YEAR = 35;      // events that call the fast reserve
+export const DISTURBANCES_PER_YEAR = 35;      // events that call the frequency reserve
 export const FAST_PENALTY_HOURS = 24;         // a failed MW loses this many hours of availability pay
 
 /** Winter peak reserve: seasonal tender for slow loads, Dec-Feb. Assumption. */
@@ -131,7 +131,7 @@ export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
  * job fails the test. Scores come from the mini games in the browser (0..1).
  */
 /** Do-it-yourself qualification jobs (hand-run company only): how often a new group offers one, and the fee kept per site
- * (per 0.25 MW module for batteries: 80 kkr a MW for running the fast reserve test yourselves). */
+ * (per 0.25 MW module for batteries: 80 kkr a MW for running the frequency reserve test yourselves). */
 export const QUALJOB = { chance: { industry: 0.5, freezer: 0.35, battery: 0.5, ev: 0.4 } as Record<string, number>, save: { industry: 120_000, freezer: 20_000, battery: 20_000, ev: 25_000 } as Record<string, number>, clean: 0.75, pass: 0.4 };
 
 /** Local flexibility market. krPerMwSeason is the tender ceiling (WIKI: 236,000 SEK/MW/season was a typical cleared price); 2,350-3,800 SEK/MWh activation; ~16,000 at a hotspot. */
@@ -295,8 +295,8 @@ export const GEO: Geo = {
 // ---------- value stacking and bidding ----------
 /** krPerMwSeason in WINTER_RESERVE and LOCAL_MARKET are ceiling prices: tenders are pay-as-bid at a fraction of them. */
 export const BID = { min: 0.3, max: 1, default: 0.7 };
-/** Whether an asset type can serve a product at all in a given year (research may still be needed for loads in the fast reserve). */
-/** open says which reforms have happened in this game; without it the base years apply. Batteries are ready the day the fast reserve opens, loads once their controls are fast enough. */
+/** Whether an asset type can serve a product at all in a given year (research may still be needed for loads in the frequency reserve). */
+/** open says which reforms have happened in this game; without it the base years apply. Batteries are ready the day the frequency reserve opens, loads once their controls are fast enough. */
 export function eligible(asset: AssetType, product: Product, year: number, open?: Record<ReformId, boolean>): boolean {
   const A = ASSETS[asset];
   if (product === 'winter') return asset === 'industry';
@@ -316,11 +316,11 @@ export const RESEARCH: Record<ResearchId, ResearchSpec> = {
   platform: { name: 'Control platform', description: 'One system to dispatch every site instead of phone calls and spreadsheets.', effect: 'Each employee can run twice as many sites and megawatts.', cost: 1_800_000, months: 9, availableFrom: 2014, requires: ['metering'] },
   baseline: { name: 'Verified baselines and submetering', description: 'A meter on the flexible load itself, and a baseline method the buyers have signed off.', effect: 'Buyers can no longer claw back part of a season\'s pay from the winter reserve or a local market, and delivery audits become mild.', cost: 500_000, months: 6, availableFrom: 2015, requires: ['metering'] },
   forecasting: { name: 'Load and weather forecasting', description: 'Predict what each customer can deliver before promising it.', effect: 'Halves delivery shortfalls and the customer fatigue from activations.', cost: 400_000, months: 5, availableFrom: 2015, requires: ['metering'] },
-  fastPrequal: { name: 'Fast reserve prequalification for loads', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads.', effect: 'Freezers, heat pumps and EV chargers may be assigned to the fast frequency reserve. Batteries never need this.', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
+  fastPrequal: { name: 'Frequency reserve prequalification for loads', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads.', effect: 'Freezers, heat pumps and EV chargers may be assigned to the frequency containment reserve (FCR). Batteries never need this.', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
   onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers.', effect: 'Installation and testing of new customers take 40% less time and tests fail half as often.', cost: 500_000, months: 5, availableFrom: 2018, requires: ['platform'] },
-  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Price trading earns 2.5 times more, and batteries in the fast reserve also trade on the side.', cost: 400_000, months: 4, availableFrom: 2018, requires: ['forecasting'] },
+  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Price trading earns 2.5 times more, and batteries in the frequency reserve also trade on the side.', cost: 400_000, months: 4, availableFrom: 2018, requires: ['forecasting'] },
   autopilot: { name: 'Market autopilot', description: 'Rules that watch prices and tenders and move each group of sites without anyone lifting a finger.', effect: 'Each month every group moves to the product that pays best, and into the seasonal tenders in October. Switch it on or off in Markets.', cost: 500_000, months: 4, availableFrom: 2017, requires: ['platform'] },
-  optimizer: { name: 'Portfolio optimiser', description: 'Co-optimises each site across products hour by hour.', effect: 'Groups in the fast reserve or a local market also earn half of their tariff savings: true value stacking.', cost: 2_000_000, months: 9, availableFrom: 2019, requires: ['platform', 'forecasting'] },
+  optimizer: { name: 'Portfolio optimiser', description: 'Co-optimises each site across products hour by hour.', effect: 'Groups in the frequency reserve or a local market also earn half of their tariff savings: true value stacking.', cost: 2_000_000, months: 9, availableFrom: 2019, requires: ['platform', 'forecasting'] },
 };
 export const RESEARCH_IDS: ResearchId[] = Object.keys(RESEARCH);
 /** The year a technology becomes standard for everyone, free of charge. */
@@ -446,7 +446,7 @@ export interface RoleSpec { label: string; icon: string; blurb: string; salary: 
 export const ROLES: Record<Role, RoleSpec> = {
   operator: { label: 'Operations engineer', icon: 'wrench', blurb: 'Keeps sites delivering. Runs far more portfolio than an all-rounder and can repair faults with your own crew.', salary: 600_000, ops: [1.5, 2.5], signs: [0, 0], market: [0, 0], fees: [0, 0] },
   sales: { label: 'Sales person', icon: 'handshake', blurb: 'Closes deals. Each makes their own visits and lifts the chance of a yes; skill varies, and grows with every signature.', salary: 480_000, ops: [0, 0], signs: [3, 4], market: [0, 0], fees: [0, 0] },
-  analyst: { label: 'Market expert', icon: 'chart', blurb: 'Reads prices and tenders. Lifts income from the winter reserve, fast reserve, local markets and trading.', salary: 560_000, ops: [0, 0], signs: [0, 0], market: [0.15, 0.25], fees: [0, 0] },
+  analyst: { label: 'Market expert', icon: 'chart', blurb: 'Reads prices and tenders. Lifts income from the winter reserve, frequency reserve, local markets and trading.', salary: 560_000, ops: [0, 0], signs: [0, 0], market: [0.15, 0.25], fees: [0, 0] },
   bizdev: { label: 'Business developer', icon: 'briefcase', blurb: 'Builds partnerships. Cuts signing fees and the cost of lobbying, and opens doors with grid companies.', salary: 560_000, ops: [0, 0], signs: [1, 1], market: [0, 0], fees: [0.15, 0.25] },
   researcher: { label: 'Research engineer', icon: 'research', blurb: 'Runs your research lab: two projects at once, each technology a year before it is released, and a cut in price and months.', salary: 540_000, ops: [0, 0], signs: [0, 0], market: [0, 0], fees: [0, 0], research: [0.2, 0.3] },
 };

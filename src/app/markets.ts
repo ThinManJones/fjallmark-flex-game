@@ -14,7 +14,7 @@ const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} M
 const signed = (kr: number) => `${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}`;
 const short = (label: string) => label.replace(/ \(.*/, '');
 const pct = (f: number) => `${Math.round(f * 100)}%`;
-const CHIP_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter reserve', fast: 'Fast reserve', local: 'Local market', conditional: 'Conditional', trade: 'Price trading' };
+const CHIP_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter reserve', fast: 'FCR', local: 'Local market', conditional: 'Conditional', trade: 'Price trading' };
 
 /** Why a product cannot be chosen for this asset right now. */
 function reason(asset: AssetType, product: Product, s: Snapshot): string {

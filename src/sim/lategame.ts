@@ -1,6 +1,7 @@
 // The late game: newcomers that take the place of fallen rivals, and the price crisis of 2021 to 2023.
 // Kept out of sim.ts so the simulation only needs a few small hooks. Nothing here touches 2012 to 2018.
 import type { CompanyInit, Simulation } from './sim.ts';
+import { END_YEAR } from './data.ts';
 
 /** The price crisis, fictionalised after the Nordic winter of 2022. Month indexes are year * 12 + month (0 = January). */
 export const CRISIS = {
@@ -9,7 +10,7 @@ export const CRISIS = {
   /** ...to here. */ peakTo: 2022 * 12 + 11,
   /** Over when spring comes. */ end: 2023 * 12 + 4,
   /** At full strength: extra wholesale price, more on still days and in the southern zone. */ price: 0.8, southExtra: 0.3,
-  /** Extra pay in the fast reserve, and extra penalty for a failed delivery, at full strength. */ fast: 0.5, penalties: 0.6,
+  /** Extra pay in the frequency reserve, and extra penalty for a failed delivery, at full strength. */ fast: 0.5, penalties: 0.6,
   /** Extra yearly interest on credit in use, at full strength (the central bank raises its rate). */ interest: 0.035,
 } as const;
 
@@ -30,7 +31,7 @@ export const CRISIS_NEWS: Record<number, string> = {
   [CRISIS.end]: 'The energy crisis is over. Prices are back near their old level, and the country has learned what a flexible megawatt is worth.',
 };
 
-/** Share of the full fast reserve price paid when supply is this many MW against a need of needMw.
+/** Share of the full frequency reserve price paid when supply is this many MW against a need of needMw.
  * Before 2019 the old rule holds: full price until supply passes the need. From 2019 the price already sags as the market
  * fills up (from 70% of the need, to 85% of the price at the need), so every battery the player adds pushes the price down for all, the player's own included. */
 export function fastSaturation(supply: number, needMw: number, exponent: number, year: number): number {
@@ -73,7 +74,9 @@ export function lateMonth(sim: Simulation, pool: EntrantSpec[], st: LateState, m
     if (q.month > monthIndex) continue;
     st.queue.splice(st.queue.indexOf(q), 1);
     const spec = pool.find((e) => e.id === q.id); if (!spec) continue;
-    sim.addCompany({ ...spec, startYear: Math.floor(monthIndex / 12) });
+    // Investors put in less the fewer years are left: a newcomer must not top the table on unspent seed money.
+    const year = Math.floor(monthIndex / 12); const left = Math.min(1, Math.max(0.3, (END_YEAR + 1 - year) / 8));
+    sim.addCompany({ ...spec, cash: Math.round(((spec.cash ?? 10_000_000) * left) / 100_000) * 100_000, startYear: year });
     st.entered.push(spec.id);
     say(`${spec.name} enters the market. ${spec.pitch}`);
   }

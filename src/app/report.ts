@@ -8,7 +8,7 @@ const town = (i: number): string => [...TOWNS].sort((a, b) => b.peakMw - a.peakM
 type Ev = Snapshot['events'][number];
 type Company = Snapshot['companies'][number];
 
-const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Fast frequency reserve'], ['local', 'Local flexibility'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Price trading'], ['grants', 'Board bonuses and grants']];
+const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Price trading'], ['grants', 'Board bonuses and grants']];
 const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['penalties', 'Penalties and incidents'], ['staff', 'Staff'], ['overhead', 'Office and systems'], ['upkeep', 'Service and upkeep'], ['interest', 'Interest'], ['recruit', 'Signing customers'], ['capex', 'Investments'], ['research', 'Research']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -46,11 +46,11 @@ const ALMANAC: Record<number, string[]> = {
   2016: ['The system operator is said to be testing whether a freezer can do a power plant\'s job.', 'A second wind farm was approved offshore. The fishermen have been promised it will be quiet.'],
   2017: ['Electric cars are now common enough that the co-op has put up a charging post. One post.', 'Hourly settlement is spreading. Nobody misses the monthly estimate, except those who gained from it.'],
   2018: ['A dry summer emptied the reservoirs, and prices doubled by August.', 'Battery prices fell again. A container of them now costs less than the fence around it, almost.'],
-  2019: ['Grid companies in the south report queues: new factories are told to wait years for a connection.', 'The fast reserve is the talk of every conference. The coffee at those conferences has not improved.'],
+  2019: ['Grid companies in the south report queues: new factories are told to wait years for a connection.', 'The frequency reserve is the talk of every conference. The coffee at those conferences has not improved.'],
   2020: ['A quiet year on the roads and a strange one on the grid: demand fell, then came back all at once.', 'The system operator bought its first reserve from batteries. The hydro engineers attended the ceremony politely.'],
   2021: ['Prices in the south pulled away from the north in the autumn. The valley sits, as usual, on the border.', 'Fifteen-minute settlement has been postponed. This is the third time it has been postponed.'],
   2022: ['Power prices broke every record. Readers are asked not to send the editor their bills.', 'Flexibility went from a conference topic to a kitchen-table one in a single winter.'],
-  2023: ['So many batteries now sell fast reserve that the price has begun to sag.', 'Grid companies are offering connections "on conditions". The conditions run to eleven pages.'],
+  2023: ['So many batteries now sell frequency reserve that the price has begun to sag.', 'Grid companies are offering connections "on conditions". The conditions run to eleven pages.'],
   2024: ['The reserve markets are crowded. Those who arrived early are reminded that they were early.', 'Negative prices on a windy Sunday: for six hours, power in Fjällmark cost less than nothing.'],
   2025: ['Fifteen-minute settlement arrived at last. The clocks were right; some of the software was not.', 'Every second new house has a battery in the garage and an opinion about tariffs.'],
   2026: ['The old-timers say a megawatt used to be worth something. They are, for once, correct.', 'Fjällkraft has opened a flexibility desk. It is on the same corridor as the hydro engineers, at the far end.'],

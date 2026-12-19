@@ -1,4 +1,4 @@
-// Two menus that used to crowd the side panel: the rivals (league table and takeovers) and policy (reforms, lobbying, the fast reserve market).
+// Two menus that used to crowd the side panel: the rivals (league table and takeovers) and policy (reforms, lobbying, the frequency reserve market).
 import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TAKEOVER, TEAM, TRAITS, PERKS, type Role, type Perk, type Founder } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
@@ -90,7 +90,7 @@ export function createPolicy(send: (m: ToWorker) => void): Sheet {
     const open = s.reforms.some((r) => !r.opened);
     return `<h2>${icon('policy')}Policy and markets</h2><h3>Reforms</h3>${reforms}
       ${open ? `<div class="note">The ministry has not fixed the dates, and rivals lobby too.${canAct ? ` Your next attempt costs ${money(p.lobbyCost)}${poor ? ' (no credit)' : ''}, and each one costs more.` : ''}</div>` : ''}
-      <h3>Fast frequency reserve</h3>${fast}`;
+      <h3>Frequency reserve (FCR)</h3>${fast}`;
   }, (id) => { const [reform, direction] = id.split(':') as ['fast' | 'local' | 'conditional', 'faster' | 'slower']; send({ type: 'act', action: { type: 'lobby', reform, direction } }); });
 }
 

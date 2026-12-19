@@ -92,7 +92,7 @@ const buyBatteries = (sim: Simulation, me: Company, n: number): Action[] => {
   return n > 0 ? [{ type: 'buyBattery', town, count: n * D.MODULES_PER_MW }] : [];
 };
 
-/** Careful, plus one battery each January 2018-2021 once the fast reserve is open, on credit when the bank allows it with some room to spare. */
+/** Careful, plus one battery each January 2018-2021 once the frequency reserve is open, on credit when the bank allows it with some room to spare. */
 export const timedBatteries: Bot = (sim, me) => [
   ...careful(sim, me),
   ...(sim.month === 0 && sim.reformOpen('fast') && sim.year >= 2018 && sim.year <= 2021 && me.cash - D.batteryCapex(sim.year) > -0.85 * sim.creditLimit(me) ? buyBatteries(sim, me, 1) : []),
@@ -132,7 +132,7 @@ export const rivalAggregator: Bot = (sim, me) => [
   ...autoAssign(sim, me),
   ...autoBid(sim, me, 0.03),
   ...autoResearch(sim, me, ['metering', 'platform', 'fastPrequal', 'forecasting', 'onboarding', 'optimizer'], 2_000_000),
-  // Its loads earn in the winter reserve and local markets; batteries in the fast reserve are competition it would rather meet later.
+  // Its loads earn in the winter reserve and local markets; batteries in the frequency reserve are competition it would rather meet later.
   ...(sim.month === 0 && sim.year === 2015 && !sim.reformOpen('fast') && me.cash > 6_000_000 ? [{ type: 'lobby', reform: 'fast', direction: 'slower' } as Action] : []),
 ];
 /** Voltbjörn: a few well-placed customers, and batteries while one is expected to pay back within five years. */
@@ -140,7 +140,7 @@ export const rivalBatteryInvestor: Bot = (sim, me) => {
   const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'freezer', 8, 2_000_000), ...rivalPick(sim, me, 'ev', 6, 2_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0), ...(sim.count(me, 'battery') > 0 ? autoResearch(sim, me, ['forecasting', 'trading'], 1_000_000) : [])];
   const capex = D.batteryCapex(sim.year);
   const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
-  // Batteries earn nothing until the fast reserve opens, so it pays to hurry the ministry along.
+  // Batteries earn nothing until the frequency reserve opens, so it pays to hurry the ministry along.
   if (sim.month === 0 && !sim.reformOpen('fast') && me.lobbied < 1 && me.cash > 5_000_000) out.push({ type: 'lobby', reform: 'fast', direction: 'faster' });
   if (sim.reformOpen('fast') && sim.year <= 2021 && sim.month % 3 === 0 && sim.estimateYearly(town, 'battery', me) * D.MODULES_PER_MW * 5 > capex && me.cash > capex * 0.5) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });
   return out;
@@ -188,9 +188,9 @@ export const entrantTrader: Bot = (sim, me) => {
 /** Newcomers that may take a fallen rival's place, in the order this game will call on them. */
 export function entrants(seed: number): EntrantSpec[] {
   const all: EntrantSpec[] = [
-    { id: 'nordvolt', name: 'Nordvolt', bot: entrantBatteryBuilder, cash: 25_000_000, from: 2019, pitch: 'Backed by a southern utility, it plans to build grid batteries "for as long as the grid needs them".' },
-    { id: 'hemkraft', name: 'Hemkraft', bot: entrantHouseholds, cash: 12_000_000, aggression: 1.5, from: 2020, pitch: 'An app that pays households to let it steer their heat pumps and car chargers. It wants ten thousand homes by Christmas.' },
-    { id: 'bryggan', name: 'Bryggan Flex', bot: entrantTrader, cash: 15_000_000, from: 2021, pitch: 'A trading house from the coast that buys batteries to trade the hourly price. "Volatility is our friend," says its founder.' },
+    { id: 'nordvolt', name: 'Nordvolt', bot: entrantBatteryBuilder, cash: 12_000_000, from: 2019, pitch: 'Backed by a southern utility, it plans to build grid batteries "for as long as the grid needs them".' },
+    { id: 'hemkraft', name: 'Hemkraft', bot: entrantHouseholds, cash: 8_000_000, aggression: 1.5, from: 2020, pitch: 'An app that pays households to let it steer their heat pumps and car chargers. It wants ten thousand homes by Christmas.' },
+    { id: 'bryggan', name: 'Bryggan Flex', bot: entrantTrader, cash: 9_000_000, from: 2021, pitch: 'A trading house from the coast that buys batteries to trade the hourly price. "Volatility is our friend," says its founder.' },
   ];
   const k = seed % all.length; return [...all.slice(k), ...all.slice(0, k)];
 }
