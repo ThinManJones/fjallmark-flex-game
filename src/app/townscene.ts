@@ -236,9 +236,9 @@ const SKETCH: Record<string, () => Feat> = {
   }, [
     rd('main', [-400, 400], [250, 430], [480, 320], [700, 470], [900, 430], [1200, 560], [1500, 520], [2000, 600]),
     rd('street', [650, -400], [680, 200], [700, 470], [650, 760], [720, 1400]),
-    dead('lane', [910, 430], [950, 260], [1010, 190]), dead('lane', [250, 430], [220, 700]), dead('lane', [1200, 560], [1250, 800], [1150, 900]),
+    dead('lane', [800, 452], [850, 300], [960, 190]), dead('lane', [250, 430], [220, 700]), dead('lane', [1200, 560], [1250, 800], [1150, 900]),
   ], {
-    water: [lake(1160, 290, 150, 90, 71)], rivers: [riv(26, [2000, 120], [1500, 160], [1270, 270]), riv(24, [1030, 340], [880, 470], [760, 560], [600, 650], [350, 800], [-400, 920])],
+    water: [lake(1160, 290, 150, 90, 71)], rivers: [riv(26, [2000, 120], [1500, 160], [1270, 270]), riv(24, [1075, 325], [1030, 350], [880, 470], [760, 560], [600, 650], [350, 800], [-400, 920])],
     areas: [{ kind: 'allotment', x: 380, y: 545, w: 170, h: 100 }], birch: 0.5, fields: 1.2,
   }),
   // Björkhamn: a birch-lined harbour town on a bay, marina pontoons, the shore street and streets fanning inland.
@@ -316,8 +316,8 @@ function plan(spec: TownSpec): Plan {
   for (const r of feat.rivers) stamp(water, r.pts, r.w / 2);
   for (const r of feat.roads) { stamp(road, r.pts, r.w / 2); stamp(block, r.pts, r.w / 2 + 7); }
   if (feat.rail) { stamp(rail, feat.rail, 6); stamp(block, feat.rail, 15); }
-  // Lots keep a cell clear of the shore.
-  for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) if (water[j * GX + i]) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && a < GX && b >= 0 && b < GY) block[b * GX + a] = 1; }
+  // Lots and houses keep two cells clear of the shore, so nothing stands on the beach.
+  for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) if (water[j * GX + i]) for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = i + di, b = j + dj; if (a >= 0 && a < GX && b >= 0 && b < GY) { block[b * GX + a] = 1; hard[b * GX + a] = 1; } }
   for (const q of feat.quays) stamp(hard, spline(q), 15);
   for (const a of feat.areas) { fillCells(block, a.x - 6, a.y - 6, a.x + a.w + 6, a.y + a.h + 6); fillCells(hard, a.x, a.y, a.x + a.w, a.y + a.h); fillCells(built, a.x, a.y, a.x + a.w, a.y + a.h); }
   for (let k = 0; k < N; k++) { if (water[k] || road[k] || rail[k]) hard[k] = 1; if (road[k]) built[k] = 1; }
@@ -428,22 +428,10 @@ function paintTown(p: Plan, R: number, snow: boolean): Painted {
   // Village green, allotments, granite outcrops.
   for (const a of f.areas) paintArea(ctx, a);
   // Water: sandy or rocky rim, shallows near the shore, deeper colour further out; rivers with banks; rapids foam.
-  for (const wb of f.water) {
-    const lakeLike = wb.kind === 'lake'; const iced = snow && lakeLike;
-    ringsPath(g, wb.rings); g.strokeStyle = rgba(S(f.rocky ? STONE : SAND, 0.5)); g.lineWidth = 22; g.stroke();
-    ringsPath(g, wb.rings); g.fillStyle = rgba(iced ? ICE : lakeLike ? LAKE : snow ? mix(SEA_BLUE, [40, 70, 96], 0.3) : SEA_BLUE); g.fill('evenodd');
-    g.save(); ringsPath(g, wb.rings); g.clip('evenodd');
-    if (iced) { ringsPath(g, wb.rings); g.strokeStyle = 'rgba(250,252,255,0.8)'; g.lineWidth = 40; g.stroke(); }
-    else {
-      const bands: [number, RGB, number][] = lakeLike ? [[70, LAKE_SHALLOW, 0.45], [26, [150, 190, 176], 0.5]] : snow ? [[170, [70, 120, 140], 0.7], [80, [120, 160, 172], 0.6], [26, [200, 222, 230], 0.6]] : [[170, SEA_TEAL, 0.75], [80, SEA_TURQ, 0.7], [26, [170, 220, 204], 0.55]];
-      for (const [wd, col, a] of bands) { ringsPath(g, wb.rings); g.strokeStyle = rgba(col, a); g.lineWidth = wd; g.stroke(); }
-      ringsPath(g, wb.rings); g.strokeStyle = snow ? 'rgba(236,244,250,0.9)' : 'rgba(244,250,244,0.6)'; g.lineWidth = snow ? 6 : 2.2; g.stroke();
-      g.strokeStyle = 'rgba(232,246,242,0.22)'; g.lineWidth = 1.2; g.beginPath();
-      for (let i = 0; i < 260; i++) { const x = X0 + rnd() * W, y = Y0 + rnd() * H; if (!wet(x, y) || !wet(x + 18, y)) continue; g.moveTo(x, y); g.quadraticCurveTo(x + 9, y - 3, x + 18, y); }
-      g.stroke();
-    }
-    g.restore();
-  }
+  // Sandy or rocky rims first, then the rivers over them, then the open water on top: a river runs into a lake or the sea
+  // through a gap in the beach instead of ending on top of the water.
+  for (const wb of f.water) { ringsPath(g, wb.rings); g.strokeStyle = rgba(S(f.rocky ? STONE : SAND, 0.5)); g.lineWidth = 22; g.stroke(); }
+  const mouths: [number, number, number][] = [];
   for (const r of f.rivers) {
     pathOf(g, r.pts); g.strokeStyle = rgba(S(EARTH, 0.5)); g.lineWidth = r.w + 10; g.stroke();
     pathOf(g, r.pts); g.strokeStyle = rgba(snow ? ICE : [84, 138, 152]); g.lineWidth = r.w; g.stroke();
@@ -453,6 +441,25 @@ function paintTown(p: Plan, R: number, snow: boolean): Painted {
       for (let i = a; i < b; i++) for (let k = 0; k < 3; k++) { const [x, y] = r.pts[i]; const ox = (rnd() - 0.5) * r.w * 0.8, oy = (rnd() - 0.5) * 8; g.fillStyle = `rgba(250,252,250,${0.5 + rnd() * 0.4})`; g.beginPath(); g.ellipse(x + ox, y + oy, 3 + rnd() * 4, 1.5 + rnd() * 1.5, rnd(), 0, Math.PI * 2); g.fill(); }
       for (let i = a; i < b; i += 3) { const [x, y] = r.pts[i]; for (const s of [-1, 1]) rock(ctx, x + s * (r.w / 2 + 2 + rnd() * 4), y + (rnd() - 0.5) * 10, 4 + rnd() * 5); }
     }
+    // Where the river meets open water: the shore line is left open there.
+    for (const wb of f.water) { for (let i = 1; i < r.pts.length; i++) { const inA = inRings(wb.rings, r.pts[i - 1]), inB = inRings(wb.rings, r.pts[i]); if (inA !== inB) mouths.push([(r.pts[i - 1][0] + r.pts[i][0]) / 2, (r.pts[i - 1][1] + r.pts[i][1]) / 2, r.w]); } }
+  }
+  for (const wb of f.water) {
+    const lakeLike = wb.kind === 'lake'; const iced = snow && lakeLike;
+    ringsPath(g, wb.rings); g.fillStyle = rgba(iced ? ICE : lakeLike ? LAKE : snow ? mix(SEA_BLUE, [40, 70, 96], 0.3) : SEA_BLUE); g.fill('evenodd');
+    g.save(); ringsPath(g, wb.rings); g.clip('evenodd');
+    if (iced) { ringsPath(g, wb.rings); g.strokeStyle = 'rgba(250,252,255,0.8)'; g.lineWidth = 40; g.stroke(); }
+    else {
+      const bands: [number, RGB, number][] = lakeLike ? [[70, LAKE_SHALLOW, 0.45], [26, [150, 190, 176], 0.5]] : snow ? [[170, [70, 120, 140], 0.7], [80, [120, 160, 172], 0.6], [26, [200, 222, 230], 0.6]] : [[170, SEA_TEAL, 0.75], [80, SEA_TURQ, 0.7], [26, [170, 220, 204], 0.55]];
+      for (const [wd, col, a] of bands) { ringsPath(g, wb.rings); g.strokeStyle = rgba(col, a); g.lineWidth = wd; g.stroke(); }
+      // The bright waterline stops at river mouths.
+      g.save(); g.beginPath(); g.rect(X0, Y0, W, H); for (const [mx, my, mw] of mouths) { g.moveTo(mx + mw, my); g.arc(mx, my, mw, 0, Math.PI * 2); } g.clip('evenodd');
+      ringsPath(g, wb.rings); g.strokeStyle = snow ? 'rgba(236,244,250,0.9)' : 'rgba(244,250,244,0.6)'; g.lineWidth = snow ? 6 : 2.2; g.stroke(); g.restore();
+      g.strokeStyle = 'rgba(232,246,242,0.22)'; g.lineWidth = 1.2; g.beginPath();
+      for (let i = 0; i < 260; i++) { const x = X0 + rnd() * W, y = Y0 + rnd() * H; if (!wet(x, y) || !wet(x + 18, y)) continue; g.moveTo(x, y); g.quadraticCurveTo(x + 9, y - 3, x + 18, y); }
+      g.stroke();
+    }
+    g.restore();
   }
   // Stone quays along the harbour front, with bollards on the water side.
   for (const q of f.quays) {
@@ -558,13 +565,21 @@ function paintTown(p: Plan, R: number, snow: boolean): Painted {
   return { canvas: cv, lights, chimneys, paths, rail: f.rail, boats: snow ? boats.filter(() => rnd() < 0.5) : boats };
 }
 
+/** Even-odd point-in-polygon over a body's rings. */
+function inRings(rings: P[][], [x, y]: P): boolean {
+  let inside = false;
+  for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; }
+  return inside;
+}
 /** Stone decks (with a shadow on the water) wherever a line crosses water. */
 function bridges(c: PaintCtx, pts: P[], w: number, wet: (x: number, y: number) => boolean): void {
   const { g, S } = c; let run: P[] = [];
   const flush = () => {
     if (run.length > 1) {
       g.save(); g.translate(4, 6); pathOf(g, run); g.strokeStyle = 'rgba(10,30,40,0.3)'; g.lineWidth = w + 8; g.lineCap = 'butt'; g.stroke(); g.restore();
-      pathOf(g, run); g.lineCap = 'butt'; g.strokeStyle = rgba(S([120, 112, 100], 0.4)); g.lineWidth = w + 9; g.stroke(); g.strokeStyle = rgba(S(STONE, 0.4)); g.lineWidth = w + 5; g.stroke(); g.lineCap = 'round';
+      // Piers under the deck, then the deck with a parapet on each side.
+      let acc = 0; for (let i = 1; i < run.length; i++) { const [ax, ay] = run[i - 1], [bx, by] = run[i]; const L = Math.hypot(bx - ax, by - ay); acc += L; if (acc < 46 || i === run.length - 1) continue; acc = 0; const nx = -(by - ay) / (L || 1), ny = (bx - ax) / (L || 1); g.fillStyle = 'rgba(10,30,40,0.35)'; g.beginPath(); g.ellipse(bx + 5, by + 8, 4, 4, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = rgba(S([110, 104, 96], 0.4)); g.lineWidth = 5; g.beginPath(); g.moveTo(bx + nx * (w / 2 + 7), by + ny * (w / 2 + 7)); g.lineTo(bx - nx * (w / 2 + 7), by - ny * (w / 2 + 7)); g.stroke(); }
+      pathOf(g, run); g.lineCap = 'butt'; g.strokeStyle = rgba(S([96, 90, 82], 0.4)); g.lineWidth = w + 11; g.stroke(); g.strokeStyle = rgba(S([214, 206, 190], 0.45)); g.lineWidth = w + 7; g.stroke(); g.strokeStyle = rgba(S([120, 112, 100], 0.4)); g.lineWidth = w + 3; g.stroke(); g.lineCap = 'round';
     }
     run = [];
   };
