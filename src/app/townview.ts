@@ -21,6 +21,9 @@ const PITCH: Record<Care, { label: string; say: string }> = {
   green: { label: 'Talk about the town', say: 'Help the grid here, so the town can grow without new lines.' },
   certainty: { label: 'Offer a fixed fee', say: 'A fixed payment every month, whatever the markets do.' },
 };
+/** Towns in the town list's default order: where flexibility is worth most first. */
+export const townOrder = (s: Snapshot): string[] => [...s.towns].sort((a, b) => b.gridValue - a.gridValue).map((t) => t.id);
+export const chev = (d: string): string => `<svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const KIND_LABEL: Record<SiteAsset, string> = { industry: 'Industrial site', freezer: 'Cold store', heatpump: 'Heat pumps, about 100 homes', ev: 'EV chargers, about 50' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = (h: number) => `${MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${2012 + Math.floor(h / 8760)}`;
@@ -32,7 +35,7 @@ const quarters = (modules: number): string => { const w = Math.floor(modules / 4
 
 export interface TownView { open(town: string, lot?: string): void; close(): void; isOpen(): boolean; town(): string | null; update(s: Snapshot): void }
 
-export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose: () => void }): TownView {
+export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose: () => void; onTown?: (id: string) => void }): TownView {
   const el = document.createElement('div'); el.id = 'townview'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Town view');
   el.innerHTML = `<div class="tv-head"></div><div class="tv-scene"></div><div class="tv-card side" hidden></div><div class="tv-tip gtip pin" hidden></div>`;
   document.body.appendChild(el);
@@ -52,6 +55,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     n.addEventListener('pointerdown', (e) => {
       e.stopPropagation(); const t = e.target as HTMLElement;
       if (t.closest('[data-tv-close]')) { view.close(); return; }
+      const st = t.closest<HTMLElement>('[data-tv-step]'); if (st) { const id = st.dataset.tvStep!; view.open(id); opts.onTown?.(id); return; }
       const g = t.closest<HTMLElement>('[data-tv-lot]'); if (g) { pick(g.dataset.tvLot!); return; }
       const v = t.closest<HTMLElement>('[data-tv-by]'); if (v) { sender = Number(v.dataset.tvBy); cardKey = ''; if (snap) render(snap); return; }
       opts.onAct(e);
@@ -105,8 +109,11 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     const sp = spec(); const load = t.demandMw / t.limitMw; const mk = s.player.marketing?.[t.id];
     const visits = Math.max(0, s.player.recruitsLeft) + (mk?.doors ?? 0);
     const market = t.activeNow ? '<i class="hot">flexibility called now</i>' : t.marketOpen ? `<i class="mk">local market open · ${t.needMw.toFixed(1)} MW</i>` : t.localAnnounced ? `<i class="mk">tender 1 Nov · ${t.needMw.toFixed(1)} MW</i>` : '';
-    const key = `${t.id}|${Math.round(load * 50)}|${market}|${visits}|${Math.round(t.goodwill * 100)}`; if (key === headKey) return; headKey = key;
-    head.innerHTML = `<div class="tvt">${icon('town')}<b>${esc(sp.name)}</b><span class="chips"><i>Zone ${sp.zone}</i><i title="How much the grid here pays for cutting peaks">grid value ${gvWord(t.gridValue)}</i>${market}</span></div>
+    // Step to the neighbouring towns in the town list's order (where flex pays most first), without going back to the map.
+    const order = townOrder(s); const at = order.indexOf(t.id); const prev = order[(at - 1 + order.length) % order.length], next = order[(at + 1) % order.length];
+    const key = `${t.id}|${Math.round(load * 50)}|${market}|${visits}|${Math.round(t.goodwill * 100)}|${prev}|${next}`; if (key === headKey) return; headKey = key;
+    const nm = (id: string) => esc(TOWNS.find((x) => x.id === id)!.name);
+    head.innerHTML = `<div class="tvt"><button class="tvstep" data-tv-step="${prev}" title="Previous town: ${nm(prev)}">${chev('M7 2L2 8l5 6')}</button>${icon('town')}<b>${esc(sp.name)}</b><button class="tvstep" data-tv-step="${next}" title="Next town: ${nm(next)}">${chev('M3 2l5 6-5 6')}</button><span class="chips"><i>Zone ${sp.zone}</i><i title="How much the grid here pays for cutting peaks">grid value ${gvWord(t.gridValue)}</i>${market}</span></div>
       <div class="tvg" title="Transformer loading now"><span>Transformer</span><span class="gauge"><i class="${load > 1 ? 'over' : load > 0.85 ? 'warn' : ''}" style="width:${Math.min(100, (load / 1.25) * 100).toFixed(0)}%"></i><u></u></span><b>${pct(load)}</b></div>
       <div class="tvv" title="Customer visits your team can make this month, door-to-door included"><span>Visits left</span><b class="${visits ? '' : 'neg'}">${visits}</b></div>
       <button class="tvx" data-tv-close title="Back to the map (Esc)">${icon('x')}<span>Map</span></button>`;
