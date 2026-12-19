@@ -183,6 +183,8 @@ export class Simulation {
   declare readonly entrantPool: EntrantSpec[];
   /** The seed the game was made from; a saved game is rebuilt from it. */
   seed = 1;
+  /** The map this game is played on: 0 for the standard map, otherwise a random map's number (sim/world.ts). */
+  mapSeed = 0;
   constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean; /** Newcomers that may replace fallen rivals from 2019 on. */ entrants?: EntrantSpec[] }) {
     Object.defineProperty(this, 'entrantPool', { value: opts.entrants ?? [], enumerable: false });
     this.seed = opts.seed; this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7); this.pitchRng = new Rng(opts.seed * 49979687 + 17);

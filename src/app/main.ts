@@ -1,4 +1,7 @@
 // Page wiring: top bar, town list, map overlays, side panel and the link to the simulation worker.
+// The map is chosen first, before any module below reads the towns.
+import { MAP_SEED, carried, rememberMap, switchMap, type Carry } from './mapChoice.ts';
+import { randomMapNumber } from '../sim/world.ts';
 import { initSound, sound, TRACKS } from './sound.ts';
 import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType, Difficulty, MarketingKind } from '../sim/data.ts';
@@ -290,7 +293,7 @@ function paintButtons(): void {
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
-function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName, difficulty, keep: started }); send({ type: 'speed', hoursPerSecond: speed }); }
+function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName, difficulty, mapSeed: MAP_SEED, keep: started }); send({ type: 'speed', hoursPerSecond: speed }); }
 
 function renderTop(s: Snapshot): void {
   const me = s.companies[0];
@@ -507,7 +510,7 @@ function renderPanel(s: Snapshot): void {
 let panelKey = '';
 
 worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
-  if ('save' in e.data) { const m = e.data; if (m.error) { toast(`The saved game could not be loaded: ${m.error}`, true, 8000); clearSave(); intro(); } else if (m.save) storeSave(m.save); else clearSave(); return; }
+  if ('save' in e.data) { const m = e.data; if (afterSave) setTimeout(afterSave, 0); if (m.error) { toast(`The saved game could not be loaded: ${m.error}`, true, 8000); clearSave(); intro(); } else if (m.save) storeSave(m.save); else clearSave(); return; }
   snap = e.data; { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   { const k = snap.year * 12 + snap.month; if (hist[hist.length - 1]?.k !== k) hist.push({ k, cash: snap.companies[0].cash }); }
   let force = false;
@@ -528,7 +531,7 @@ const advisor = createAdvisor($('map'), {
 if (import.meta.env.DEV) (window as unknown as { dev: (fn: string) => void }).dev = (fn) => send({ type: 'dev', fn });
 if (import.meta.env.DEV) (window as unknown as { townView: typeof townView }).townView = townView;
 map.onSelect = () => { if (map.selected) map.focus(map.selected, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } };
-const NAME_IDEAS = ['Nordflex', 'Älvkraft Flex', 'Fjällflex', 'Stålvik Effekt', 'Lagom Megawatt', 'Norrsken Flex', 'Tallkraft', 'Isfjärd Energi'];
+const NAME_IDEAS = ['Nordflex', 'Älvkraft Flex', 'Fjällflex', `${TOWNS[3].name} Effekt`, 'Lagom Megawatt', 'Norrsken Flex', 'Tallkraft', `${TOWNS[2].name} Energi`];
 let mapReady = false;
 /** Title card: shown while the map is painted and before every new run. The player names the company, and time stands still until Start. */
 function intro(): void {
@@ -541,7 +544,9 @@ function intro(): void {
     <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
     ${saved ? `<button id="intro-continue" class="continue"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${money(saved.meta.cash)} in the bank · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button><small class="saved-at">Saved ${savedAgo(saved.at)}. Or start a new company:</small>` : ''}
     <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
-    <div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="seg">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="${d === difficulty ? 'on' : ''}">${DIFFICULTY[d].label}</button>`).join('')}</div><em id="intro-level">${DIFFICULTY[difficulty].about}</em></div>
+    <div class="setup"><div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="seg">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="${d === difficulty ? 'on' : ''}">${DIFFICULTY[d].label}</button>`).join('')}</div><em id="intro-level">${DIFFICULTY[difficulty].about}</em></div>
+    <div class="level mapsel" role="radiogroup" aria-label="Map"><span>Map</span><div class="seg two"><button type="button" role="radio" data-map="std" aria-checked="${!MAP_SEED}" class="${MAP_SEED ? '' : 'on'}">Fjällmark</button><button type="button" role="radio" data-map="rnd" aria-checked="${!!MAP_SEED}" class="${MAP_SEED ? 'on' : ''}">Random</button></div>
+      <em id="intro-map">${MAP_SEED ? `No. ${MAP_SEED} · <button type="button" class="link" id="intro-reroll">draw another</button>` : 'The same country every time.'}</em></div></div>
     ${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map of Fjällmark…</span></div>'}
     <button id="intro-go" class="${saved ? 'second' : ''}">Start the company</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div>`;
   document.body.appendChild(el);
@@ -551,17 +556,23 @@ function intro(): void {
     // A saved game is only replaced on a second press.
     if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace the saved ${saved.meta.name}? Press again`; return; }
     if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level);
-    if (saved) clearSave();
+    if (saved) clearSave(); rememberMap();
     el.remove(); started = true; townView.close(); report.clearArchive(); markets.clearTricks(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
-  let level = difficulty;
+  let level: Difficulty = carried.level && carried.level in DIFFICULTY ? (carried.level as Difficulty) : difficulty;
   el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-level')!.textContent = DIFFICULTY[level].about; el.querySelector('#intro-cash')!.textContent = money(DIFFICULTY[level].cash); }));
   el.querySelector('#intro-go')!.addEventListener('click', go);
+  // A page holds one map: another map reloads the page, after saving the run in progress.
+  const toMap = (n: number, extra: Carry = {}): void => { el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true)); const em = el.querySelector('#intro-map'); if (em) em.textContent = n ? 'Drawing a new map…' : 'Unrolling the map of Fjällmark…'; reloadTo(n, { name: input.value, level, ...extra }); };
+  el.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((b) => b.addEventListener('click', () => { const rnd = b.dataset.map === 'rnd'; if (rnd === !!MAP_SEED) return; toMap(rnd ? randomMapNumber() : 0); }));
+  el.querySelector('#intro-reroll')?.addEventListener('click', () => toMap(randomMapNumber()));
+  if (level !== difficulty) el.querySelector<HTMLButtonElement>(`[data-level="${level}"]`)?.click();
   const resume = (): void => {
     if (!saved) return;
+    if ((saved.meta.mapSeed ?? 0) !== MAP_SEED) { toMap(saved.meta.mapSeed ?? 0, { resume: true }); return; }
     if (!mapReady) { startWhenReady = true; introGo = resume; (el.querySelector('#intro-continue b') as HTMLElement).textContent = 'Continuing when the map is ready…'; return; }
-    companyName = saved.meta.name; difficulty = saved.meta.difficulty; el.remove(); started = true; townView.close(); speed = 0; resumeSpeed = 0; $('postmortem').className = '';
+    companyName = saved.meta.name; difficulty = saved.meta.difficulty; rememberMap(); el.remove(); started = true; townView.close(); speed = 0; resumeSpeed = 0; $('postmortem').className = '';
     outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined;
     send({ type: 'load', data: saved.data }); send({ type: 'speed', hoursPerSecond: 0 }); paintButtons();
     toast(`Welcome back to ${companyName}. Paused: press space or 2 to 5 to let time run.`, false, 6000);
@@ -569,7 +580,18 @@ function intro(): void {
   el.querySelector('#intro-continue')?.addEventListener('click', resume);
   input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
   el.querySelector('#intro-cancel')?.addEventListener('click', () => el.remove());
-  introGo = go; if (saved) el.querySelector<HTMLButtonElement>('#intro-continue')!.focus(); else input.focus();
+  // What a map change carried over applies to the first title card only.
+  const carry = { ...carried }; carried.name = undefined; carried.level = undefined; carried.resume = false;
+  if (carry.name !== undefined) input.value = carry.name;
+  introGo = go; if (carry.resume && saved) { resume(); return; }
+  if (saved) el.querySelector<HTMLButtonElement>('#intro-continue')!.focus(); else input.focus();
+}
+/** Runs once the worker has answered a save request (a map change waits for it). */
+let afterSave: (() => void) | undefined;
+function reloadTo(n: number, carry: Carry): void {
+  if (!started || !snap?.player.manual) { switchMap(n, carry); return; }
+  let done = false; const go = () => { if (!done) { done = true; switchMap(n, carry); } };
+  afterSave = go; send({ type: 'save' }); setTimeout(go, 1500);
 }
 let startWhenReady = false; let introGo: () => void = () => {};
 let started = false; let companyName = ''; let difficulty: Difficulty = lastDifficulty();

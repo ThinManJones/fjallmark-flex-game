@@ -205,14 +205,18 @@ export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
   idle: { label: 'Script: sign one contract, then do nothing', bot: idle },
 };
 
-export function newGame(seed: number, playerBot?: Bot, playerName = 'Your company', difficulty: D.Difficulty = 'medium'): Simulation {
-  // Imported lazily to keep this file free of a circular import at module load.
-  return new SimulationCtor({ seed, companies: [
+export function newGame(seed: number, playerBot?: Bot, playerName = 'Your company', difficulty: D.Difficulty = 'medium', mapSeed = 0): Simulation {
+  // The towns must be the right map's before the game is built from them.
+  useMap(mapSeed);
+  const sim = new SimulationCtor({ seed, companies: [
     { id: 'player', name: playerName, bot: playerBot, ...(playerBot ? {} : { ease: D.DIFFICULTY[difficulty] }) },
     { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013, cash: 10_000_000 },
     { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 10_000_000 },
     { id: 'kilowatt', name: 'Kilowatt & Söner', bot: rivalDiscounter, startYear: 2014, cash: 7_000_000, aggression: 2.5, wageFactor: 0.5 },
   ], varyReforms: true, entrants: entrants(seed) });
+  sim.mapSeed = currentMap();
+  return sim;
 }
 import { Simulation as SimulationCtor } from './sim.ts';
+import { currentMap, useMap } from './world.ts';
 import type { EntrantSpec } from './lategame.ts';

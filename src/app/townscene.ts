@@ -309,7 +309,7 @@ type Need = 'road' | 'rail' | 'any' | null;
 function plan(spec: TownSpec): Plan {
   const hit = planCache.get(spec.id); if (hit) return hit;
   const seed = hash(spec.id + spec.name); const rnd = seeded(seed);
-  const feat = (SKETCH[spec.id] ?? fallback)();
+  const feat = (SKETCH[spec.scene ?? spec.id] ?? fallback)();
   const N = GX * GY; const water = new Uint8Array(N), road = new Uint8Array(N), rail = new Uint8Array(N), block = new Uint8Array(N), hard = new Uint8Array(N), built = new Uint8Array(N);
   // Water: seas and lakes cell by cell, rivers stamped along their line.
   for (const wb of feat.water) scanFill(water, wb.rings);

@@ -2,7 +2,7 @@
 import type { Difficulty } from './data.ts';
 
 export const SAVE_VERSION = 1;
-export interface SaveMeta { name: string; difficulty: Difficulty; date: string; year: number; cash: number }
+export interface SaveMeta { name: string; difficulty: Difficulty; date: string; year: number; cash: number; /** The random map's number; absent or 0 for the standard map. */ mapSeed?: number }
 
 /** Reads the header of a save without rebuilding the game; undefined if it is not a save this version can load. */
 export function readSaveMeta(json: string | null | undefined): SaveMeta | undefined {

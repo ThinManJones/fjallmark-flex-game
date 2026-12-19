@@ -1,12 +1,13 @@
 // The terrain painted ahead of time (npm run bake) and shipped as two WebP pictures: decoding them takes a fraction of a second,
 // painting takes several. Used only while the painter and the map data are unchanged since the bake; otherwise the map is painted live.
 import meta from './baked/terrain.json';
+import { currentMap } from '../sim/world.ts';
 
 declare const __TERRAIN_KEY__: string;
 const LAND = new URL('./baked/land.webp', import.meta.url).href;
 const SNOW = new URL('./baked/snow.webp', import.meta.url).href;
 
-export const bakedFits = (): boolean => typeof __TERRAIN_KEY__ !== 'undefined' && meta.key === __TERRAIN_KEY__ && typeof createImageBitmap === 'function';
+export const bakedFits = (): boolean => currentMap() === 0 && typeof __TERRAIN_KEY__ !== 'undefined' && meta.key === __TERRAIN_KEY__ && typeof createImageBitmap === 'function';
 
 /** Fetch and decode one baked layer, shrunk to the given width if the graphics card cannot hold the full size. */
 async function layer(url: string, width: number): Promise<ImageBitmap> {

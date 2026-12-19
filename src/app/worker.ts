@@ -59,7 +59,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; difficulty = m.difficulty ?? 'medium'; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, difficulty); sent = 0; ended = false; savedMonth = -1; keep = !!m.keep; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; difficulty = m.difficulty ?? 'medium'; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, difficulty, m.mapSeed ?? 0); sent = 0; ended = false; savedMonth = -1; keep = !!m.keep; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
   else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); seenOutcome = sim.companies[0].outcome?.id ?? seenOutcome; postMessage(snapshot(sim, { ok, action: m.action })); if (ok && speed <= 0) autosave(true); } }
   else if (m.type === 'load') {
     try {
