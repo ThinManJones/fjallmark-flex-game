@@ -44,3 +44,9 @@
 #townview .vis .face { width: 28px; height: 28px; flex: none; filter: none; } #townview .vis .face.fd { display: grid; place-items: center; border-radius: 50%; background: #0d1514; color: var(--muted); } #townview .vis .face.fd .ico { width: 15px; height: 15px; }
 #townview .vis b { display: block; color: var(--paper); font-size: 13px; font-weight: 600; } #townview .vis small { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 #townview .vis.on { color: var(--paper); font-weight: 400; border-color: var(--amber); background: linear-gradient(var(--gold-well-2, #3a3320), var(--gold-well, #241f14)); box-shadow: 0 0 0 1px #f0c36c44, 0 0 8px #f0c36c33; } #townview .vis.on small { color: var(--amber); }
+
+/* Chance of a yes on a pitch tile: a bar, not a number. */
+#townview .pitch small { align-self: stretch; } #townview .pitch .odds { position: relative; display: block; height: 7px; margin-top: 5px; border-radius: 4px; background: #0d1514; box-shadow: inset 0 0 0 1px #2e403b; overflow: hidden; }
+#townview .pitch .odds::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #ffffff22 calc(25% - 1px) 25%); }
+#townview .pitch .odds i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #6f8172, #9fb3a6); }
+#townview .pitch.best .odds i { background: linear-gradient(90deg, #b98532, #f0c36c); box-shadow: 0 0 6px #f0c36c66; }

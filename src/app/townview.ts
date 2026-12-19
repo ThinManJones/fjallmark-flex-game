@@ -110,10 +110,24 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
   }
 
 
+  /** What the contact says now: their opening line until something has happened between you, then how it went. */
+  function saysNow(p: ProspectView): string {
+    let h = 3; for (const ch of p.contact) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const one = (xs: string[]) => xs[h % xs.length];
+    if (p.owner === 'player') return p.pending
+      ? one(['Good, that is settled. When do your people come to fit the meter?', 'We have signed. Now show us that it works.', 'The board signed this morning. I hope we chose right.', 'Welcome aboard. Our electrician will show you where everything is.'])
+      : one(['So far so good. Nobody here has noticed a thing.', 'The first payment came through. The board was pleased.', 'You kept your word. Come by any time.', 'I tell everyone at the club about you now.']);
+    if (p.owner) return one([`We signed with ${ownerName(p.owner)}. You would have to do better than them.`, `${ownerName(p.owner)} got here first. Talk to me when our contract is up.`, `We are with ${ownerName(p.owner)} now. They have treated us well so far.`]);
+    if (p.last === 'later' && p.coolUntil) return 'Come back next month and we can talk again.';
+    if (p.last === 'later') return 'Good to see you again. Have you thought about what we talked about?';
+    if (p.last === 'no' && p.coolUntil) return 'That is not what matters to us. Give it some time.';
+    if (p.last === 'no') return 'You again. Well, I have had time to think. Go on.';
+    return p.line;
+  }
   function siteCard(s: Snapshot, t: TownSnap, p: ProspectView): string {
     const A = ASSETS[p.asset]; const est = t.estimate[p.asset];
     const top = `<div class="tvc-h">${icon(p.asset, 'aico')}<div><h3>${esc(p.name)}</h3><span>${KIND_LABEL[p.asset]} · ${A.mw} MW</span></div></div>
-      <div class="who">${portrait(p.contact)}<div class="say"><div class="nm"><b>${esc(p.contact)}</b><span>${esc(p.role)}</span></div><q>${esc(p.line)}</q></div></div>`;
+      <div class="who">${portrait(p.contact)}<div class="say"><div class="nm"><b>${esc(p.contact)}</b><span>${esc(p.role)}</span></div><q>${esc(saysNow(p))}</q></div></div>`;
     if (p.owner && p.owner !== 'player') return `${top}<div class="tvs" style="--c:${ownerColor(p.owner)}">With <b>${esc(ownerName(p.owner))}</b>${p.pending ? ', still qualifying' : ''}.</div>
       <button class="wide" data-act="dlg:poach:${t.id}">${icon('handshake')}Make an offer to win them over</button>`;
     if (p.owner === 'player') {
@@ -138,7 +152,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     const who = sales.length && crew.length ? `<div class="tvwho"><span class="lb">Who goes</span><div class="vis-row">${crew.map((v) => `<button class="vis${v === goes ? ' on' : ''}" data-tv-by="${v.id}" title="${esc(v.id ? `${v.name}: ${v.bonus ? `+${Math.round(v.bonus * 100)}% on the chance of a yes` : 'no edge here'}${v.knack ? `, knows ${KIND_LABEL[p.asset].split(',')[0].toLowerCase()} best` : ''}. ${v.left} ${v.left === 1 ? 'visit' : 'visits'} left this month.` : `A founder or the door-to-door team: no closing edge. ${v.left} ${v.left === 1 ? 'visit' : 'visits'} left.`)}">${v.id ? portrait(v.name) : `<span class="face fd">${icon('who')}</span>`}<span><b>${esc(v.name.split(' ')[0])}</b><small>${v.bonus ? `+${Math.round(v.bonus * 100)}%` : '+0'}${v.knack ? ' ★' : ''} · ${v.left} left</small></span></button>`).join('')}</div></div>` : '';
     const angles = CARES.map((c) => {
       const o = oddsFor(c); const best = known && p.care === c;
-      return `<button class="pitch${best ? ' best' : ''}" data-act="pitch:${t.id}:${p.asset}:${p.slot}:${c}${goes ? `:${goes.id}` : ''}" ${blocked ? 'disabled' : ''} title="${esc(PITCH[c].say)}"><b>${PITCH[c].label}</b><small>${known && o !== undefined ? `${pct(o)} yes` : esc(PITCH[c].say.split('.')[0])}</small></button>`;
+      return `<button class="pitch${best ? ' best' : ''}" data-act="pitch:${t.id}:${p.asset}:${p.slot}:${c}${goes ? `:${goes.id}` : ''}" ${blocked ? 'disabled' : ''} title="${esc(PITCH[c].say)}"><b>${PITCH[c].label}</b><small>${known && o !== undefined ? `<span class="odds" role="img" aria-label="${pct(o)} chance of a yes"><i style="width:${Math.round(o * 100)}%"></i></span>` : esc(PITCH[c].say.split('.')[0])}</small></button>`;
     }).join('');
     const reveal = known ? `<div class="care">Cares about: <b>${CARE_LABEL[p.care!]}</b></div>` : `<div class="care dim">You have not met them yet. What they say is your best clue, or hire a sales person who reads people.</div>`;
     return `${top}${last}<div class="kv"><span>Worth to you</span><b class="${est < 0 ? 'neg' : 'pos'}">~${money(est)}/yr</b><span>Signing fee</span><b>${money(p.fee)}</b><span>Ready</span><b>~${leadMonths(p.asset, s.year)} months after yes</b><span>Mood</span><b>${mood}</b></div>
