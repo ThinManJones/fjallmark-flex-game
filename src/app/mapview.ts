@@ -1,9 +1,8 @@
 // Draws the region and the grid with PixiJS. Reads snapshots; knows nothing about game rules.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { BACKBONE, GEO, HUBS, TOWNS, WORLD } from '../sim/data.ts';
-import { PAINT, paintTerrain } from './terrain.ts';
-import { bakedFits, loadBaked } from './bakedTerrain.ts';
-import { currentMap } from '../sim/world.ts';
+import { PAINT } from './terrain.ts';
+import { loadTerrain } from './terrainLoad.ts';
 import { Ambient, type Roof } from './ambient.ts';
 import type { Snapshot } from './protocol.ts';
 
@@ -44,7 +43,7 @@ export class MapView {
     o.p = Math.max(o.m, run ? Math.max(raw, o.p - (o.p - o.m) * Math.min(1, this.dt / 8)) : o.p - (o.p - raw) * Math.min(1, this.dt / 0.25));
     return o;
   }
-  private snowSprite!: Sprite; private zones = new Graphics(); private settlements = new Graphics(); private lines = new Graphics(); private nodes = new Graphics();
+  private snowSprite!: Sprite; private landSprite!: Sprite; private zones = new Graphics(); private settlements = new Graphics(); private lines = new Graphics(); private nodes = new Graphics();
   private overlay = new Container(); private plates = new Graphics(); private labels = new Container(); private el!: HTMLElement;
   private hubText: Record<string, Text> = {}; private srcText!: Text; private scaleText!: Text; private labelRects: Record<string, Rect[]> = {};
   private townText: Record<string, { name: Text; value: Text }> = {}; private zoneText: Record<string, Text> = {};
@@ -53,30 +52,25 @@ export class MapView {
   lens: Lens = 'loading'; selected?: string; onSelect: (id?: string) => void = () => {};
 
   async init(el: HTMLElement): Promise<void> {
-    // Paint the land at twice world resolution where the graphics card can hold a texture that wide.
-    const maxTex = (() => { try { const gl = document.createElement('canvas').getContext('webgl'); return gl ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : 4096; } catch { return 4096; } })();
-    const t0 = performance.now(); const scale = Math.min(2, (maxTex - 2) / (PAINT.x1 - PAINT.x0));
-    // In a worker where the browser allows it, so the page stays responsive; otherwise here, which blocks for a few seconds.
-    const offPage = (): Promise<{ land: ImageBitmap; snow: ImageBitmap }> => new Promise((ok, fail) => {
-      const w = new Worker(new URL('./terrainWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e) => { ok(e.data); w.terminate(); }; w.onerror = (e) => { fail(e); w.terminate(); }; w.postMessage({ scale, mapSeed: currentMap() });
-    });
-    const paint = async (): Promise<{ land: HTMLCanvasElement | ImageBitmap; snow: HTMLCanvasElement | ImageBitmap | Promise<ImageBitmap> }> => (typeof OffscreenCanvas === 'undefined' ? paintTerrain(scale) : await offPage().catch(() => paintTerrain(scale)));
-    // The picture baked ahead of time loads in a fraction of the time it takes to paint; painting stays as the fallback.
-    const width = Math.round((PAINT.x1 - PAINT.x0) * scale);
-    const painted = bakedFits() ? await loadBaked(width).catch((e) => { console.warn('baked terrain failed, painting instead', e); return paint(); }) : await paint();
-    console.info(`terrain ${bakedFits() ? 'loaded' : 'painted'} in ${(performance.now() - t0).toFixed(0)} ms`);
+    // The picture was asked for when the page started (terrainLoad.ts); the renderer starts up meanwhile.
+    const t0 = performance.now(); const terrain = loadTerrain();
     await this.app.init({ resizeTo: el, antialias: true, background: 0x2c4759, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
     el.appendChild(this.app.canvas); this.el = el;
-    const { land, snow } = painted;
+    const painted = await terrain; const { land, snow } = painted;
     const place = (sp: Sprite) => { sp.position.set(PAINT.x0, PAINT.y0); sp.width = PAINT.x1 - PAINT.x0; sp.height = PAINT.y1 - PAINT.y0; return sp; };
     // Mipmaps keep the fine texture smooth, not grainy, when the whole map is in view.
-    const smoothTex = (c: HTMLCanvasElement | ImageBitmap) => { const t = Texture.from(c); t.source.autoGenerateMipmaps = true; t.source.scaleMode = 'linear'; t.source.mipmapFilter = 'linear'; t.source.maxAnisotropy = 4; return t; };
-    const landSprite = place(new Sprite(smoothTex(land)));
+    function smoothTex(c: HTMLCanvasElement | ImageBitmap): Texture { const t = Texture.from(c); t.source.autoGenerateMipmaps = true; t.source.scaleMode = 'linear'; t.source.mipmapFilter = 'linear'; t.source.maxAnisotropy = 4; return t; }
+    const landSprite = this.landSprite = place(new Sprite(smoothTex(land)));
     this.snowSprite = place(new Sprite(snow instanceof Promise ? Texture.EMPTY : smoothTex(snow))); this.snowSprite.alpha = 0;
     // A snow layer that arrives later fades in from nothing rather than popping in.
     if (snow instanceof Promise) snow.then((b) => { this.snowSprite.texture = smoothTex(b); place(this.snowSprite); this.snowiness = 0; }).catch(() => {});
     this.drawSettlements();
+    // A rough picture is replaced by the full one once that is painted, a moment after the map is up.
+    if (painted.detail) { const detail = painted.detail; setTimeout(() => detail().then((full) => {
+      this.landSprite.texture.destroy(true); this.landSprite.texture = smoothTex(full.land); place(this.landSprite);
+      const old = this.snowSprite.texture; this.snowSprite.texture = smoothTex(full.snow); place(this.snowSprite); if (old !== Texture.EMPTY) old.destroy(true);
+      console.info(`terrain detail after ${(performance.now() - t0).toFixed(0)} ms`);
+    }).catch((e) => console.warn('full terrain failed; keeping the rough one', e)), 300); }
     // The ambient layer sits in four places: on the ground, between the towns and the grid, over the nodes, and in screen space under the labels.
     const amb = this.ambient = new Ambient(this.roofs);
     this.world.addChild(landSprite, this.snowSprite, amb.ground, this.zones, this.settlements, amb.mid, this.lines, this.nodes, amb.top);

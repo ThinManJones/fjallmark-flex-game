@@ -2,6 +2,10 @@
 // The map is chosen first, before any module below reads the towns.
 import { MAP_SEED, carried, rememberMap, switchMap, type Carry } from './mapChoice.ts';
 import { randomMapNumber } from '../sim/world.ts';
+// The terrain picture is fetched or painted from the first moment, while the rest of the page starts up.
+import { loadTerrain } from './terrainLoad.ts';
+loadTerrain();
+import { initTooltips } from './tooltip.ts'; initTooltips(); // every hover hint as a game plaque, never the browser's own
 import { initSound, sound, TRACKS } from './sound.ts';
 import { ASSETS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, leadMonths } from '../sim/data.ts';
 import type { AssetType, Difficulty, MarketingKind } from '../sim/data.ts';
