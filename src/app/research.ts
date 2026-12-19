@@ -10,17 +10,20 @@ const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} M
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
 
-/** Share done, 0 to 1, of the project the player is running. */
-function progress(s: Snapshot): number {
-  const a = s.player.research?.active; if (!a) return 0;
+type Project = NonNullable<Snapshot['player']['research']['active']>;
+/** The projects the player is running, first started first. */
+const running = (s: Snapshot): Project[] => [s.player.research?.active, s.player.research?.also].filter((p): p is Project => !!p);
+/** Share done, 0 to 1, of a project. */
+function progress(s: Snapshot, a: Project | undefined = running(s)[0]): number {
+  if (!a) return 0;
   return Math.min(1, Math.max(0, (s.hour - a.startHour) / Math.max(1, a.readyHour - a.startHour)));
 }
 const nameOf = (s: Snapshot, id: string) => s.research.find((r) => r.id === id)?.name ?? id;
 
 /** One line of HTML for the side panel. */
 export function researchSummary(s: Snapshot): string {
-  const a = s.player.research?.active;
-  if (a) return `Research: <b>${esc(nameOf(s, a.id))}</b> ${(progress(s) * 100).toFixed(0)}%, ready ${when(a.readyHour)}`;
+  const now = running(s);
+  if (now.length) return `Research: ${now.map((a) => `<b>${esc(nameOf(s, a.id))}</b> ${(progress(s, a) * 100).toFixed(0)}%, ready ${when(a.readyHour)}`).join('; ')}`;
   const n = (s.research ?? []).filter((r) => r.state === 'available').length;
   return n ? `No research under way. <b>${n}</b> ${n === 1 ? 'project is' : 'projects are'} available.` : 'No research under way.';
 }
@@ -43,22 +46,22 @@ const CARD_W = 324, CARD_H = 168, GAP_X = 56, GAP_Y = 14;
 const STATE_LABEL: Record<Item['state'], string> = { done: 'In use', standard: 'Standard for everyone', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' };
 
 function card(s: Snapshot, r: Item, x: number, y: number): string {
-  const p = s.player; const me = s.companies[0]; const active = p.research?.active;
+  const p = s.player; const me = s.companies[0]; const busy = running(s).length >= (p.researchSlots ?? 1); const mine = running(s).find((x) => x.id === r.id);
   const full = s.research.length ? r.cost : 0; const cut = (r.full ?? r.cost) > r.cost;
   let foot = '';
   if (r.state === 'done') foot = '<div class="foot ok">✓ Yours</div>';
   else if (r.state === 'standard') foot = `<div class="foot muted">Free for everyone since ${r.standardFrom}</div>`;
-  else if (r.state === 'active' && active) {
-    const f = progress(s);
+  else if (r.state === 'active' && mine) {
+    const f = progress(s, mine); const active = mine;
     foot = `<div class="rbar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><div class="foot"><span>${f < 0.35 ? 'Design' : f < 0.8 ? 'Development' : 'Roll-out'} · ${(f * 100).toFixed(0)}%</span><span>ready ${when(active.readyHour)}</span></div>`;
   } else if (r.state === 'future') foot = `<div class="foot muted"><span>Arrives ${r.availableFrom}</span><span>free from ${r.standardFrom}</span></div>`;
   else {
     const missing = r.requires.filter((id) => !(p.research?.done.includes(id) || s.research.find((x) => x.id === id)?.state === 'standard')).map((id) => nameOf(s, id));
-    const why = me.bankrupt ? 'Bankrupt' : missing.length ? `Needs ${missing.join(' and ')}` : active ? 'Another project is running' : me.cash - full < -p.creditLimit ? 'No credit' : '';
+    const why = me.bankrupt ? 'Bankrupt' : missing.length ? `Needs ${missing.join(' and ')}` : busy ? (running(s).length > 1 ? 'Both lab slots are busy' : 'Another project is running') : me.cash - full < -p.creditLimit ? 'No credit' : '';
     foot = `<div class="foot"><button data-research="${esc(r.id)}" ${why ? 'disabled' : ''} title="The price falls each year until ${r.standardFrom}, when it is free for everyone.">${why ? esc(why) : `Start · ${money(r.cost)}`}</button><span class="muted">${r.months} months · free from ${r.standardFrom}</span></div>`;
   }
   return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${CARD_W}px;height:${CARD_H}px">
-    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${STATE_LABEL[r.state]}${cut && (r.state === 'available' || r.state === 'needs') ? ` · <b class="cut" title="Your research engineers: list price ${money(r.full ?? r.cost)}">−${Math.round((1 - r.cost / (r.full ?? r.cost)) * 100)}%</b>` : ''}</span></div><span class="year">${r.availableFrom}</span></div>
+    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${r.early && r.state === 'available' ? 'Available a year early' : STATE_LABEL[r.state]}${cut && (r.state === 'available' || r.state === 'needs') ? ` · <b class="cut" title="Your research engineers: list price ${money(r.full ?? r.cost)}">−${Math.round((1 - r.cost / (r.full ?? r.cost)) * 100)}%</b>` : ''}</span></div><span class="year">${r.availableFrom}</span></div>
     <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
 }
 
@@ -86,14 +89,15 @@ function render(s: Snapshot): string {
   }
   const cards = items.map((r) => card(s, r, pos.get(r.id)!.x, pos.get(r.id)!.y)).join('');
   const count = (st: Item['state']) => items.filter((r) => r.state === st).length;
-  const a = s.player.research?.active; const f = progress(s);
-  const head = a ? `<span class="ico big">${icon(a.id)}</span><div class="now"><span class="muted">Under way</span><b>${esc(nameOf(s, a.id))}</b></div><div class="rbar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><span class="muted">${(f * 100).toFixed(0)}% · ready ${when(a.readyHour)}</span>`
+  const now = running(s);
+  const head = now.length ? now.map((a) => { const f = progress(s, a); return `<span class="ico big">${icon(a.id)}</span><div class="now"><span class="muted">Under way</span><b>${esc(nameOf(s, a.id))}</b></div><div class="rbar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><span class="muted">${(f * 100).toFixed(0)}% · ready ${when(a.readyHour)}</span>`; }).join('<span class="gap"></span>')
+      + (now.length < (s.player.researchSlots ?? 1) ? `<div class="now"><span class="muted">Second lab slot</span><b>Free</b></div>` : '')
     : `<div class="now"><span class="muted">Under way</span><b>Nothing${count('available') ? `, ${count('available')} ready to start` : ''}</b></div>`;
   return `<div class="sheet"><button class="close" data-close>Close</button><h2>Research and tools</h2>
-    <div class="head">${head}<span class="spacer"></span><span class="tally"><b>${count('done')}</b> yours</span><span class="tally"><b>${count('standard')}</b> standard</span><span class="tally"><b>${count('future')}</b> to come</span></div>
+    <div class="head${now.length > 1 ? ' two' : ''}">${head}<span class="spacer"></span><span class="tally"><b>${count('done')}</b> yours</span><span class="tally"><b>${count('standard')}</b> standard</span><span class="tally"><b>${count('future')}</b> to come</span></div>
     <div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${links}</svg>${cards}</div>
     ${s.player.techLeader ? `<div class="note leader"><b>Technology leader since ${s.player.techLeader}.</b> You hold every technology: the innovation agency paid a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr and your market income is ${Math.round(RESEARCH_BONUS.market * 100)}% higher.</div>` : `<div class="note leader todo"><b>Technology leader.</b> Hold every technology on this page and the innovation agency pays a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr, and your market income rises ${Math.round(RESEARCH_BONUS.market * 100)}% for the rest of the run.</div>`}
-    <div class="note">One project at a time, paid when it starts. Every technology gets cheaper each year and becomes free for everyone five years after it arrives, so being early costs more and buys you the years in between.</div></div>`;
+    <div class="note">One project at a time, paid when it starts. A research engineer runs two at once and starts each technology a year before it arrives. Every technology gets cheaper each year and becomes free for everyone five years after it arrives, so being early costs more and buys you the years in between.</div></div>`;
 }
 
 export function createResearch(send: (m: ToWorker) => void): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {

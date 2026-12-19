@@ -36,7 +36,7 @@ export interface ResearchSpec { name: string; description: string; effect: strin
 /** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
 export interface TenderResult { year: number; market: 'winter' | 'local'; key: string; name: string; needMw: number; ceilingKrPerMw: number; offers: { company: string; name: string; offeredMw: number; bid: number; wonMw: number; /** MW offered beyond the single-supplier cap, which could not win. */ cappedMw?: number }[] }
 export type ResearchState = 'done' | 'active' | 'available' | 'needs' | 'future' | 'standard';
-export interface ResearchView { id: ResearchId; name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; standardFrom: number; requires: ResearchId[]; state: ResearchState }
+export interface ResearchView { id: ResearchId; name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; standardFrom: number; requires: ResearchId[]; state: ResearchState; /** Open before its release year (research engineer). */ early?: boolean }
 
 export const START_YEAR = 2012;
 export const END_YEAR = 2026; // inclusive
@@ -394,7 +394,7 @@ export const ROLES: Record<Role, RoleSpec> = {
   sales: { label: 'Sales person', icon: 'handshake', blurb: 'Closes deals. Each makes their own visits and lifts the chance of a yes; skill varies, and grows with every signature.', salary: 480_000, ops: [0, 0], signs: [3, 4], market: [0, 0], fees: [0, 0] },
   analyst: { label: 'Market expert', icon: 'chart', blurb: 'Reads prices and tenders. Lifts income from the winter reserve, fast reserve, local markets and trading.', salary: 560_000, ops: [0, 0], signs: [0, 0], market: [0.15, 0.25], fees: [0, 0] },
   bizdev: { label: 'Business developer', icon: 'briefcase', blurb: 'Builds partnerships. Cuts signing fees and the cost of lobbying, and opens doors with grid companies.', salary: 560_000, ops: [0, 0], signs: [1, 1], market: [0, 0], fees: [0.15, 0.25] },
-  researcher: { label: 'Research engineer', icon: 'research', blurb: 'Runs your research projects. Cuts their price and the months they take, also for the project already running.', salary: 540_000, ops: [0, 0], signs: [0, 0], market: [0, 0], fees: [0, 0], research: [0.2, 0.3] },
+  researcher: { label: 'Research engineer', icon: 'research', blurb: 'Runs your research lab: two projects at once, each technology a year before it is released, and a cut in price and months.', salary: 540_000, ops: [0, 0], signs: [0, 0], market: [0, 0], fees: [0, 0], research: [0.2, 0.3] },
 };
 export const ROLE_IDS = Object.keys(ROLES) as Role[];
 export const TRAITS: Record<Trait, { label: string; blurb: string; power: number; quit: number; asks: number }> = {
@@ -414,7 +414,7 @@ export const TEAM = {
   /** Hiring costs this share of a year's salary; a headhunter finds three of one kind at once for a flat fee. */
   hireFeeShare: 1 / 12, headhuntFee: 60_000, severanceMonths: 2,
   /** Ceilings however many specialists are hired. */
-  maxMarket: 0.4, maxFees: 0.45, maxResearch: 0.5,
+  maxMarket: 0.4, maxFees: 0.45, maxResearch: 0.5, /** With a research engineer: a second project at once, and technologies open this many years before release. */ researchEarly: 1,
   /** Poaching and talking a customer into staying: the best closer's skill plus this per other sales person, at most salesOddsMax. */
   salesOdds: 0.04, salesOddsMax: 0.3,
   /** Payroll freeze: allowed when cash is negative. Each month an employee may resign; after maxMonths the back pay falls due. */

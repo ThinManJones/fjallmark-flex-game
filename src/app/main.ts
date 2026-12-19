@@ -311,7 +311,7 @@ function renderTop(s: Snapshot): void {
   if (act && s.player.manual) {
     const f = Math.min(1, Math.max(0, (s.hour - act.startHour) / Math.max(1, act.readyHour - act.startHour)));
     const name = s.research.find((r) => r.id === act.id)?.name ?? 'Research'; const shown = name.length > 14 ? name.slice(0, 13).trimEnd() + '…' : name;
-    $('r-name').textContent = `${shown} ${(f * 100).toFixed(0)}%`; ($('r-prog').firstElementChild as HTMLElement).style.width = `${(f * 100).toFixed(0)}%`;
+    $('r-name').textContent = `${shown} ${(f * 100).toFixed(0)}%${s.player.research.also ? ' +1' : ''}`; ($('r-prog').firstElementChild as HTMLElement).style.width = `${(f * 100).toFixed(0)}%`;
     btn.classList.add('busy'); btn.title = `${name}: ${(f * 100).toFixed(0)}% done`; $('r-badge').textContent = '';
   } else {
     const n = s.player.manual ? s.research.filter((r) => r.state === 'available').length : 0;
