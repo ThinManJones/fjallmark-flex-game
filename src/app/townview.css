@@ -3,7 +3,7 @@
 #townview.open { display: block; }
 #townview .tv-scene { position: absolute; left: 0; right: 364px; top: 52px; bottom: 0; }
 #townview .tv-head { position: absolute; left: 0; right: 0; top: 0; height: 52px; display: flex; align-items: center; gap: 18px; padding: 0 10px 0 14px; background: linear-gradient(#1f2d2a, #172220); border-bottom: 1px solid var(--gold-dim); box-shadow: 0 4px 12px #0007; z-index: 2; }
-#townview .tvt { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; } #townview .tvt > .ico { width: 20px; height: 20px; color: var(--amber); } #townview .tvt > b { font: 600 19px/1 Georgia, 'Times New Roman', serif; letter-spacing: .04em; color: var(--paper); white-space: nowrap; }
+#townview .tvt { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; } #townview .tvt > .ico { width: 20px; height: 20px; color: var(--amber); } #townview .tvt > b { font: 600 19px/1 'Fraunces', Georgia, serif; letter-spacing: .04em; color: var(--paper); white-space: nowrap; }
 #townview .tvt .chips { flex-wrap: nowrap; overflow: hidden; }
 #townview .tvg { display: grid; grid-template-columns: auto 120px auto; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); } #townview .tvg b { color: var(--paper); font-size: 14px; min-width: 38px; }
 #townview .tvv { display: flex; align-items: baseline; gap: 7px; font-size: 13px; color: var(--muted); } #townview .tvv b { font-size: 18px; color: var(--amber); } #townview .tvv b.neg { color: var(--red); }
@@ -17,7 +17,7 @@
 #townview .who .say { position: relative; flex: 1; padding: 7px 11px 8px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 10px; box-shadow: 0 2px 0 #a8915e, 0 4px 10px #0008; font-size: 13.5px; }
 #townview .who .say::before { content: ''; position: absolute; left: -7px; top: 15px; border: 7px solid transparent; border-left: 0; border-right-color: #efe5cd; }
 #townview .who .nm { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; } #townview .who .nm b { color: #2a2318; font-size: 14px; } #townview .who .nm span { color: #6b5d45; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
-#townview .who q { display: block; margin-top: 3px; color: #2a2318; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 14px; line-height: 1.35; quotes: '“' '”'; }
+#townview .who q { display: block; margin-top: 3px; color: #2a2318; font-family: 'Fraunces', Georgia, serif; font-style: italic; font-size: 14px; line-height: 1.35; quotes: '“' '”'; }
 #townview .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 9px; font-size: 13.5px; } #townview .kv span { color: var(--muted); } #townview .kv b { text-align: right; font-weight: 600; }
 #townview .care { margin: 4px 0 7px; font-size: 13.5px; } #townview .care b { color: var(--amber); } #townview .care.dim { color: var(--muted); font-size: 13px; }
 #townview .pitches { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

@@ -2,7 +2,7 @@
 // the town hall, the sports ground and the grid company. The painter is townscene.ts; this module turns a snapshot into
 // what the painter shows and into the card beside the building you picked. Buttons carry data-act and go through main's onAct.
 import { ASSETS, OPS, PLOTS, PRODUCT_LABEL, TOWNS, leadMonths } from '../sim/data.ts';
-import { CARES, CARE_LABEL, type Care } from '../sim/prospects.ts';
+import { CARES, CARE_LABEL, isWoman, type Care } from '../sim/prospects.ts';
 import type { ProspectView } from '../sim/sim.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import { marketingAction } from './marketing.ts';
@@ -107,16 +107,17 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     const coat = ['#3f5f7a', '#7a4f45', '#4e6b52', '#6b5a7e', '#8a7140', '#3f6166', '#5a5f68'][bit(0, 7)];
     const skin = ['#f0d0b0', '#e2b48e', '#c99470', '#a8734f'][bit(1, 4)];
     const hair = ['#2b2420', '#5a3c26', '#9a6e3c', '#c9a46a', '#8e8a86', '#d8d4cc'][bit(2, 6)];
-    const style = bit(3, 5); // 0 short, 1 long, 2 bun, 3 thinning, 4 cropped
-    const beard = style !== 1 && style !== 2 && bit(4, 3) === 0, glasses = bit(5, 4) === 0;
+    // Women: long, bun or bob; men: short, thinning or cropped, sometimes a beard.
+    const woman = isWoman(name); const style = woman ? [1, 2, 5][bit(3, 3)] : [0, 3, 4][bit(3, 3)];
+    const beard = !woman && bit(4, 3) === 0, glasses = bit(5, 4) === 0;
     const sky = ['#5d7f86', '#6f7f63', '#7c6f5f', '#5f6f86'][bit(6, 4)];
     const shade = 'rgba(80,40,20,.28)';
-    const back = style === 1 ? `<path d="M20 27C19 12 45 12 44 27L46 46H18Z" fill="${hair}"/>` : style === 2 ? `<circle cx="32" cy="15.5" r="5.5" fill="${hair}"/>` : '';
+    const back = style === 5 ? `<path d="M20.5 27C19.5 13 44.5 13 43.5 27L44.5 38.5Q32 41 19.5 38.5Z" fill="${hair}"/>` : style === 1 ? `<path d="M20 27C19 12 45 12 44 27L46 46H18Z" fill="${hair}"/>` : style === 2 ? `<circle cx="32" cy="15.5" r="5.5" fill="${hair}"/>` : '';
     const top = style === 0 ? `<path d="M21.6 26C20.5 13.5 43.5 13.5 42.4 26C41 21 37.5 18.8 31 19.6C27.5 20 24 22 21.6 26Z" fill="${hair}"/>`
-      : style === 1 ? `<path d="M21.5 27C22 15 42 15 42.5 27C40 20.5 35 19.5 31.5 20C27 20.5 24 23 21.5 27Z" fill="${hair}"/>`
+      : style === 1 || style === 5 ? `<path d="M21.5 27C22 15 42 15 42.5 27C40 20.5 35 19.5 31.5 20C27 20.5 24 23 21.5 27Z" fill="${hair}"/>`
       : style === 2 ? `<path d="M21.8 25C22 15.5 42 15.5 42.2 25C39 20.5 25 20.5 21.8 25Z" fill="${hair}"/>`
       : style === 3 ? `<path d="M21.4 30C20.6 24 21.5 21 23.6 19.6L24.4 27ZM42.6 30C43.4 24 42.5 21 40.4 19.6L39.6 27Z" fill="${hair}"/>`
-      : `<path d="M21.8 24.5C22.5 16.5 41.5 16.5 42.2 24.5C38 21.5 26 21.5 21.8 24.5Z" fill="${hair}"/>`;
+      : `<path d="M21.6 26.5C20.8 15 43.2 15 42.4 26.5C40.5 22 37 20.6 32 20.6S23.5 22 21.6 26.5Z" fill="${hair}"/>`;
     return `<svg class="face" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="pb${h}" cx="40%" cy="30%" r="75%"><stop offset="0" stop-color="${sky}"/><stop offset="1" stop-color="#16201e"/></radialGradient><clipPath id="pc${h}"><circle cx="32" cy="32" r="29"/></clipPath></defs>
       <circle cx="32" cy="32" r="31" fill="#0b1110"/><g clip-path="url(#pc${h})"><rect width="64" height="64" fill="url(#pb${h})"/>${back}
       <path d="M6 66C7 51 17 45 32 45S57 51 58 66Z" fill="${coat}"/><path d="M27.5 37h9v9.5l-4.5 3-4.5-3Z" fill="${skin}"/><path d="M27.5 41.5q4.5 2.5 9 0v-3h-9Z" fill="${shade}"/>
