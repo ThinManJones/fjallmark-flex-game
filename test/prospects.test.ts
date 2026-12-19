@@ -143,3 +143,11 @@ test('prospects: pitches have their own dice, so a scripted game is unchanged by
   const run = () => { const s = newGame(2, PLAYER_BOTS.careful.bot); while (s.year < 2016) s.step(); return s.companies.map((c) => Math.round(c.cash)); };
   assert.deepEqual(run(), run());
 });
+
+test('hot towns: later years and strained transformers make customers keener and rivals dearer to fend off', () => {
+  const sim = fresh(); const me = sim.companies[0]; const t = sim.towns.find((x) => x.spec.id === 'T04')!;
+  t.stress = 0.7; const cold = sim.heat('T04'); const oddsCold = sim.baseOdds(me, 'T04', 'freezer', 0, 'savings');
+  t.stress = 1.2; const hot = sim.heat('T04'); const oddsHot = sim.baseOdds(me, 'T04', 'freezer', 0, 'savings');
+  assert.ok(cold < 0.01 && hot >= 0.5, `${cold} ${hot}`);
+  assert.ok(Math.abs(oddsHot - oddsCold - D.HEAT.pitch * hot) < 1e-9, 'a strained town adds to the odds');
+});

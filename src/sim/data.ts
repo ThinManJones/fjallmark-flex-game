@@ -184,6 +184,10 @@ export const MARKETING_EFFECT = { loyalOffers: 0.35, loyalTalk: 0.25, brandFees:
 /** Pitching to one named customer (hand-run company). Chance of yes = (right ? right : wrong) + interestWeight × (interest − startInterest) + goodwill × goodwill + loyal/branded bonuses + sales people − rivalPenalty × share of these sites a rival holds; clamped to [minYes, maxYes].
  *  Of the rest, laterShare say "come back next month" (interest up), the others say no and will not see you for coolMonths. A sales specialist reads people: with one on the team you know what a customer cares about before the first visit. */
 export const PITCH = { startInterest: 0.45, right: 0.6, wrong: 0.2, interestWeight: 0.5, goodwill: 0.15, loyal: 0.05, branded: 0.1, rivalPenalty: 0.15, minYes: 0.05, maxYes: 0.95, laterShare: 0.55, laterInterest: 0.2, noInterest: -0.1, coolMonths: 6 };
+/** How hot flexibility is in a town (0..1): half from the year (word spreads from 2016, full by 2024), half from how hard its transformer
+ * worked at last year's peak (from 80% loading, full at 110%). Hot towns make customers keener to sign, and rivals court them harder
+ * (hand-run company only): pitch odds up to +pitch, rival offers up to ×(1+offers), a matching bonus up to ×(1+keepCost), talks up to −talk. */
+export const HEAT = { fromYear: 2016, years: 8, stressFrom: 0.8, stressSpan: 0.3, pitch: 0.15, offers: 1, keepCost: 1, talk: 0.15 };
 export const RETENTION = { noticeMonths: 1, bonusShare: 0.5, talkChance: { offer: 0.5, fatigue: 0.3 } };
 /** Poaching a rival's customer: the offer costs this share of the normal signing cost, a failed offer loses failLossShare of it, and the switch takes switchMonths. */
 export const POACH = { costShare: 1.5, successChance: 0.6, failLossShare: 0.35, switchMonths: 1 };
