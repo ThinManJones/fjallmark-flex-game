@@ -80,13 +80,15 @@ const TRICKS: { id: string; name: string; hint: string; found: string }[] = [
   { id: 'stack', name: 'Value stacking', hint: 'One portfolio, several buyers.', found: 'You earned from four different products at the same time.' },
 ];
 
-export function createMarkets(send: (m: ToWorker) => void, notify: (text: string) => void = () => {}): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
+export function createMarkets(send: (m: ToWorker) => void, notify: (text: string) => void = () => {}): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void; clearTricks(): void } {
   const root = document.createElement('div'); root.id = 'markets'; document.body.appendChild(root);
-  let isOpen = false; let snap: Snapshot | undefined; let dragging = false; let lastRender = 0; let lastHour = -1;
+  let isOpen = false; let snap: Snapshot | undefined; let dragging = false; let lastRender = 0;
   /** Bids and assignments sent but not yet confirmed by a snapshot, so the controls do not jump back. */
   const sentBids = new Map<string, number>(); const sentAssign = new Map<string, Product>();
-  /** Tricks found in this game, with the year. */
-  const found = new Map<string, number>(); let fresh = new Set<string>();
+  /** Tricks found in this game, with the year. Kept in the browser with the save, so Continue remembers them; a new game clears them. */
+  const TRICKS_KEY = 'fjallmark.tricks.v1';
+  const found = new Map<string, number>((() => { try { const v = JSON.parse(localStorage.getItem(TRICKS_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })()); let fresh = new Set<string>();
+  const keep = (): void => { try { localStorage.setItem(TRICKS_KEY, JSON.stringify([...found])); } catch { /* storage blocked: remembered for this page only */ } };
   /** What each tender card needs to redraw its ladder while the slider moves. */
   const ctx = new Map<string, { rivals: Offer[]; need: number; cap: number; myMw: number; ceiling: number; guess: boolean }>();
 
@@ -101,9 +103,8 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
 
   /** Looks for tricks the player has just pulled off. */
   function detect(s: Snapshot): void {
-    if (s.hour < lastHour) { found.clear(); fresh.clear(); } lastHour = s.hour;
     if (!s.player.manual) return;
-    const got = (id: string) => { if (!found.has(id)) { found.set(id, s.year); fresh.add(id); const t = TRICKS.find((x) => x.id === id)!; notify(`Trick of the trade found: ${t.name}. ${t.found}`); } };
+    const got = (id: string) => { if (!found.has(id)) { found.set(id, s.year); fresh.add(id); keep(); const t = TRICKS.find((x) => x.id === id)!; notify(`Trick of the trade found: ${t.name}. ${t.found}`); } };
     for (const t of s.tenders ?? []) {
       const me = t.offers.find((o) => o.company === 'player'); if (!me || me.wonMw < 0.01) continue;
       const cap = capOf(t.market, t.needMw); const inc = t.offers.find((o) => o.company === 'incumbent');
@@ -288,6 +289,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
   window.addEventListener('pointerup', release); window.addEventListener('pointercancel', () => { held = false; clearTimeout(holdTimer); holdTimer = window.setTimeout(() => { dragging = false; }, 900); });
 
   const api = {
+    clearTricks(): void { found.clear(); fresh.clear(); keep(); },
     open(): void { isOpen = true; render(); },
     close(): void { isOpen = false; dragging = false; fresh = new Set(); render(); },
     toggle(): void { if (isOpen) api.close(); else api.open(); },
