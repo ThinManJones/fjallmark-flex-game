@@ -511,3 +511,14 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 #intro-cash.bump { animation: cashbump .45s ease-out; }
 @keyframes cashbump { 0% { transform: scale(1.25); color: #fff1c9; } 100% { transform: scale(1); } }
 .cand .ctag { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .cand .ctag i.trait { margin-left: 0; }
+/* Courting offers: room to breathe, the chief's name readable on the parchment, three equal two-line buttons. */
+#alerts .alert:not(.more) { padding: 12px 14px 13px; }
+#alerts .alert .ameta { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+#alerts .alert .ameta i { font-style: normal; font-size: 12px; color: var(--paper); border: 1px solid var(--card-line); border-radius: 9px; padding: 1px 8px; background: #0003; }
+#alerts .alert .ameta i.late { color: #f0a694; border-color: #8a4334; }
+#alerts .alert .aceo { margin: 2px 0 12px; }
+#alerts .alert .aceo .nm b { display: inline; font-family: 'Figtree', system-ui, sans-serif; font-weight: 600; font-size: 13px; color: #2a2318; }
+#alerts .alert .row.negs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex-wrap: nowrap; }
+#alerts .alert .row.negs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 6px 7px; min-height: 46px; white-space: normal; }
+#alerts .alert .row.negs button b { font-family: 'Figtree', system-ui, sans-serif; font-weight: 600; font-size: 13.5px; color: inherit; }
+#alerts .alert .row.negs button small { margin: 0; font-size: 12px; color: var(--muted); display: flex; align-items: center; }
