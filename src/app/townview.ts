@@ -130,7 +130,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     if (p.owner) return one([`We signed with ${ownerName(p.owner)}. You would have to do better than them.`, `${ownerName(p.owner)} got here first. Talk to me when our contract is up.`, `We are with ${ownerName(p.owner)} now. They have treated us well so far.`]);
     if (p.last === 'later' && p.coolUntil) return 'Come back next month and we can talk again.';
     if (p.last === 'later') return 'Good to see you again. Have you thought about what we talked about?';
-    if (p.last === 'no' && p.coolUntil) return 'That is not what matters to us. Give it some time.';
+    if (p.last === 'no' && p.coolUntil) return p.lastFit ? one(['You understand what matters to us. The board just is not ready yet.', 'You said the right things. Ask me again when the budget is set.', 'I liked what I heard, but not this year. Give it some time.']) : 'That is not what matters to us. Give it some time.';
     if (p.last === 'no') return 'You again. Well, I have had time to think. Go on.';
     return p.line;
   }
@@ -151,7 +151,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     }
     const known = !!p.odds; const blocked = p.block;
     const mood = p.interest >= 0.6 ? 'keen' : p.interest >= 0.4 ? 'open' : 'wary';
-    const last = p.last === 'later' ? `<div class="tvs warn">They asked you to come back${p.block ? '' : ' now that a new month has started'}.</div>` : p.last === 'no' && p.coolUntil ? `<div class="tvs bad">They said no. Not ready to see you again until ${when(p.coolUntil)}.</div>` : '';
+    const last = p.last === 'later' ? `<div class="tvs warn">They asked you to come back${p.block ? '' : ' now that a new month has started'}.</div>` : p.last === 'no' && p.coolUntil ? `<div class="tvs bad">${p.lastFit ? 'Right pitch, but they said no this time' : 'They said no'}. Not ready to see you again until ${when(p.coolUntil)}.</div>` : '';
     // Who goes: your sales people with visits left (best for this customer first), or a founder. Their skill moves the odds.
     const sales = s.player.team.filter((m) => m.role === 'sales');
     const doors = s.player.marketing?.[t.id]?.doors ?? 0; const own = s.player.foundersLeft + doors;
@@ -167,7 +167,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     }).join('');
     const reveal = known ? `<div class="care">Cares about: <b>${CARE_LABEL[p.care!]}</b></div>` : `<div class="care dim">You have not met them yet. What they say is your best clue, or hire a sales person who reads people.</div>`;
     return `${top}${last}<div class="kv"><span>Worth to you</span><b class="${est < 0 ? 'neg' : 'pos'}">~${money(est)}/yr</b><span>Signing fee</span><b>${money(p.fee)}</b><span>Ready</span><b>~${leadMonths(p.asset, s.year)} months after yes</b><span>Mood</span><b>${mood}</b></div>
-      ${reveal}${who}<div class="pitches">${angles}</div>${blocked ? `<div class="tvs dim">${esc(blocked === 'no visits left this month' ? 'No visits left this month. Door-to-door at the town hall adds four.' : blocked === 'not ready to see you' ? `Not ready to see you until ${when(p.coolUntil ?? s.hour)}.` : blocked[0].toUpperCase() + blocked.slice(1) + '.')}</div>` : '<div class="fine">A visit uses one of this month\'s visits, whatever they answer. The fee is paid only on a yes.</div>'}`;
+      ${reveal}${who}<div class="pitches">${angles}</div>${blocked === 'not ready to see you' && last ? '' : blocked ? `<div class="tvs dim">${esc(blocked === 'no visits left this month' ? 'No visits left this month. Door-to-door at the town hall adds four.' : blocked === 'not ready to see you' ? `Not ready to see you until ${when(p.coolUntil ?? s.hour)}.` : blocked[0].toUpperCase() + blocked.slice(1) + '.')}</div>` : '<div class="fine">A visit uses one of this month\'s visits, whatever they answer. The fee is paid only on a yes.</div>'}`;
   }
   function plotCard(s: Snapshot, t: TownSnap, i: number): string {
     const P = PLOTS[i]; const v = t.plots[i]; const me = s.companies[0]; const p = s.player;
