@@ -16,7 +16,7 @@ import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, pips, roleBadge
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts';
 import { createFloaters } from './floaters.ts';
-import { goalsCard, goalsSheet } from './goals.ts'; import { marketingChips, marketingSheet } from './marketing.ts';
+import { goalsCard, goalsSheet } from './goals.ts'; import { marketingSheet, marketingStrip } from './marketing.ts';
 import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -142,7 +142,7 @@ function buildChrome(): void {
       : { type: 'recruit', town: a, asset: b2 as 'industry', count: 1 };
     // An order that would take the company past its credit limit before it earns needs a second press.
     const risk = b.dataset.risk;
-    if (risk && armed !== b.dataset.act) { armed = b.dataset.act!; clearTimeout(armTimer); armTimer = window.setTimeout(() => { armed = ''; }, 6000); toast(risk + ' Press again to go ahead.', true, 6000); return; }
+    if (risk && armed !== b.dataset.act) { armed = b.dataset.act!; clearTimeout(armTimer); armTimer = window.setTimeout(() => { armed = ''; }, 6000); toast(risk + ' Press again to go ahead.', !b.classList.contains('mkb'), 6000); return; }
     armed = '';
     send({ type: 'act', action });
   };
@@ -423,13 +423,12 @@ function poachBlock(s: Snapshot, townId: string): string {
   }
   return rows;
 }
-/** One row under the offers: marketing in this town, and the rivals' customers here. Each opens its own dialog. */
+/** One row under the offers: the rivals' customers here, opening the offers dialog. */
 function townActions(s: Snapshot, townId: string): string {
   if (!s.player.manual || s.companies[0].bankrupt) return '';
   const t = s.towns.find((x) => x.id === townId)!; let n = 0;
   for (const c of s.companies) if (c.id !== 'player' && c.active) for (const a of ['industry', 'freezer', 'heatpump', 'ev'] as const) n += t.holdings[c.id]?.[a] ?? 0;
-  const live = marketingChips(s, townId);
-  return `<div class="tacts"><button class="rowlink" data-act="dlg:marketing:${townId}" title="${esc(live.join(' · ') || 'Campaigns that win, keep and cheapen customers here')}">${icon('news')}<span>Marketing${live.length ? ` <i class="live">${live.length} running</i>` : ''}</span><b>›</b></button>${n ? `<button class="rowlink" data-act="dlg:poach:${townId}" title="Make offers to rivals' customers here">${icon('handshake')}<span>${n} with rivals</span><b>›</b></button>` : ''}</div>`;
+  return n ? `<div class="tacts"><button class="rowlink" data-act="dlg:poach:${townId}" title="Make offers to rivals' customers here">${icon('handshake')}<span>${n} ${n === 1 ? 'customer' : 'customers'} here with rivals</span><b>Make an offer ›</b></button></div>` : '';
 }
 let dlg: { kind: 'poach' | 'marketing'; town: string } | undefined;
 function renderTownDialog(): void {
@@ -491,16 +490,12 @@ function renderPanel(s: Snapshot): void {
   const status = sel.activeNow ? '<i class="hot">flexibility called now</i>' : sel.marketOpen ? `<i class="mk">local market open · wants ${sel.needMw.toFixed(1)} MW</i>` : sel.localAnnounced ? `<i class="mk">tender on 1 November · ${sel.needMw.toFixed(1)} MW</i>` : ''
   const cond = sel.conditionalOffered ? `<i class="mk" title="The grid company offers conditional agreements here. Assign a group to one in Markets.">conditional agreements${sel.conditionalMw > 0.05 ? ` · ${sel.conditionalMw.toFixed(1)} MW` : ''}</i>` : '';
   const free = (['industry', 'freezer', 'heatpump', 'ev'] as const).map((a) => `<tr><td>${short(ASSETS[a].label)}</td><td>${sel.freeSites[a]} of ${spec.sites[a]}</td><td>${(sel.freeSites[a] * ASSETS[a].mw).toFixed(1)}</td></tr>`).join('');
-  const holders = s.companies.filter((c) => sel.mwByCompany[c.id] > 0); const total = holders.reduce((n, c) => n + sel.mwByCompany[c.id], 0) + sel.freeMw;
-  const share = `<div class="sharebar">${holders.map((c) => `<i style="width:${(sel.mwByCompany[c.id] / Math.max(0.1, total) * 100).toFixed(1)}%;background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}" title="${esc(c.id === 'player' ? 'You' : c.name)}: ${sel.mwByCompany[c.id].toFixed(1)} MW"></i>`).join('')}</div>
-    <div class="sharekey">${holders.map((c) => `<span><i class="dot" style="background:${css(COMPANY_COLORS[c.id] ?? 0x999999)}"></i>${esc(c.id === 'player' ? 'You' : c.name)} <b>${sel.mwByCompany[c.id].toFixed(1)}</b></span>`).join('')}<span><i class="dot free"></i>Unsigned <b>${sel.freeMw.toFixed(1)}</b></span></div>`;
   el.innerHTML = `<div class="phead"><div><h2>${icon('town')}${esc(spec.name)}</h2><span class="chips"><i>Zone ${spec.zone}</i><i>fed from ${esc(hub.name)}</i>${status}${cond}</span></div><button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button></div>
     <div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${speed === 0 ? `${sel.demandMw.toFixed(0)} of ${sel.limitMw.toFixed(0)} MW now` : `${sel.limitMw.toFixed(0)} MW limit`}</b></div>
       <div class="gauge" title="Highest loading last year, against the transformer limit"><i class="${peak > 1 ? 'over' : peak > 0.85 ? 'warn' : ''}" style="width:${(peak / 1.25 * 100).toFixed(0)}%"></i><u></u></div>
       <div class="fine tline"><span>Peak last year ${(sel.stress * 100).toFixed(0)}%${sel.reinforceYear ? ` · <span class="warnc">new transformer ${sel.reinforceYear}</span>` : ''}</span><span class="gvi" title="Cutting peaks pays more where the transformer is strained, so the same customer earns more here than in a town with spare capacity.">Grid value ${pips(lv)}<b class="gv${lv}">${gvWord(sel.gridValue)}</b></span></div>
-      <div class="shareline" title="Flexible megawatts in this town, by holder">${share}</div>
       ${sel.goodwill > 0 ? `<div class="meter-row" title="Goodwill with the grid company lifts your peak-shaving income here"><span>Goodwill</span><span class="meter good"><i style="width:${Math.round(sel.goodwill * 100)}%"></i></span><b class="pos">+${Math.round(sel.goodwill * 25)}%</b></div>` : ''}</div>
-    <h3>${s.player.manual ? 'Sign flexible customers' : 'Unsigned flexible customers'}</h3>${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
+    ${marketingStrip(s, sel.id)}${s.player.manual ? '' : '<h3>Unsigned flexible customers</h3>'}${s.player.manual ? offers(s, sel.id) : `<table><tr><th>Type</th><th>Free</th><th>MW</th></tr>${free}</table>`}
     ${townActions(s, sel.id)}`;
   el.scrollTop = key === panelKey ? top : 0; panelKey = key;
 }
