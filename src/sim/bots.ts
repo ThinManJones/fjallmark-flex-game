@@ -125,7 +125,7 @@ export const idle: Bot = (sim, me) => (sim.hour === 0 ? [{ type: 'recruit', town
 const rivalPick = (sim: Simulation, me: Company, asset: Small, target: number, buffer: number): Action[] => recruitUpTo(sim, me, asset, target, 1, buffer, townsByStress, WORTH_IT);
 export const rivalAggregator: Bot = (sim, me) => [
   staffUp(sim, me),
-  ...rivalPick(sim, me, 'industry', 3, 1_000_000),
+  ...rivalPick(sim, me, 'industry', 5, 1_000_000),
   ...rivalPick(sim, me, 'freezer', 14, 1_000_000),
   ...rivalPick(sim, me, 'heatpump', 18, 1_000_000),
   ...rivalPick(sim, me, 'ev', 12, 1_000_000),
@@ -137,12 +137,12 @@ export const rivalAggregator: Bot = (sim, me) => [
 ];
 /** Voltbjörn: a few well-placed customers, and batteries while one is expected to pay back within five years. */
 export const rivalBatteryInvestor: Bot = (sim, me) => {
-  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'freezer', 8, 2_000_000), ...rivalPick(sim, me, 'ev', 6, 2_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0), ...(sim.count(me, 'battery') > 0 ? autoResearch(sim, me, ['forecasting', 'trading'], 1_000_000) : [])];
+  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'industry', 2, 2_000_000), ...rivalPick(sim, me, 'freezer', 12, 2_000_000), ...rivalPick(sim, me, 'ev', 10, 2_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0), ...(sim.count(me, 'battery') > 0 ? autoResearch(sim, me, ['forecasting', 'trading'], 1_000_000) : [])];
   const capex = D.batteryCapex(sim.year);
   const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
   // Batteries earn nothing until the frequency reserve opens, so it pays to hurry the ministry along.
   if (sim.month === 0 && !sim.reformOpen('fast') && me.lobbied < 1 && me.cash > 5_000_000) out.push({ type: 'lobby', reform: 'fast', direction: 'faster' });
-  if (sim.reformOpen('fast') && sim.year <= 2021 && sim.month % 3 === 0 && sim.estimateYearly(town, 'battery', me) * D.MODULES_PER_MW * 5 > capex && me.cash > capex * 0.5) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });
+  if (sim.reformOpen('fast') && sim.year <= 2021 && sim.month % 3 === 0 && sim.estimateYearly(town, 'battery', me) * D.MODULES_PER_MW * 5 > capex && me.cash - capex > -0.8 * sim.creditLimit(me)) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });
   return out;
 };
 
@@ -211,7 +211,7 @@ export function newGame(seed: number, playerBot?: Bot, playerName = 'Your compan
   const sim = new SimulationCtor({ seed, companies: [
     { id: 'player', name: playerName, bot: playerBot, ...(playerBot ? {} : { ease: D.DIFFICULTY[difficulty], ...(founder ? { founder } : {}) }) },
     { id: 'fjordflex', name: 'Fjordflex', bot: rivalAggregator, startYear: 2013, cash: 10_000_000 },
-    { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 10_000_000 },
+    { id: 'voltbjorn', name: 'Voltbjörn', bot: rivalBatteryInvestor, startYear: 2016, cash: 10_000_000, /** A battery fund stands behind it: the bank lends against the batteries. */ ease: { credit: 6_000_000 } },
     { id: 'kilowatt', name: 'Kilowatt & Söner', bot: rivalDiscounter, startYear: 2014, cash: 7_000_000, aggression: 2.5, wageFactor: 0.5 },
   ], varyReforms: true, entrants: entrants(seed) });
   sim.mapSeed = currentMap();

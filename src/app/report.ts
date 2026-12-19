@@ -8,7 +8,7 @@ const town = (i: number): string => [...TOWNS].sort((a, b) => b.peakMw - a.peakM
 type Ev = Snapshot['events'][number];
 type Company = Snapshot['companies'][number];
 
-const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Price trading'], ['grants', 'Board bonuses and grants']];
+const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Peak-tariff savings'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Trading and balancing'], ['grants', 'Board bonuses and grants']];
 const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['penalties', 'Penalties and incidents'], ['staff', 'Staff'], ['overhead', 'Office and systems'], ['upkeep', 'Service and upkeep'], ['interest', 'Interest'], ['recruit', 'Signing customers'], ['capex', 'Investments'], ['research', 'Research']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
