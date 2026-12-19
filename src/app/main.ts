@@ -601,7 +601,9 @@ speed = 0; intro();
 const boot = { say(t: string): void { const e = document.getElementById('boot-status'); if (e) e.textContent = t; }, done(): void { const e = document.getElementById('boot'); if (!e) return; e.classList.add('done'); boot.say('Ready'); setTimeout(() => e.remove(), 650); } };
 // The title card is already up and usable; the map is painted behind it.
 boot.done();
-map.init($('map')).then(() => {
+// The map's labels are drawn once onto the canvas, so its fonts must be in before they are.
+const fontsIn = (): Promise<unknown> => (document.fonts ? Promise.race([Promise.all(['400 16px Fraunces', 'italic 400 16px Fraunces', '600 16px Fraunces', '400 14px Figtree', '600 14px Figtree'].map((f) => document.fonts.load(f))), new Promise((ok) => setTimeout(ok, 2500))]).catch(() => {}) : Promise.resolve());
+fontsIn().then(() => map.init($('map'))).then(() => {
   $('loading')?.remove(); paintButtons(); mapReady = true; if (!startWhenReady) start();
   const l = document.getElementById('intro-load'); if (l) { l.classList.add('done'); setTimeout(() => l.remove(), 500); }
   if (startWhenReady) { startWhenReady = false; introGo(); }

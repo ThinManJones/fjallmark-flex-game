@@ -252,7 +252,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
         <tr><td>Cash at year end <span class="muted">(${signed(f.cash - f.cashBefore)} in the year)</span></td><td class="${f.cash < 0 ? 'neg' : ''}">${f.cash < 0 ? '−' : ''}${money(f.cash)}</td></tr></table>
         <h3>League table</h3>
         <table>${table.map((c, i) => `<tr class="${c === s.companies[0] ? 'me' : ''}${c.bankrupt ? ' out' : ''}"><td>${c.bankrupt ? '–' : i + 1}. ${esc(c.name)}${c.bankrupt ? ' (bankrupt)' : ''}</td><td>${c.mw.toFixed(1)} MW</td><td>${worth(c) < 0 ? '−' : ''}${money(worth(c))}</td></tr>`).join('')}</table>
-        <p class="muted" style="margin:3px 0 0;font:13px 'Segoe UI',system-ui,sans-serif">Ranked by ${hasValue ? 'company value' : 'cash'}.</p>
+        <p class="muted" style="margin:3px 0 0;font:13px 'Figtree','Segoe UI',system-ui,sans-serif">Ranked by ${hasValue ? 'company value' : 'cash'}.</p>
       </div></div>`;
     const earlier = archive.filter((x) => x.year !== f.year);
     el.innerHTML = `<div class="sheet" role="dialog" aria-label="Annual report ${f.year}">${body}

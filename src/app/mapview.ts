@@ -23,7 +23,7 @@ const valueWord = (v: number) => (v < 0.4 ? 'low' : v < 0.9 ? 'medium' : v < 1.5
 export function priceColor(p: number): number { return p < 500 ? lerp(0xf1e4ff, 0xa66bff, p / 500) : lerp(0xa66bff, 0x4a1fb8, Math.min(1, (p - 500) / 800)); }
 const POS: Record<string, { x: number; y: number }> = Object.fromEntries([...TOWNS, ...HUBS, BACKBONE.source].map((n) => [n.id, { x: n.x, y: n.y }]));
 // Labels live in a screen-space layer, so their size on screen is the same at every zoom.
-const label = (text: string, size: number, fill: number, italic = false) => new Text({ text, style: { fontFamily: 'Georgia, "Iowan Old Style", serif', fontSize: size, fill, fontStyle: italic ? 'italic' : 'normal', letterSpacing: 1, stroke: { color: 0x10181a, width: 2, join: 'round' } }, resolution: Math.max(2, Math.ceil(window.devicePixelRatio || 1) * 2) });
+const label = (text: string, size: number, fill: number, italic = false) => new Text({ text, style: { fontFamily: 'Fraunces, Georgia, serif', fontSize: size, fill, fontStyle: italic ? 'italic' : 'normal', letterSpacing: 1, stroke: { color: 0x10181a, width: 2, join: 'round' } }, resolution: Math.max(2, Math.ceil(window.devicePixelRatio || 1) * 2) });
 /** Where a town's label sits relative to its node, so neighbours do not collide. */
 
 type Rect = { x: number; y: number; w: number; h: number };

@@ -7,10 +7,10 @@
 #research h2 { font-size: 18px; margin-bottom: 12px; }
 #research .muted { color: var(--muted); }
 #research .head { display: flex; align-items: center; gap: 14px; padding: 8px 14px; margin-bottom: 14px; background: #101817aa; border: 1px solid var(--line); border-radius: 6px; }
-#research .head .now { display: flex; flex-direction: column; line-height: 1.2; } #research .head .now span { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; } #research .head .now b { font-family: Georgia, serif; font-size: 15px; font-weight: 400; }
+#research .head .now { display: flex; flex-direction: column; line-height: 1.2; } #research .head .now span { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; } #research .head .now b { font-family: 'Fraunces', Georgia, serif; font-size: 15px; font-weight: 400; }
 #research .head .rbar { width: 220px; height: 8px; margin: 0; }
 #research .head .spacer { flex: 1; }
-#research .tally { color: var(--muted); font-size: 13.5px; } #research .tally b { color: var(--paper); font-size: 15px; font-family: Georgia, serif; font-weight: 400; margin-right: 3px; }
+#research .tally { color: var(--muted); font-size: 13.5px; } #research .tally b { color: var(--paper); font-size: 15px; font-family: 'Fraunces', Georgia, serif; font-weight: 400; margin-right: 3px; }
 #research .ico { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid currentColor; color: var(--muted); background: #0f1716; }
 #research .ico svg { width: 22px; height: 22px; } #research .ico.big { color: var(--amber); }
 #research .rbar { height: 6px; background: #2a3b37; border-radius: 3px; overflow: hidden; margin: 2px 0 4px; } #research .rbar i { display: block; height: 100%; background: linear-gradient(90deg, #c98f35, var(--amber)); }
@@ -20,9 +20,9 @@
 #research .tree circle { fill: #4a5f59; } #research .tree circle.on { fill: var(--green); }
 #research .card { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 14px 10px; border-radius: 8px; border: 1px solid var(--line); background: linear-gradient(#22312e, #1a2624); box-shadow: 0 4px 14px #0006; overflow: hidden; }
 #research .card .top { display: flex; align-items: center; gap: 10px; }
-#research .card h4 { margin: 0; font-family: Georgia, serif; font-weight: 400; font-size: 15px; line-height: 1.15; color: var(--paper); }
+#research .card h4 { margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 15px; line-height: 1.15; color: var(--paper); }
 #research .card .state { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
-#research .card .year { margin-left: auto; align-self: flex-start; font-family: Georgia, serif; font-size: 13.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; }
+#research .card .year { margin-left: auto; align-self: flex-start; font-family: 'Fraunces', Georgia, serif; font-size: 13.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; }
 #research .card p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.35; }
 #research .card .effect { color: var(--paper); }
 #research .card .desc { color: var(--muted); font-size: 13px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

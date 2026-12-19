@@ -1055,7 +1055,7 @@ export class TownScene {
       const o = 4 * u; g.strokeStyle = '#f0c36c'; g.lineWidth = 2.4 * u; g.setLineDash([8 * u, 5 * u]); g.lineDashOffset = -this.t * 10 * u; roundRect(g, x - o, y - o, w + 2 * o, h + 2 * o, r + o); g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
     }
     if (st?.badge && !(l.kind === 'plot' && /^\d+$/.test(st.badge))) {
-      const bx = x + w - 3 * u, by = y + 3 * u; const text = st.badge; g.font = `600 ${12.5 * u}px "Segoe UI", system-ui, sans-serif`; const tw = Math.max(19 * u, g.measureText(text).width + 10 * u), bh = 19 * u;
+      const bx = x + w - 3 * u, by = y + 3 * u; const text = st.badge; g.font = `600 ${12.5 * u}px 'Figtree', 'Segoe UI', system-ui, sans-serif`; const tw = Math.max(19 * u, g.measureText(text).width + 10 * u), bh = 19 * u;
       g.fillStyle = 'rgba(0,0,0,0.35)'; roundRect(g, bx - tw / 2 + u, by - bh / 2 + 2 * u, tw, bh, bh / 2); g.fill();
       g.fillStyle = text === '!' ? '#e2a94b' : '#26373a'; roundRect(g, bx - tw / 2, by - bh / 2, tw, bh, bh / 2); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = u; g.stroke();
       g.fillStyle = text === '!' ? '#1b1408' : '#f2eee4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, bx, by + 0.5);
