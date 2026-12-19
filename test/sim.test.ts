@@ -116,7 +116,7 @@ test('contracts can be ended and batteries sold', () => {
 // ---------- value stacking, bidding and research ----------
 /** A world with companies that only do what the test tells them. */
 /** Companies run by hand, with operations incidents held off so that market tests are not disturbed by a random fault. */
-const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 }; return sim; };
+const bare = (...ids: string[]) => { const sim = new Simulation({ seed: 3, companies: ids.map((id) => ({ id, name: id.toUpperCase(), cash: 20_000_000 })) }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 }; return sim; };
 const MONTH_START_DAY = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 /** Runs up to, but not into, the first hour of a month: the next step() does that month's start-of-month work. */
 const until = (sim: Simulation, year: number, month = 0) => { const h = (year - D.START_YEAR) * 8760 + MONTH_START_DAY[month] * 24; while (sim.hour < h) sim.step(); };
@@ -453,7 +453,7 @@ test('takeover: a healthy rival costs a hostile premium, and an unaffordable bid
   a.cash = 0; assert.equal(sim.act(a, { type: 'takeover', target: 'b' }), false);
 });
 test('takeover: a hand-run company deep in credit gets a bid; selling ends its run, selling a town buys time', () => {
-  const mk = () => { const sim = new Simulation({ seed: 6, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [], cash: 30_000_000 }] }); const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: -1e9, raise: 1e9, chance: 1e9 }; me.holdings.T05.freezer = 4; me.holdings.T04.industry = 2; me.cash = -D.FINANCE.creditLimit * 0.8; for (let i = 0; i < 24 * 40 && !me.incidents.length; i++) sim.step(); return { sim, me }; };
+  const mk = () => { const sim = new Simulation({ seed: 6, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [], cash: 30_000_000 }] }); const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: -1e9, raise: 1e9, chance: 1e9, qual: 1e9 }; me.holdings.T05.freezer = 4; me.holdings.T04.industry = 2; me.cash = -D.FINANCE.creditLimit * 0.8; for (let i = 0; i < 24 * 40 && !me.incidents.length; i++) sim.step(); return { sim, me }; };
   { const { sim, me } = mk(); const inc = me.incidents.find((i) => i.kind === 'bid')!; assert.ok(inc, 'a bid arrives');
     assert.ok(sim.act(me, { type: 'respond', id: inc.id, choice: 'sell' }));
     assert.equal(me.acquiredBy, 'Rival'); assert.equal(sim.sites(me), 0); assert.equal(sim.active(me), false); assert.ok(sim.sites(sim.companies[1]) >= 6); }
@@ -528,7 +528,7 @@ test('company value: cash plus what the assets would fetch, for every company', 
 });
 test('a rival that courts a hand-run company is not always the same one', () => {
   const sim = new Simulation({ seed: 4, companies: [{ id: 'player', name: 'You', cash: 50_000_000 }, { id: 'r1', name: 'R1', bot: () => [] }, { id: 'r2', name: 'R2', bot: () => [], cash: 1_000_000 }, { id: 'r3', name: 'R3', bot: () => [], aggression: 2.5 }] });
-  const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 }; me.staff = 12;
+  const me = sim.companies[0]; me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 }; me.staff = 12;
   for (const t of D.TOWNS) me.holdings[t.id].freezer = 6;
   const seen = new Set<string>(); let y = 0;
   while (sim.year < 2016) { sim.step(); for (const n of me.negotiations) seen.add(n.rival); if (sim.year !== y) { y = sim.year; for (const t of D.TOWNS) me.holdings[t.id].freezer = 6; } }
@@ -615,7 +615,7 @@ test('conditional agreements shrink the local tender, or replace it', () => {
 });
 
 // ---------- the team: specialists, hiring, payroll freeze, raises, openings ----------
-const quiet = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9 };
+const quiet = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 };
 const sumLedger = (c: { ledger: Record<number, Record<string, number>> }, key: string) => Object.values(c.ledger).reduce((n, l) => n + (l[key] ?? 0), 0);
 test('team: candidates are renewed every month for a company run by hand, never for a script', () => {
   const sim = new Simulation({ seed: 5, companies: [{ id: 'player', name: 'You' }, { id: 'r', name: 'Rival', bot: () => [] }] }); const [me, r] = sim.companies; me.ops.last = { ...quiet };
