@@ -7,6 +7,7 @@ import { batteryGame } from './qualBattery.ts';
 import { chargerGame } from './qualCharger.ts';
 import { meterGame } from './qualMeter.ts';
 import { esc, icon, money } from './ui.ts';
+import { sound } from './sound.ts';
 import './qualgame.css';
 
 export interface QualDialog { open(inc: Incident, save: number): void; isOpen(): boolean }
@@ -21,7 +22,7 @@ export function createQualGame(answer: (id: number, choice: 'diy' | 'installer',
     : score >= QUALJOB.pass ? { cls: 'mid', head: 'It will do', line: `The test passes after some fiddling. You keep ${money(Math.round(save / 2000) * 1000)}.` }
     : { cls: 'bad', head: 'Botched', line: `The test fails. ${inc?.game === 'meter' ? 'The installer' : 'The test firm'} comes after all, and the retest takes two months.` };
   function finish(score: number, note: string): void {
-    if (!inc) return; result = { score, note }; const v = verdict(score);
+    if (!inc) return; result = { score, note }; const v = verdict(score); sound.play(score >= QUALJOB.clean ? 'fanfare' : score >= QUALJOB.pass ? 'ok' : 'thud');
     const end = root.querySelector<HTMLElement>('.qg-end')!; end.className = `qg-end ${v.cls}`;
     end.innerHTML = `<div class="qg-score"><i></i><span><b>${v.head}</b>${esc(note)}</span></div><div class="qg-line">${esc(v.line)}</div><button class="go" data-qg="done">Continue</button>`;
   }

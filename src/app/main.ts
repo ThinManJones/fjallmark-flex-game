@@ -23,8 +23,8 @@ import { createReport } from './report.ts'; import { createGuide } from './guide
 import { createQualGame } from './qualgame.ts';
 import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, mwOf, oddsBar, pips, roleBadge } from './ui.ts';
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
-import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts';
-import { createFloaters } from './floaters.ts';
+import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts'; import { createTutorial } from './tutorial.ts';
+import { createFloaters } from './floaters.ts'; import { portrait as face } from './portrait.ts'; import { persona, personaLine } from '../sim/rivals.ts';
 import { goalsCard, goalsSheet } from './goals.ts'; import { marketingChips, marketingSheet } from './marketing.ts';
 import { createScores, lastDifficulty, lastName, rememberDifficulty, rememberName } from './scores.ts'; import { createTowns } from './towns.ts'; import { createBell } from './bell.ts'; import { createPolicy, createRivals, createTeam, ranked, sheet } from './world.ts'; import { createDam } from './dam.ts'; import { createDamBadge } from './damBadge.ts';
 
@@ -369,13 +369,16 @@ function renderAlerts(s: Snapshot): void {
       <div class="opts">${i.options.map((o) => { const poor = !!o.cost && s.companies[0].cash - o.cost < -p.creditLimit;
         const stakes = `${o.cost ? `<i class="cost">${money(o.cost)}</i>` : '<i class="free">no cost</i>'}${o.odds !== undefined ? `<i class="odds" title="Chance that it goes well"><u><u style="width:${o.odds}%"></u></u>${o.odds} in 100</i>` : ''}${o.needs ? `<i class="role r-${o.needs}">${icon(ROLES[o.needs].icon)}thanks to your ${ROLES[o.needs].label.toLowerCase()}</i>` : ''}${o.fallback ? '<i class="fallback" title="This is what happens if the deadline passes">if you do not answer</i>' : ''}`;
         return `<button data-inc="${i.id}:${o.key}" ${poor ? 'disabled' : ''}><span>${esc(o.label)}</span><span class="stakes">${stakes}</span><small>${esc(o.detail)}</small></button>`; }).join('')}</div></div>`; }).join('');
-  const html = outHtml + incHtml + list.slice(0, 4).map((n) => {
+  const html = outHtml + incHtml + list.slice(0, 4).map((n, k) => {
+    // The first offer carries a word from the rival's chief executive; the rest stay short so the pane does not scroll.
+    const ceo = k === 0 ? persona(n.rival) : undefined; const said = ceo ? personaLine(n.rival, '', 'courting', n.id) : undefined;
     const A = ASSETS[n.asset]; const t = s.towns.find((x) => x.id === n.town)!; const name = TOWNS.find((x) => x.id === n.town)!.name;
     const bonus = n.keep ?? RETENTION.bonusShare * A.recruitCost; const days = Math.max(0, Math.ceil((n.deadlineHour - s.hour) / 24));
     const chance = Math.min(0.95, (n.talk ?? RETENTION.talkChance[n.reason]) + salesOdds(s)); const worth = t.estimate[n.asset];
     const poor = s.companies[0].cash - bonus < -p.creditLimit;
     return `<div class="alert"><b>${esc(s.companies.find((c) => c.id === n.rival)?.name ?? 'A rival')} is courting your ${short(A.label).toLowerCase()} in ${esc(name)}</b>
       <small>${n.reason === 'fatigue' ? `You called it ${n.calledHours} hours last month, so it is hard to persuade.` : (t.heat ?? 0) > 0.5 ? 'Flex pays well here now, and rivals bid high for customers.' : 'They were offered a better share.'} ${A.mw} MW, worth ${perYear(worth)} here. ${days} days left.</small>
+      ${ceo && said ? `<div class="aceo">${face(ceo.ceo)}<div class="say"><div class="nm"><b>${esc(ceo.ceo)}</b><span>${esc(s.companies.find((c) => c.id === n.rival)?.name ?? '')}</span></div><q>${esc(said)}</q></div></div>` : ''}
       <div class="row"><button data-neg="${n.id}:bonus" ${poor ? 'disabled' : ''} title="They stay for certain.">Match offer · ${money(bonus)}</button><button data-neg="${n.id}:talk" title="Free, but it may fail and then they leave.">Talk ${oddsBar(chance)}</button><button data-neg="${n.id}:release" title="They move to the rival now, at no cost to you.">Let go</button></div></div>`;
   }).join('') + (list.length > 4 ? `<div class="alert more">and ${list.length - 4} more waiting</div>` : '');
   const key = (out ? 'o' + out.id : '') + incs.map((i) => 'i' + i.id).join(',') + list.map((n) => n.id).join(',') + '|' + Math.floor(s.hour / 24) + '|' + Math.round(s.companies[0].cash / 1e4);
@@ -540,12 +543,19 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
   if (snap.autoPaused) { sound.play('alert'); resumeSpeed = speed || resumeSpeed; speed = 0; paintButtons(); const i = snap.player.incidents[snap.player.incidents.length - 1] ?? snap.player.negotiations[snap.player.negotiations.length - 1]; if (i?.town) { map.selected = i.town; map.focus(i.town, TOWN_PANEL_W); force = true; } }
   map.setSnapshot(snap); floaters.update(snap); renderTop(snap); addEvents(snap); announce(snap); lastStaff = snap.player.staff; renderHud(snap);
   const now = performance.now(); if (force || snap.result || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); rivals.update(snap); policy.update(snap); team.update(snap); dam.update(snap); damBadge.update(snap); goals.update(snap); if (financeOpen) renderFinance(); if (portfolioOpen) renderPortfolio(); if (dlg) renderTownDialog(); }
-  scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap); advisor.update(snap);
+  scores.record(snap); markets.update(snap); research.update(snap); renderAlerts(snap); summary.update(snap); report.update(snap); advisor.update(snap); tutorial.update(snap);
 };
 buildChrome();
 const townView = createTownView({ onAct: (e) => onActRef?.(e), onClose: () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } } });
 window.addEventListener('keydown', (e) => { if (e.key === 'Enter' && map.selected && !townView.isOpen() && snap?.player.manual && !(e.target as HTMLElement).closest('input, textarea, button, select') && !document.querySelector('#intro, .modal.open')) townView.open(map.selected); });
+const tutorial = createTutorial({
+  town: (id) => { map.selected = id; map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, id); } },
+  enter: (id) => { map.selected = id; townView.open(id); },
+  townOpen: () => (townView.isOpen() ? townView.town() : null),
+  markets: () => { if (snap) { markets.open(); markets.update(snap); } },
+});
 const advisor = createAdvisor($('map'), {
+  quiet: () => tutorial.active(),
   town: (id) => { map.selected = id; map.focus(id, TOWN_PANEL_W); if (snap) { renderPanel(snap); towns.update(snap, id); } },
   open: (w) => { if (!snap) return; if (w === 'markets') { markets.open(); markets.update(snap); } else if (w === 'research') { research.open(); research.update(snap); } else if (w === 'team') { team.open(); team.update(snap); } else { financeOpen = true; renderFinance(); } },
 });
@@ -578,7 +588,7 @@ function intro(): void {
     if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace the saved ${saved.meta.name}? Press again`; return; }
     if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level);
     if (saved) clearSave(); rememberMap();
-    el.remove(); started = true; townView.close(); report.clearArchive(); markets.clearTricks(); advisor.clear(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
+    el.remove(); started = true; townView.close(); report.clearArchive(); markets.clearTricks(); advisor.clear(); tutorial.clear(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   let level: Difficulty = carried.level && carried.level in DIFFICULTY ? (carried.level as Difficulty) : difficulty;

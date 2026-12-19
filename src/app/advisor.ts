@@ -6,7 +6,7 @@ import type { Snapshot } from './protocol.ts';
 import { esc, gvWord, money } from './ui.ts';
 
 export type AdvisorWindow = 'markets' | 'research' | 'team' | 'finance';
-export interface AdvisorHooks { town(id: string): void; open(w: AdvisorWindow): void }
+export interface AdvisorHooks { town(id: string): void; open(w: AdvisorWindow): void; /** While the guided first year runs, only warnings get through. */ quiet?: () => boolean }
 type Act = { kind: 'town'; id: string } | { kind: 'open'; w: AdvisorWindow };
 /** warn: always shown. news: shown also to experienced players. tip: only while the player is finding their feet. */
 interface Tip { key: string; level: 'warn' | 'news' | 'tip'; title: string; text: string; label?: string; act?: Act }
@@ -166,7 +166,8 @@ export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update
       const fresh = (t: Tip) => { const m = /^reform-(.+)$/.exec(t.key); if (m && s.hour - (snooze.get(`seen-${m[1]}`) ?? s.hour) > 120 * HOURS_DAY) return false; return (snooze.get(t.key) ?? -1) <= s.hour; };
       // Experienced players hear only what matters: warnings and news.
       const net = monthlyNet(s); const seasoned = s.year >= 2016 || (operating(s) >= 6 && net > 0);
-      const tip = tips(s, quietGrowUntil).find((t) => fresh(t) && (!seasoned || t.level !== 'tip'));
+      const hush = hooks.quiet?.() ?? false;
+      const tip = tips(s, quietGrowUntil).find((t) => fresh(t) && (!seasoned || t.level !== 'tip') && (!hush || t.level === 'warn'));
       current = tip;
       if (!tip) { if (el.className) { el.className = ''; html = ''; } return; }
       const next = `<div class="adv-head">${tip.level === 'warn' ? WARN : BULB}<b>${esc(tip.title)}</b></div><p>${esc(tip.text)}</p><div class="adv-row">${tip.act ? `<button data-adv="go" class="go">${esc(tip.label ?? 'Show me')}</button>` : ''}<button data-adv="ok" class="link">Got it</button></div>`;

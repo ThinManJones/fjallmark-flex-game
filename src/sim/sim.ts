@@ -24,7 +24,7 @@ export type Action =
   | { type: 'assign'; town: string; asset: AssetType; product: Product }
   | { type: 'bid'; market: 'winter' | 'local'; key: string; level: number }
   | { type: 'research'; id: ResearchId }
-  | { type: 'hydro'; kind: 'lunch' | 'data' | 'hedge'; share?: number }
+  | { type: 'hydro'; kind: 'lunch' | 'data' | 'hedge' | 'battery' | 'flood'; share?: number; /** Battery at the switchyard: 0.25 MW modules. */ modules?: number }
   | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
   | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> }
   | { type: 'respond'; id: number; choice: string; /** A mini game's result, 0..1 (qualification jobs). */ score?: number }
@@ -48,8 +48,14 @@ export type Ledger = Record<LedgerKey, number>;
 const emptyLedger = (): Ledger => Object.fromEntries(LEDGER_KEYS.map((k) => [k, 0])) as Ledger;
 
 const INCOME_KEYS = new Set<string>(['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage']);
-export interface HydroView { level: number; water: number; waterYear: number; chief: string; goodwill: number; lunchHour: number; dataHour: number; canData: boolean; hint?: { lo: number; hi: number }; hedgeOffer?: number; hedge?: { year: number; share: number; price: number }; lastBid: number; log: { year: number; water: number; bid: number }[]; winterMw: number }
-export interface HydroTies { goodwill: number; lunchHour: number; dataHour: number; hedge?: { year: number; share: number; price: number } }
+export interface HydroView { level: number; water: number; waterYear: number; chief: string; goodwill: number; lunchHour: number; dataHour: number; canData: boolean; hint?: { lo: number; hi: number }; hedgeOffer?: number; hedge?: { year: number; share: number; price: number }; lastBid: number; log: { year: number; water: number; bid: number }[]; winterMw: number;
+  /** The switchyard battery: modules running and on order, when the next order connects, the fee per MW and year, the price of each size (kr, BATTERY_SIZES order) and why it cannot be ordered ('' if it can). */
+  dam: { modules: number; onOrder: number; nextHour: number; fee: number; prices: number[]; blocks: string[] };
+  /** Spring flood: spilling now, this year's melt is wet, months of the flood, and the chief's call (pay, or why not). */
+  flood: { on: boolean; wet: boolean; pay: number; block: string } }
+export interface HydroTies { goodwill: number; lunchHour: number; dataHour: number; hedge?: { year: number; share: number; price: number };
+  /** Battery modules running at the dam's switchyard, and orders still being connected. */ dam?: number; damOrders?: { modules: number; readyHour: number }[];
+  /** Year the chief's flood call was answered. */ floodYear?: number }
 /** A research project under way. */
 export interface Project { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (research engineers) the remaining time was last set with; old saves lack it (1). */ pace?: number }
 export interface Company {
@@ -246,6 +252,7 @@ export class Simulation {
     const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) * D.MODULE_MW : D.ASSETS[a].recruitCost * T.siteValueShare);
     for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) v += c.holdings[t.id][a] * one(a);
     for (const p of c.pipeline) v += p.count * one(p.asset) * 0.5;
+    if (c.hydro) v += ((c.hydro.dam ?? 0) + 0.5 * (c.hydro.damOrders ?? []).reduce((n, o) => n + o.modules, 0)) * one('battery'); // the switchyard battery
     return v;
   }
   /** Cash plus what the contracts, batteries and orders would fetch: the measure the league table ranks by. */
@@ -334,7 +341,45 @@ export class Simulation {
     const t = c.hydro; const offer = this.hedgeOffer(c);
     return { level: Math.round(water * (1 - (0.5 * since) / 11) * 100) / 100, water, waterYear, chief: H.chief, goodwill: Math.round(t?.goodwill ?? 0), lunchHour: t?.lunchHour ?? 0, dataHour: t?.dataHour ?? 0,
       canData: this.has(c, 'metering'), hint: this.hydroHint(c), ...(offer !== undefined ? { hedgeOffer: offer } : {}), ...(t?.hedge?.year === this.year ? { hedge: t.hedge } : {}),
-      lastBid: Math.round(((this.incumbentBid.FM3 + this.incumbentBid.FM4) / 2) * 100) / 100, log: this.hydroLog.slice(-8), winterMw: this.winterMw(c, 'FM3') + this.winterMw(c, 'FM4') };
+      lastBid: Math.round(((this.incumbentBid.FM3 + this.incumbentBid.FM4) / 2) * 100) / 100, log: this.hydroLog.slice(-8), winterMw: this.winterMw(c, 'FM3') + this.winterMw(c, 'FM4'),
+      dam: { modules: t?.dam ?? 0, onOrder: (t?.damOrders ?? []).reduce((n, o) => n + o.modules, 0), nextHour: (t?.damOrders ?? []).reduce((m, o) => (m && m < o.readyHour ? m : o.readyHour), 0),
+        fee: H.dam.fee, prices: D.BATTERY_SIZES.map((z) => this.damPrice(z.modules)), blocks: D.BATTERY_SIZES.map((z) => this.damBlock(c, z.modules)) },
+      flood: { on: this.floodNow(), wet: this.waterOf(this.year) >= H.flood.wet, pay: this.floodPay(c), block: this.floodBlock(c) } };
+  }
+  /** The reservoir spills: a wet year's flood months (May and June). */
+  floodNow(): boolean { const F = D.HYDRO.flood; return F.months.includes(this.month) && this.waterOf(this.year) >= F.wet; }
+  /** What a battery of this many modules costs at the switchyard: the battery and its connection, no land. */
+  damPrice(modules: number): number { return D.batteryOrderCost(this.year, modules) + modules * D.MODULE_MW * D.HYDRO.dam.connect; }
+  /** Why the company cannot order this many modules at the switchyard now, or ''. */
+  damBlock(c: Company, modules: number): string {
+    const H = D.HYDRO.dam; const t = c.hydro; const have = (t?.dam ?? 0) + (t?.damOrders ?? []).reduce((n, o) => n + o.modules, 0);
+    if (c.bot) return 'not for scripts'; if (this.year < D.ASSETS.battery.firstYear) return `from ${D.ASSETS.battery.firstYear}`;
+    if ((t?.goodwill ?? 0) < H.from && !have) return 'more goodwill needed';
+    if (have + modules > H.cap) return 'no room'; if (c.cash - this.damPrice(modules) < -this.creditLimit(c)) return 'no credit'; return '';
+  }
+  /** What the chief pays for soaking up the flood: per MW of freezers, heat pumps, chargers and batteries. */
+  floodPay(c: Company): number {
+    const F = D.HYDRO.flood.call; let mw = (c.hydro?.dam ?? 0) * D.MODULE_MW;
+    for (const t of D.TOWNS) for (const a of ['freezer', 'heatpump', 'ev', 'battery'] as const) mw += c.holdings[t.id][a] * D.ASSETS[a].mw;
+    return Math.round(Math.max(F.min, mw * F.krPerMw) / 1000) * 1000;
+  }
+  /** Why the chief's flood call cannot be answered now, or ''. */
+  floodBlock(c: Company): string {
+    if (c.bot) return 'not for scripts'; if (!this.floodNow()) return 'no flood'; if (c.hydro?.floodYear === this.year) return 'answered';
+    if ((c.hydro?.goodwill ?? 0) < D.HYDRO.flood.call.from) return 'more goodwill needed'; return '';
+  }
+  /** Once a month: connect switchyard batteries, pay their fee and upkeep (and the flood bonus), and announce a spring flood. */
+  private hydroMonth(): void {
+    const H = D.HYDRO;
+    if (this.month === H.flood.months[0] && this.waterOf(this.year) >= H.flood.wet) this.say('world', `Spring flood: Fjällkraft's reservoir is spilling. Through June, night power is almost free.`);
+    for (const c of this.companies) {
+      const t = c.hydro; if (!t || c.bot || !this.active(c)) continue;
+      for (const o of t.damOrders ?? []) if (o.readyHour <= this.hour) { t.dam = (t.dam ?? 0) + o.modules; this.say('company', `${c.name}'s ${Number((o.modules * D.MODULE_MW).toFixed(2))} MW battery at Fjällkraft's switchyard is connected. Fjällkraft pays ${this.kkr(H.dam.fee)} per MW a year for it.`); }
+      if (t.damOrders) { t.damOrders = t.damOrders.filter((o) => o.readyHour > this.hour); if (!t.damOrders.length) delete t.damOrders; }
+      const mw = (t.dam ?? 0) * D.MODULE_MW; if (!mw) continue;
+      this.pay(c, 'fast', (mw * H.dam.fee) / 12); this.pay(c, 'upkeep', (-mw * D.BATTERY_UPKEEP) / 12);
+      if (this.floodNow()) this.pay(c, 'arbitrage', mw * H.flood.damBonus);
+    }
   }
   hydroTies(c: Company): HydroTies { return (c.hydro ??= { goodwill: 0, lunchHour: 0, dataHour: 0 }); }
   /** The chief's hint of the coming winter bid (fractions of the ceiling), once goodwill allows and the melt is in. */
@@ -609,7 +654,7 @@ export class Simulation {
     const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone;
     const cost = D.SERVICE_COST[asset] + (asset === 'battery' ? D.BATTERY_UPKEEP * D.MODULE_MW : 0);
     const out = { tariff: null, winter: null, fast: null, local: null, conditional: null, trade: null } as Record<Product, number | null>;
-    const tariff = A.tariffService ? A.mw * A.share * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId) : 0;
+    const tariff = A.tariffService ? A.mw * A.share * (A.peakFit ?? 1) * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId) : 0;
     const side = c && this.has(c, 'optimizer') ? 0.5 * tariff : 0;
     const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * D.MODULE_MW * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
     if (this.canServe(c, asset, 'tariff')) out.tariff = tariff - cost;
@@ -757,6 +802,18 @@ export class Simulation {
       if (c.bot) return false; const H = D.HYDRO; const t = this.hydroTies(c);
       if (a.kind === 'lunch') { if (t.lunchHour > this.hour || c.cash - H.lunch.cost < -this.creditLimit(c)) return false; this.pay(c, 'marketing', -H.lunch.cost); t.goodwill = Math.min(100, t.goodwill + H.lunch.gain); t.lunchHour = this.hour + H.lunch.months * 730; return true; }
       if (a.kind === 'data') { if (t.dataHour > this.hour || !this.has(c, 'metering')) return false; t.goodwill = Math.min(100, t.goodwill + H.data.gain); t.dataHour = this.hour + H.data.months * 730; return true; }
+      if (a.kind === 'battery') {
+        const m = a.modules ?? 0; if (!D.BATTERY_SIZES.some((z) => z.modules === m) || this.damBlock(c, m)) return false;
+        const cost = this.damPrice(m); c.cash -= cost; this.book(c, 'capex', -cost);
+        const months = Math.max(H.dam.months, D.leadMonths('battery', this.year) - 5); (t.damOrders ??= []).push({ modules: m, readyHour: this.hour + months * 730 });
+        this.say('company', `${c.name} orders a ${Number((m * D.MODULE_MW).toFixed(2))} MW battery for Fjällkraft's switchyard. No land to lease and no grid queue: connected in about ${months} months.`); return true;
+      }
+      if (a.kind === 'flood') {
+        if (this.floodBlock(c)) return false; const F = H.flood.call; const pay = this.floodPay(c);
+        this.pay(c, 'arbitrage', pay); t.goodwill = Math.min(100, t.goodwill + F.goodwill); t.floodYear = this.year;
+        for (const k of ['freezer', 'heatpump', 'ev'] as const) c.fatigue[k] += F.fatigue;
+        this.say('company', `${c.name} soaks up Fjällkraft's spill at night: freezers run cold, heat pumps fill their tanks and batteries charge. Fjällkraft pays ${this.kkr(pay)}.`); return true;
+      }
       const price = this.hedgeOffer(c); const share = a.share ?? 0;
       if (price === undefined || !H.hedge.shares.includes(share)) return false;
       t.hedge = { year: this.year, share, price }; this.say('market', `${c.name} agrees a winter hedge with Fjällkraft: ${share === 1 ? 'all' : 'half'} of its winter reserve megawatts at ${Math.round(price * 100)}% of the ceiling, whatever the tender says.`); return true;
@@ -1263,6 +1320,7 @@ export class Simulation {
     if (this.month === 3) for (const t of this.towns) { t.marketOpen = false; t.alloc = {}; t.paid = {}; }
     if (this.month === D.HYDRO.meltMonth) { this.planIncumbent(); const w = this.waterOf(this.year); this.say('world', `Spring melt: Fjällkraft's reservoir is ${w < 0.35 ? 'low. A dry year: the water is worth holding back' : w > 0.75 ? 'brimming. A wet year: there is water to spare' : 'at a normal level'}.`); }
     for (const c of this.companies) if (c.hydro) c.hydro.goodwill = Math.max(0, c.hydro.goodwill - D.HYDRO.decay);
+    this.hydroMonth();
     if (this.month === 10) { this.runWinterTender(); this.runLocalTenders(); }
     if (this.month === 9) this.announceLocalTenders();
     for (const id of D.REFORM_IDS) if (this.monthIndex === this.reformMonth[id]) { this.reformOpenedAt[id] = this.dateLabel(); this.say('market', D.REFORMS[id].opened); }
@@ -1620,7 +1678,7 @@ export class Simulation {
         const p = c.assign[t.spec.id].battery;
         const k = p === 'trade' ? D.TRADE.capture * (algo ? D.TRADE.algoFactor : 1) : p === 'fast' && algo ? D.TRADE.capture * D.TRADE.algoFactor * D.TRADE.whileInFastShare : 0;
         if (!k) continue;
-        const kr = n * D.MODULE_MW * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]);
+        const kr = n * D.MODULE_MW * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]) * (!c.bot && this.floodNow() ? D.HYDRO.flood.tradeBoost : 1); // spring flood: free night power
         this.pay(c, 'arbitrage', kr); this.attr(c, t.spec.id, 'battery', kr);
       }
     }
@@ -1639,7 +1697,7 @@ export class Simulation {
         const p = c.assign[t.spec.id][a];
         const part = !D.ASSETS[a].tariffService ? 0 : p === 'tariff' ? 1 : p === 'local' && this.locked(c, t.spec.id, a) ? this.localTariffKeep(c) : (p === 'fast' || p === 'local' || p === 'conditional') && this.has(c, 'optimizer') ? 0.5 : 0;
         if (p === 'conditional' && this.conditionalOffered(t.spec.id)) { const kr = (n * D.ASSETS[a].mw * D.ASSETS[a].share * D.CONDITIONAL.krPerMwYear) / 12; conditional += kr; net += kr; }
-        if (part) { const mw = part * n * D.ASSETS[a].mw * D.ASSETS[a].share * D.gridValue(t.stress) * (1 + D.OPS.request.tariffBonusAtFullGoodwill * (c.ops.goodwill[t.spec.id] ?? 0)); tariffMw += mw; net += (mw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12; }
+        if (part) { const mw = part * n * D.ASSETS[a].mw * D.ASSETS[a].share * (D.ASSETS[a].peakFit ?? 1) * D.gridValue(t.stress) * (1 + D.OPS.request.tariffBonusAtFullGoodwill * (c.ops.goodwill[t.spec.id] ?? 0)); tariffMw += mw; net += (mw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12; }
         this.attr(c, t.spec.id, a, net);
       }
       this.pay(c, 'tariff', (tariffMw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12);

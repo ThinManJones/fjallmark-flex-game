@@ -6,6 +6,8 @@
 // outside the safe zone.
 import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
+import { sound } from './sound.ts';
+import { testSounds } from './qualSound.ts';
 import './qualBattery.css';
 
 const END = 40, SETTLE = 2, TAIL = 3; // seconds: settle at 50 Hz, the signal steps, then back to 50 Hz
@@ -69,6 +71,7 @@ export const batteryGame: QualGame = (host, opts) => {
   let set = 0, power = 0; // setpoint and delivered power, as a share of pmax (+ export, - import)
   let inBand = 0, counted = 0, outside = 0, flat = 0, ok = false;
   const trace: [number, number][] = [];
+  const snd = testSounds(); let hum: ReturnType<typeof sound.hum> | null = null; // the battery's inverter hum follows the power it delivers
 
   const stepAt = (s: number): Step => { let k = steps[0]; for (const st of steps) if (st.t0 <= s) k = st; return k; };
   const devAt = (s: number): number => { const st = stepAt(s); return st.dev === 0 ? 0 : st.dev + 0.009 * Math.sin(s * 2.3 + wob[0]) + 0.006 * Math.sin(s * 5.1 + wob[1]); };
@@ -134,10 +137,11 @@ export const batteryGame: QualGame = (host, opts) => {
     const held = counted > 0 ? inBand / counted : 0; heldBar.style.width = `${held * 100}%`;
     const live = running && t >= SETTLE; root.dataset.ok = live ? (sinceStep(t) <= GRACE ? 'grace' : ok ? 'yes' : 'no') : 'idle';
     heldSt.textContent = !running && !finished ? 'Waiting' : finished ? 'Done' : !live ? 'Settling' : sinceStep(t) <= GRACE ? 'Ramping' : ok ? 'In band' : 'Outside';
+    snd.update(phase, t < SETTLE ? SETTLE - t : t < END - TAIL ? END - TAIL - t : END - t, live && sinceStep(t) > GRACE ? ok : null); hum?.set(power);
   };
 
   const finish = (): void => {
-    finished = true; running = false;
+    finished = true; running = false; hum?.stop(); hum = null;
     const held = counted > 0 ? inBand / counted : 0;
     const score = Math.max(0, Math.min(1, held - Math.min(0.35, outside * 0.025) - Math.min(0.2, flat * 0.05)));
     const bits = [`You tracked the signal for ${Math.round(held * 100)}% of the test`];
@@ -163,14 +167,14 @@ export const batteryGame: QualGame = (host, opts) => {
     if (!running) return; const d = e.key === 'ArrowUp' || e.key === 'w' ? 1 : e.key === 'ArrowDown' || e.key === 's' ? -1 : 0; if (!d) return;
     e.preventDefault(); e.stopPropagation(); set = Math.round(Math.max(-1, Math.min(1, set + d * (e.shiftKey ? 0.01 : 0.05))) * 100) / 100;
   };
-  const onStart = (): void => { if (running || finished) return; running = true; startEl.hidden = true; root.classList.add('live'); last = performance.now(); };
+  const onStart = (): void => { if (running || finished) return; running = true; startEl.hidden = true; root.classList.add('live'); hum = sound.hum(); last = performance.now(); };
   $<HTMLButtonElement>('.qb-start button').addEventListener('click', onStart);
   track.addEventListener('pointerdown', onDown); track.addEventListener('pointermove', onMove); track.addEventListener('pointerup', onUp); track.addEventListener('pointercancel', onUp);
   window.addEventListener('keydown', onKey, true);
   paint(); last = performance.now(); raf = requestAnimationFrame(loop);
 
   return () => {
-    cancelAnimationFrame(raf); running = false; window.removeEventListener('keydown', onKey, true);
+    cancelAnimationFrame(raf); running = false; hum?.stop(); hum = null; window.removeEventListener('keydown', onKey, true);
     track.removeEventListener('pointerdown', onDown); track.removeEventListener('pointermove', onMove); track.removeEventListener('pointerup', onUp); track.removeEventListener('pointercancel', onUp);
     root.remove();
   };

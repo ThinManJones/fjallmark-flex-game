@@ -1,0 +1,19 @@
+/* The guided first year: a gold-framed card like the advisor's, with a step counter, and four corner brackets that pulse
+ * around the thing to press. */
+#guide-card { position: fixed; width: 352px; z-index: 6; display: none; padding: 11px 13px 10px; background: linear-gradient(#1f2c28f7, #161f1df7); --frame: #f0c36c; border: 1px solid var(--frame); border-radius: 4px; box-shadow: inset 0 0 0 3px #0b1110cc, inset 0 0 0 4px color-mix(in srgb, var(--frame) 45%, transparent), 0 8px 22px #000a; }
+#guide-card.open { display: block; animation: advin .25s ease-out; }
+#guide-card .g-head { display: flex; align-items: center; gap: 8px; } #guide-card .g-head .ico { width: 18px; height: 18px; flex: none; color: var(--frame); }
+#guide-card .g-head b { flex: 1; min-width: 0; font: 400 15.5px 'Fraunces', Georgia, serif; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#guide-card .g-step { flex: none; padding: 2px 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #1d1405; background: linear-gradient(#f6d48a, #c9953e); border-radius: 10px; box-shadow: inset 0 0 0 1px #fff4, 0 1px 2px #0008; }
+#guide-card p { margin: 7px 0 9px; font-size: 14px; line-height: 1.45; color: #c9d2cd; }
+#guide-card .g-row { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+#guide-card .g-row .go { padding: 5px 12px; font-size: 13.5px; font-weight: 600; border-color: var(--frame); color: var(--frame); background: #f0c36c14; } #guide-card .g-row .go:hover { background: #f0c36c2a; }
+#guide-card .g-row .link { margin-left: auto; font-size: 13px; color: var(--muted); } #guide-card .g-row .link:hover { color: var(--paper); }
+#guide-ring { position: fixed; z-index: 7; display: none; pointer-events: none; animation: guidepulse 1.1s ease-in-out infinite alternate; }
+#guide-ring.on { display: block; }
+#guide-ring i { position: absolute; width: 12px; height: 12px; border: 3px solid #f0c36c; filter: drop-shadow(0 0 4px #f0c36ccc); }
+#guide-ring i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; } #guide-ring i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+#guide-ring i:nth-child(3) { right: 0; bottom: 0; border-left: 0; border-top: 0; } #guide-ring i:nth-child(4) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+@keyframes guidepulse { from { transform: scale(1); opacity: .75; } to { transform: scale(1.04); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.open { animation: none; } }
+#menu #guide-restart .ico { width: 16px; height: 16px; }
