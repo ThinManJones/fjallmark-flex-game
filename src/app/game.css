@@ -423,3 +423,23 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 .obar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #b98532, #f0c36c); }
 /* A button armed for its second press (see arm() in main.ts) breathes so the eye finds it. */
 @keyframes armpulse { from { filter: brightness(0.92); } to { filter: brightness(1.08); } }
+/* Rival chief executives in the Rivals sheet: the same portrait and parchment bubble as the town view. */
+.rival .rceo { display: flex; align-items: flex-start; gap: 10px; margin: 6px 0 0; } .rival .rceo .face { width: 44px; height: 44px; flex: none; filter: drop-shadow(0 2px 3px #000a); }
+.rival .rceo .say { position: relative; flex: 1; min-width: 0; padding: 5px 11px 6px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 10px; box-shadow: 0 2px 0 #a8915e, 0 4px 10px #0008; font-size: 13.5px; }
+.rival .rceo .say::before { content: ''; position: absolute; left: -7px; top: 15px; border: 7px solid transparent; border-left: 0; border-right-color: #efe5cd; }
+.rival .rceo .nm { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; } .rival .rceo .nm b { color: #2a2318; font-size: 14px; font-family: inherit; font-weight: 700; } .rival .rceo .nm span { color: #6b5d45; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.rival .rceo q { display: block; margin-top: 2px; color: #2a2318; font-family: 'Fraunces', Georgia, serif; font-style: italic; font-size: 14px; line-height: 1.3; quotes: '“' '”'; }
+.rival .rhead b, .rival .rhead .rval { white-space: nowrap; flex: none; } .rival .rhead .rstyle { display: flex; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-right: 6px; align-self: center; } .rival .rhead .rstyle i { font-style: normal; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border: 1px solid #ffffff26; border-radius: 8px; padding: 0 7px; background: #ffffff0a; } .rival .rhead .rstyle i.lead { color: var(--gold, #e0b25c); border-color: #e0b25c66; background: #e0b25c1a; font-weight: 600; }
+/* A rival chief's word on the first offer to one of your customers: small portrait and parchment bubble. */
+.alert .aceo { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 2px; } .alert .aceo .face { width: 34px; height: 34px; flex: none; filter: drop-shadow(0 2px 3px #000a); }
+.alert .aceo .say { position: relative; flex: 1; min-width: 0; padding: 4px 9px 5px; background: linear-gradient(#f3ebd6, #e4d7b8); color: #2a2318; border-radius: 9px; box-shadow: 0 2px 0 #a8915e, 0 3px 8px #0008; }
+.alert .aceo .say::before { content: ''; position: absolute; left: -6px; top: 10px; border: 6px solid transparent; border-left: 0; border-right-color: #efe5cd; }
+.alert .aceo .nm { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; } .alert .aceo .nm b { color: #2a2318; font-size: 13px; } .alert .aceo .nm span { color: #6b5d45; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; }
+.alert .aceo q { display: block; color: #2a2318; font-family: 'Fraunces', Georgia, serif; font-style: italic; font-size: 13px; line-height: 1.3; quotes: '“' '”'; }
+/* Rivals: two cards a row so the league table fits on one screen; the takeover terms live in the button's tooltip. */
+#rivals .sheet { width: min(1120px, 96vw); }
+#rivals .rgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+#rivals .rgrid .rival { margin: 0; }
+#rivals .rgrid .rstats { grid-template-columns: repeat(3, auto); row-gap: 8px; }
+#rivals .rgrid .take { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#rivals .rgrid .take small { font-size: 13px; color: var(--muted); }

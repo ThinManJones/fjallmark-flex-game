@@ -4,6 +4,7 @@ import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { brings, css, esc, icon, memberTitle, money, mwOf, roleBadge, traitChip } from './ui.ts';
 import { portrait } from './portrait.ts';
+import { persona } from '../sim/rivals.ts';
 
 export interface Sheet { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void }
 
@@ -37,6 +38,15 @@ export function sheet(id: string, render: (s: Snapshot, armed: string) => string
 /** Companies in league order: trading ones by value, then the ones that are gone. */
 export const ranked = (s: Snapshot) => [...s.companies].filter((c) => c.active || c.bankrupt || c.acquiredBy).sort((a, b) => Number(b.active) - Number(a.active) || b.value - a.value);
 
+/** A rival's chief executive: painted portrait and a parchment bubble with name, role, motto and the company's style. */
+function ceoPiece(id: string): string {
+  const p = persona(id); if (!p) return '';
+  return `<div class="rceo" title="${esc(p.about)}">${portrait(p.ceo)}<div class="say"><div class="nm"><b>${esc(p.ceo)}</b><span>${esc(p.role)}</span></div><q>${esc(p.motto)}</q></div></div>`;
+}
+function styleChips(id: string): string {
+  const p = persona(id); if (!p) return '';
+  return `<span class="rstyle">${p.style.map((t, i) => `<i class="${i ? '' : 'lead'}">${esc(t)}</i>`).join('')}</span>`;
+}
 export function createRivals(send: (m: ToWorker) => void): Sheet {
   return sheet('rivals', (s, armed) => {
     const me = s.companies[0]; const canBuy = s.player.manual && !me.bankrupt && !s.ending; const list = ranked(s);
@@ -45,14 +55,15 @@ export function createRivals(send: (m: ToWorker) => void): Sheet {
       const gone = c.bankrupt || !!c.acquiredBy; const you = c.id === 'player'; const col = css(COMPANY_COLORS[c.id] ?? 0x999999);
       const poor = me.cash - c.takeoverPrice < -s.player.creditLimit; const isArmed = armed === c.id;
       const cashW = Math.max(0, c.cash) / max * 100; const assetW = Math.max(0, c.assetValue) / max * 100;
-      const take = canBuy && !you && c.active ? `<div class="take"><small>${c.distressed ? 'Short of cash, so it is for sale at asset value.' : 'Healthy, so its owners want a hostile premium.'} ${c.cash < 0 ? `You pay its owners ${money(c.ownersPrice)} and take on its debt of ${money(-c.cash)}.` : `Its ${money(c.cash)} in cash comes with it.`}${c.orders && !c.sites && !c.batteries ? ` It has nothing working yet, but ${c.orders} on order.` : ''} ${TAKEOVER.staffOffered} of its people offer to join you without a hiring fee.</small>
-        <button data-confirm="${c.id}" class="${isArmed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="You get its contracts, batteries and orders. The amount is everything you pay, its debt included.">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : isArmed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></div>` : '';
+      const terms = `${c.cash < 0 ? `You pay its owners ${money(c.ownersPrice)} and take on its debt of ${money(-c.cash)}.` : `Its ${money(c.cash)} in cash comes with it.`}${c.orders && !c.sites && !c.batteries ? ` It has nothing working yet, but ${c.orders} on order.` : ''} ${TAKEOVER.staffOffered} of its people offer to join you without a hiring fee.`;
+      const take = canBuy && !you && c.active ? `<div class="take"><small>${c.distressed ? 'Short of cash: for sale at asset value.' : 'Healthy: owners want a premium.'}</small>
+        <button data-confirm="${c.id}" class="${isArmed ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="${esc(`You get its contracts, batteries and orders. ${terms} The amount is everything you pay, its debt included.`)}">${poor ? `Take over · ${money(c.takeoverPrice)} (no credit)` : isArmed ? `Confirm takeover · ${money(c.takeoverPrice)}` : `Take over · ${money(c.takeoverPrice)}`}</button></div>` : '';
       return `<div class="rival${gone ? ' gone' : ''}${you ? ' you' : ''}"><span class="rank">${gone ? '–' : i + 1}</span><div class="rbody">
-        <div class="rhead"><b><i class="dot" style="background:${col}"></i>${esc(c.name)}${you ? ' <small>(you)</small>' : ''}</b><span class="rval">${c.acquiredBy ? `bought by ${esc(c.acquiredBy)}` : c.bankrupt ? 'bankrupt' : money(c.value)}</span></div>
-        ${gone ? '' : `<div class="vbar" title="Cash ${money(c.cash)} · contracts, batteries and orders ${money(c.assetValue)}"><i style="width:${cashW.toFixed(1)}%;background:${col}"></i><i class="as" style="width:${assetW.toFixed(1)}%;background:${col}"></i></div>
+        <div class="rhead"><b><i class="dot" style="background:${col}"></i>${esc(c.name)}${you ? ' <small>(you)</small>' : ''}</b>${gone || you ? '' : styleChips(c.id)}<span class="rval">${c.acquiredBy ? `bought by ${esc(c.acquiredBy)}` : c.bankrupt ? 'bankrupt' : money(c.value)}</span></div>
+        ${gone || you ? '' : ceoPiece(c.id)}${gone ? '' : `<div class="vbar" title="Cash ${money(c.cash)} · contracts, batteries and orders ${money(c.assetValue)}"><i style="width:${cashW.toFixed(1)}%;background:${col}"></i><i class="as" style="width:${assetW.toFixed(1)}%;background:${col}"></i></div>
         <div class="rstats"><span><small>Cash</small><b class="${c.cash < 0 ? 'neg' : ''}">${money(c.cash)}</b></span><span><small>Portfolio</small><b>${c.mw.toFixed(1)} MW</b></span><span><small>Sites</small><b>${Math.round(c.sites)}</b></span><span><small>Batteries</small><b>${mwOf(c.batteries)}</b></span><span><small>Staff</small><b>${c.staff}</b></span><span><small>Income, 12 mo</small><b>${money(c.income12)}</b></span></div>${take}`}</div></div>`;
     }).join('');
-    return `<h2>${icon('rivals')}Rivals</h2><div class="note">Ranked on company value: cash (solid) plus what the contracts, batteries and orders would fetch (lighter).</div>${cards}`;
+    return `<h2>${icon('rivals')}Rivals</h2><div class="note">Ranked on company value: cash (solid) plus what the contracts, batteries and orders would fetch (lighter).</div><div class="rgrid">${cards}</div>`;
   }, (target) => send({ type: 'act', action: { type: 'takeover', target } }));
 }
 

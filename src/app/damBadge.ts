@@ -22,8 +22,8 @@ export function createDamBadge(map: HTMLElement, where: Where, open: () => void)
     update(s: Snapshot): void {
       const h = s.hydro; if (!h) return;
       fill.style.height = `${Math.round(h.level * 100)}%`; word.textContent = waterWord(h.water);
-      // A gold mark while there is something to collect at the dam: a hint of the bid, or an open hedge.
-      ping.hidden = !(s.player.manual && (h.hedgeOffer !== undefined || (h.hint && s.month >= 5 && s.month <= 9)));
+      // A gold mark while there is something to collect at the dam: a hint of the bid, an open hedge, or a spring flood to soak up.
+      ping.hidden = !(s.player.manual && (h.hedgeOffer !== undefined || (h.hint && s.month >= 5 && s.month <= 9) || (h.flood?.on && !h.flood.block)));
     },
   };
 }

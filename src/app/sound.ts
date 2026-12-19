@@ -1,6 +1,8 @@
 // Sound, all synthesised in the browser: a composed waltz theme played by a small synthetic ensemble, and a few quiet interface sounds. Nothing is downloaded.
 const KEY = 'fjallmark.sound', KEY_VOL = 'fjallmark.volume', KEY_TRACK = 'fjallmark.track';
-type Sfx = 'click' | 'ok' | 'bad' | 'alert' | 'coin';
+/** Interface sounds, and the mini games' own: countdown tick, phase chime, in-band tone and out-of-band buzz, relay clunk,
+ * bus horn (and a sad one for a vehicle that leaves short), clamp click, energise thump, fanfare for a clean job, thud for a botch. */
+export type Sfx = 'click' | 'ok' | 'bad' | 'alert' | 'coin' | 'tick' | 'phase' | 'band' | 'buzz' | 'relay' | 'horn' | 'hornSad' | 'clamp' | 'thump' | 'fanfare' | 'thud';
 type Ctx = BaseAudioContext;
 
 const read = <T>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v === null ? d : (JSON.parse(v) as T); } catch { return d; } };
@@ -229,20 +231,82 @@ function setTrack(id: string): void {
   if (on) startMusic();
 }
 
-/** A short interface sound. */
-function play(kind: Sfx): void {
-  if (!ctx || !on || ctx.state !== 'running') return; const t = ctx.currentTime;
-  const blip = (f0: number, f1: number, at: number, dur: number, v: number, type: OscillatorType = 'sine') => {
-    const o = ctx!.createOscillator(), g = ctx!.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + dur);
-    g.gain.setValueAtTime(0.0001, t + at); g.gain.linearRampToValueAtTime(v, t + at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
-    o.connect(g); g.connect(sfx); o.start(t + at); o.stop(t + at + dur + 0.02);
+let noiseBuf: { ctx: Ctx; buf: AudioBuffer } | undefined;
+/** Half a second of white noise, made once per audio context (relay clunks and thuds). */
+function noise(c: Ctx): AudioBuffer {
+  if (noiseBuf?.ctx === c) return noiseBuf.buf;
+  const buf = c.createBuffer(1, Math.floor(c.sampleRate * 0.5), c.sampleRate); const d = buf.getChannelData(0); let s = 987654;
+  for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
+  noiseBuf = { ctx: c, buf }; return buf;
+}
+/** Schedules one sound on any audio context (the live one, or an offline one when levels are measured). */
+function voice(c: Ctx, out: AudioNode, t: number, kind: Sfx): void {
+  const blip = (f0: number, f1: number, at: number, dur: number, v: number, type: OscillatorType = 'sine', attack = 0.004) => {
+    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + dur);
+    g.gain.setValueAtTime(0.0001, t + at); g.gain.linearRampToValueAtTime(v, t + at + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+    o.connect(g); g.connect(out); o.start(t + at); o.stop(t + at + dur + 0.02);
+  };
+  /** A burst of filtered noise: the mechanical part of relays, clamps and thuds. */
+  const hit = (at: number, dur: number, v: number, freq: number, q = 1.2) => {
+    const src = c.createBufferSource(); src.buffer = noise(c); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+    src.connect(f); f.connect(g); g.connect(out); src.start(t + at); src.stop(t + at + dur + 0.02);
+  };
+  /** Two detuned square-ish tones through a low-pass: a bus horn. */
+  const horn = (f: number, at: number, dur: number, v: number, bend = 1) => {
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t + at); g.gain.linearRampToValueAtTime(v, t + at + 0.03); g.gain.setValueAtTime(v, t + at + dur - 0.06); g.gain.linearRampToValueAtTime(0.0001, t + at + dur);
+    for (const k of [1, 1.26]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * k, t + at); if (bend !== 1) o.frequency.linearRampToValueAtTime(f * k * bend, t + at + dur); o.connect(lp); o.start(t + at); o.stop(t + at + dur + 0.02); }
+    lp.connect(g); g.connect(out);
   };
   if (kind === 'click') blip(1250, 700, 0, 0.045, 0.1, 'triangle');
   else if (kind === 'ok') { blip(hz(74), hz(74), 0, 0.16, 0.12); blip(hz(81), hz(81), 0.09, 0.26, 0.12); }
   else if (kind === 'bad') blip(220, 130, 0, 0.22, 0.16, 'triangle');
   // Two soft high taps, well under the click: income arriving, at most once a month.
   else if (kind === 'coin') { blip(hz(93), hz(93), 0, 0.09, 0.035); blip(hz(98), hz(98), 0.06, 0.18, 0.03); }
+  // Mini games. A wooden tick for the last seconds of a phase; a two-note bell when the phase changes.
+  else if (kind === 'tick') blip(1800, 1500, 0, 0.03, 0.05, 'triangle');
+  else if (kind === 'phase') { blip(hz(86), hz(86), 0, 0.5, 0.07); blip(hz(93), hz(93), 0.07, 0.6, 0.06); blip(hz(74), hz(74), 0, 0.4, 0.04, 'triangle'); }
+  // Back in band: a soft rising fifth. Leaving it: a short low buzz, under the click in loudness.
+  else if (kind === 'band') { blip(hz(79), hz(79), 0, 0.14, 0.045); blip(hz(86), hz(86), 0.06, 0.2, 0.04); }
+  else if (kind === 'buzz') { blip(98, 92, 0, 0.18, 0.05, 'triangle', 0.01); blip(196, 184, 0, 0.16, 0.02, 'sawtooth', 0.01); }
+  // A relay: a sharp click of noise and a small body thump.
+  else if (kind === 'relay') { hit(0, 0.035, 0.22, 2600, 2); blip(180, 90, 0.004, 0.06, 0.08, 'sine'); }
+  else if (kind === 'clamp') { hit(0, 0.025, 0.2, 3800, 3); hit(0.03, 0.03, 0.12, 1900, 2); }
+  // Energising: a deep thump with a rising mains hum behind it.
+  else if (kind === 'thump') { blip(120, 45, 0, 0.35, 0.15); hit(0, 0.12, 0.08, 300, 0.8); blip(50, 50, 0.05, 0.6, 0.05, 'triangle', 0.15); }
+  // Bus horn, two tones; the sad one sags in pitch.
+  else if (kind === 'horn') { horn(hz(57), 0, 0.22, 0.045); horn(hz(57), 0.3, 0.35, 0.045); }
+  else if (kind === 'hornSad') horn(hz(55), 0, 0.7, 0.045, 0.82);
+  // A clean job: a quick rising arpeggio in D. A botch: a dull drop.
+  else if (kind === 'fanfare') { [62, 66, 69, 74].forEach((m, i) => blip(hz(m + 12), hz(m + 12), i * 0.09, i === 3 ? 0.7 : 0.22, 0.09)); blip(hz(62), hz(62), 0.27, 0.8, 0.05, 'triangle'); }
+  else if (kind === 'thud') { blip(110, 40, 0, 0.5, 0.14); hit(0, 0.2, 0.1, 220, 0.7); blip(hz(50), hz(49), 0.12, 0.7, 0.06, 'triangle'); }
   else { blip(hz(81), hz(81), 0, 0.5, 0.11); blip(hz(77), hz(77), 0.16, 0.6, 0.1); blip(hz(74), hz(74), 0.32, 0.9, 0.1); }
+}
+/** A short sound by name. */
+function play(kind: Sfx): void {
+  if (!ctx || !on || ctx.state !== 'running') return;
+  voice(ctx, sfx, ctx.currentTime, kind);
+}
+/** Renders one sound offline and reports its loudness at the default effects volume: used by checks, not by the game. */
+export async function measureSfx(kind: Sfx): Promise<{ peak: number; rms: number }> {
+  const off = new OfflineAudioContext(1, 44100 * 1.6, 44100); const g = off.createGain(); g.gain.value = 0.6; g.connect(off.destination);
+  voice(off, g, 0.01, kind); const d = (await off.startRendering()).getChannelData(0);
+  let peak = 0, sq = 0, n = 0; for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; if (a > 1e-4) { sq += a * a; n++; } }
+  return { peak, rms: Math.sqrt(sq / Math.max(1, n)) };
+}
+/** A low electrical hum that follows a level from −1 to 1 (the battery lever): starts quiet, glides in pitch, and fades out on stop.
+ * Returns a handle that does nothing when sound is off. */
+function hum(): { set(level: number): void; stop(): void } {
+  if (!ctx || !on || ctx.state !== 'running') return { set() { /* silent */ }, stop() { /* silent */ } };
+  const c = ctx; const g = c.createGain(); g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.linearRampToValueAtTime(0.02, c.currentTime + 0.4);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.connect(g); g.connect(sfx);
+  const o1 = c.createOscillator(), o2 = c.createOscillator(); o1.type = 'sawtooth'; o2.type = 'triangle'; o1.frequency.value = 100; o2.frequency.value = 200.6;
+  o1.connect(lp); o2.connect(lp); o1.start(); o2.start(); let done = false;
+  return {
+    set(level) { if (done) return; const l = Math.max(-1, Math.min(1, level)); const f = 100 * 2 ** (l * 0.5); o1.frequency.setTargetAtTime(f, c.currentTime, 0.08); o2.frequency.setTargetAtTime(f * 2.006, c.currentTime, 0.08); lp.frequency.setTargetAtTime(380 + Math.abs(l) * 520, c.currentTime, 0.1); g.gain.setTargetAtTime(0.014 + Math.abs(l) * 0.02, c.currentTime, 0.1); },
+    stop() { if (done) return; done = true; g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(0.0001, c.currentTime, 0.08); o1.stop(c.currentTime + 0.5); o2.stop(c.currentTime + 0.5); window.setTimeout(() => { g.disconnect(); }, 700); },
+  };
 }
 
 /** Browsers only allow sound after the first press, so everything starts there. */
@@ -268,4 +332,4 @@ export function initSound(): void {
   window.addEventListener('keydown', () => wake(), { capture: true, once: true });
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend(); else if (on) void ctx.resume(); });
 }
-export const sound = { play, isOn: () => on, setOn, volume: () => ({ ...vol }), setVolume, track: () => trackId, setTrack };
+export const sound = { play, hum, isOn: () => on, setOn, volume: () => ({ ...vol }), setVolume, track: () => trackId, setTrack };

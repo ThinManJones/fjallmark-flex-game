@@ -17,13 +17,17 @@ export interface AssetSpec {
   hours: number;         // how long it can sustain a local activation per day
   reliability: [number, number]; // before 2017 (phone and spreadsheet era), from 2017
   winterOnly: boolean;
+  /** How much of its flexible power lands on the town's evening peak, against a flat industrial load (1). Heat pumps run hardest on
+   * cold evenings and their houses hold heat for an hour or two; chargers can pause for exactly the evening hours. So a little of
+   * their power cuts the transformer's peak as much as more of a factory's. WIKI: household power tariffs, smart charging. */
+  peakFit?: number;
 }
 
 export const ASSETS: Record<AssetType, AssetSpec> = {
   industry: { label: 'Industrial load', mw: 5, firstYear: 2012, recruitCost: 400_000, share: 0.4, fastFactor: 0, fastFromYear: 9999, slow: true, tariffService: true, hours: 2, reliability: [0.85, 0.95], winterOnly: false },
   freezer: { label: 'Freezer warehouse', mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
-  heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 150_000, share: 0.2, fastFactor: 0.3, fastFromYear: 2017, slow: false, tariffService: false, hours: 2, reliability: [0.93, 0.93], winterOnly: true },
-  ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.4, fastFromYear: 2019, slow: false, tariffService: false, hours: 2, reliability: [0.9, 0.9], winterOnly: false },
+  heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 100_000, share: 0.2, fastFactor: 0.3, fastFromYear: 2017, slow: false, tariffService: true, hours: 2, reliability: [0.93, 0.93], winterOnly: true, peakFit: 2.5 },
+  ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.4, fastFromYear: 2019, slow: false, tariffService: true, hours: 2, reliability: [0.9, 0.9], winterOnly: false, peakFit: 2.2 },
   battery: { label: 'Grid battery (owned), in 0.25 MW / 0.25 MWh modules', mw: 0.25, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
 };
 
@@ -178,6 +182,15 @@ export const HYDRO = {
   /** Winter hedge: from this goodwill, 1 June to 31 October, Fjällkraft buys a share of your winter megawatts at a fixed price
    * (fraction of the ceiling), before the tender. The price creeps up with goodwill. */
   hedge: { from: 40, price: 0.79, bonus: 0.03, shares: [0.5, 1] as number[], lastMonth: 9 },
+  /** Battery at the dam's switchyard (from this goodwill): it smooths the turbines, and Fjällkraft pays a fixed fee per MW and year
+   * for the rest of the game instead of the market. No land lease; a connection fee per MW; connected this many months after the
+   * order (no grid queue); room for cap modules (0.25 MW each). */
+  dam: { from: 50, fee: 900_000, connect: 120_000, months: 4, cap: 8 },
+  /** Spring flood: in a year whose water reaches `wet`, the reservoir spills in these months (4 = May). Night power is almost free:
+   * a hand-run company's trading batteries earn tradeBoost times as much, the switchyard battery earns damBonus per MW and month,
+   * and the chief asks once a season for help soaking up the surplus (pay per MW of flexible loads and batteries, at least min;
+   * goodwill up; the customers are called extra hours). */
+  flood: { wet: 0.72, months: [4, 5] as number[], tradeBoost: 2, damBonus: 40_000, call: { from: 20, krPerMw: 12_000, min: 20_000, goodwill: 10, fatigue: 8 } },
   chief: 'Ingrid Wallén',
 };
 export const MARKETING_EFFECT = { loyalOffers: 0.35, loyalTalk: 0.25, brandFees: 0.7, brandTests: 0.5, partnerGoodwill: 0.35, doorsSigns: 4 };

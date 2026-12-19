@@ -6,6 +6,8 @@
 // vehicles that leave short and a slow restore.
 import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
+import { sound } from './sound.ts';
+import { testSounds } from './qualSound.ts';
 import './qualCharger.css';
 
 const RAMP = 9, HOLD_END = 38, END = 44; // seconds of real time: ramp 0..9, hold 9..38, restore 38..44
@@ -74,7 +76,7 @@ export const chargerGame: QualGame = (host, opts) => {
 
   const actual = (): number => bays.reduce((s, b) => s + (b.v ? (1 - LEVEL[b.level]) * b.kw : 0), 0);
   const margin = (v: Vehicle): number => v.depart - t - Math.max(0, v.goal - v.soc) / v.fill;
-  const cycle = (i: number): void => { if (!running || finished) return; const b = bays[i]; if (!b.v) return; b.level = ((b.level + 1) % 3) as 0 | 1 | 2; paintBays(); };
+  const cycle = (i: number): void => { if (!running || finished) return; const b = bays[i]; if (!b.v) return; b.level = ((b.level + 1) % 3) as 0 | 1 | 2; sound.play('relay'); paintBays(); };
   const paintBays = (): void => bays.forEach((b, i) => {
     const el = btns[i]; const v = b.v;
     el.dataset.level = v ? String(b.level) : 'empty';
@@ -119,7 +121,8 @@ export const chargerGame: QualGame = (host, opts) => {
       if (b.v) {
         const v = b.v; v.soc = Math.min(1, v.soc + v.fill * LEVEL[b.level] * dt);
         if (t >= v.depart) {
-          if (v.soc < v.goal - 0.004) { b.shorts++; shorts++; b.flash = 2.5; }
+          const short = v.soc < v.goal - 0.004; sound.play(short ? 'hornSad' : 'horn');
+          if (short) { b.shorts++; shorts++; b.flash = 2.5; }
           left++; b.v = null; b.level = 0; b.back = t + 2.5 + rng.next() * 1.5;
         }
       } else if (t >= b.back) {
@@ -134,12 +137,14 @@ export const chargerGame: QualGame = (host, opts) => {
     if (t >= END - 1.5) restoreOk = measured <= target * BAND;
     if (!trace.length || t - trace[trace.length - 1][0] > 0.08) trace.push([t, measured]);
   };
+  const snd = testSounds();
   const paintHud = (): void => {
     const phase = !running && !finished ? 'Ready' : finished ? 'Test over' : t < RAMP ? 'Ramp' : t < HOLD_END ? 'Hold' : 'Restore';
     const rem = !running && !finished ? END : finished ? 0 : t < RAMP ? RAMP - t : t < HOLD_END ? HOLD_END - t : END - t;
     phEl.textContent = phase; tmEl.textContent = `${Math.ceil(rem)} s`; root.dataset.phase = phase.toLowerCase().replace(' ', '-');
     cutEl.textContent = String(Math.round(Math.max(0, measured)));
     const ok = Math.abs(measured - target) <= target * BAND; cutEl.classList.toggle('ok', ok && t > 0 && t <= HOLD_END);
+    snd.update(phase, rem, running && t > RAMP && t <= HOLD_END ? ok : null);
     needle.style.left = `${(Math.max(0, Math.min(yMax, measured)) / yMax) * 100}%`;
   };
   const finish = (): void => {

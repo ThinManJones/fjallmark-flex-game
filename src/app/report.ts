@@ -1,4 +1,5 @@
 import './report.css';
+import { persona, personaLine } from '../sim/rivals.ts';
 import type { Snapshot } from './protocol.ts';
 import { TOWNS } from '../sim/data.ts';
 /** Town names for the letters page: the biggest towns of the map in play. */
@@ -25,7 +26,8 @@ interface Facts {
   /** Late game: companies that entered the market this year (their announcements), and the energy crisis news of the year. */ entrants: string[]; crisis: string[];
   /** Place in the league table (1 = first), number of companies trading, and the name of the leader. */
   rank: number; of: number; leader: string; /** Rivals the player bought this year; research finished this year; customers won from rivals this year. */
-  bought: string[]; research: string[]; won: number; mw: number; headcount: number; /** A rival still trading, for colour. */ rival?: string;
+  bought: string[]; research: string[]; won: number; mw: number; headcount: number; /** A rival still trading, for colour, and who runs it. */ rival?: string; rivalCeo?: string;
+  /** One or two rivals' chief executives quoted in character (see sim/rivals.ts). */ rivalsSay: string[];
 }
 
 /** Text is chosen from the year and the company name, never at random: the page redraws, and the same issue must read the same every time. Each year moves one step along every list, so two issues in a row never share a wording. */
@@ -166,7 +168,7 @@ function letters(f: Facts): Letter[] {
   may.push(pick(f, 'grid', [
     { from: 'Planner, the grid company', text: f.mw >= 5 ? `With ${f.mw.toFixed(0)} MW under contract, ${f.me} is now large enough that we look it up before we plan a winter.` : `We have heard of ${f.me}. We have not yet had reason to telephone.` },
     { from: 'Fjällkraft, communications', text: 'We welcome all new actors on the market, and we keep our power plants ready in case they are needed.' },
-    { from: f.rival ? `${f.rival}, the managing director` : 'A competitor', text: `We wish ${f.me} every success, in the towns where we are not active.` },
+    { from: f.rival ? `${f.rivalCeo ?? 'The managing director'}, ${f.rival}` : 'A competitor', text: `We wish ${f.me} every success, in the towns where we are not active.` },
     { from: 'Planner, the grid company', text: 'Flexibility is welcome. A new transformer would also be welcome. We would rather not have to choose.' }]));
   // The must-haves first, then fill up from the rest, starting at a place that moves each year.
   const start = (hash(f.me + '|order') + f.year) % may.length;
@@ -227,7 +229,9 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
       rank: Math.max(1, trading.indexOf(me) + 1), of: Math.max(1, trading.length), leader: trading[0]?.name ?? me.name,
       bought: s.player.stats.takeovers.filter((n) => seen.some((e) => e.text.startsWith(me.name) && e.text.includes(n) && /buys the struggling|wins a hostile bid for/.test(e.text))),
       research: s.research.filter((r) => seen.some((e) => e.text.startsWith(`${r.name} is ready.`))).map((r) => r.name),
-      won: Math.max(0, s.player.stats.customersWon - wonAtStart), mw: me.mw, headcount: s.player.headcount, rival: trading.find((c) => c !== me)?.name,
+      won: Math.max(0, s.player.stats.customersWon - wonAtStart), mw: me.mw, headcount: s.player.headcount, rival: trading.find((c) => c !== me)?.name, rivalCeo: persona(trading.find((c) => c !== me)?.id ?? '')?.ceo,
+      // The leading rival always has its say; a second one every other year, in turn.
+      rivalsSay: trading.filter((c) => c !== me && c.active && persona(c.id)).filter((_, i, all) => i === 0 || (i === 1 + (year % Math.max(1, all.length - 1)) && year % 2 === 0)).slice(0, 2).map((c) => personaLine(c.id, c.name, 'news', year + hash(c.id))!),
     };
   }
 
@@ -243,6 +247,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
       <div class="cols"><div>
         <h2>${esc(head)}</h2><p class="story">${esc(story)}</p>
         <h3>Letters to the editor</h3>${letters(f).map((l) => `<p class="letter">“${esc(l.text)}”<i>— ${esc(l.from)}</i></p>`).join('')}
+        ${f.rivalsSay.length ? `<h3>${pick(f, 'rivh', ['The competition', 'Rivals in their own words', 'Heard from the competition', 'What the rivals say'])}</h3>${f.rivalsSay.map((t) => `<p class="letter">${esc(t)}</p>`).join('')}` : ''}
         ${news.length ? `<h3>New this year</h3><ul>${news.join('')}</ul>` : ''}
         ${ALMANAC[f.year] ? `<h3>${pick(f, 'brief', ['In brief', 'Heard in the valley', 'Notes from the year', 'Elsewhere in Fjällmark'])}</h3><p class="letter">${esc(pick(f, 'alm', ALMANAC[f.year]))}</p>` : ''}
       </div><div>

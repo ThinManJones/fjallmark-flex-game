@@ -1,5 +1,5 @@
 /* Fjällkraft's dam dialog: reservoir cross-section, the dispatch chief, the bid scale, past winters and the hedge. */
-#dam .sheet { width: min(760px, 95vw); }
+#dam .sheet { width: min(760px, 95vw); min-height: min(672px, calc(100vh - 40px)); }
 #dam .dtop { display: grid; grid-template-columns: 300px 1fr; gap: 16px; margin-top: 6px; }
 #dam .dres { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: linear-gradient(#1a2a2c, #121c1d); border: 1px solid var(--line); border-radius: 8px; box-shadow: inset 0 1px 0 #ffffff0d; }
 #dam .tank { width: 100%; height: 150px; display: block; }
@@ -50,6 +50,40 @@
 #dam .ddeal.off { border-color: var(--line); opacity: .8; } #dam .ddeal.off > .ico { color: var(--muted); }
 #dam .ddeal.done { border-color: #5f8f58; } #dam .ddeal.done > .ico { color: var(--green, #8fd16a); }
 #dam .dbtns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Pages: the water and bids, the switchyard and flood. */
+#dam .dtabs { display: inline-flex; margin: 8px 0 2px; border: 1px solid var(--card-line, #2f423d); border-radius: 6px; overflow: hidden; background: #0f1716; }
+#dam .dtabs button { position: relative; border: 0; border-radius: 0; margin: 0; background: none; color: var(--muted); padding: 5px 14px; font-size: 14px; white-space: nowrap; }
+#dam .dtabs button + button { border-left: 1px solid var(--card-line, #2f423d); }
+#dam .dtabs button:hover:not(.on) { background: #ffffff0d; color: var(--paper); }
+#dam .dtabs button.on { background: #e2a94b26; color: var(--amber); font-weight: 600; box-shadow: inset 0 -2px 0 var(--amber); }
+#dam .dtabs .dot { display: inline-block; width: 8px; height: 8px; margin-left: 7px; vertical-align: 1px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, #8fc9e6 45%, #0008 120%); box-shadow: 0 0 6px #8fc9e6; }
+/* The switchyard seen from above. */
+#dam .yard { width: 100%; height: 150px; display: block; }
+#dam .yard .res { fill: #4f8fb3; opacity: .9; } #dam .yard .wall { fill: #cfc8b2; stroke: #10181a; stroke-width: 1.2; } #dam .yard .crest { stroke: #f3ecd8; stroke-width: 2; }
+#dam .yard .pad { fill: #2c3a33; stroke: #5d6e62; stroke-width: 1; stroke-dasharray: 4 3; }
+#dam .yard .mod rect { fill: #1b2724; stroke: #3d4c46; stroke-width: 1; }
+#dam .yard .mod.on rect { fill: #3f6b4f; stroke: #8fd16a; stroke-width: 1.4; filter: drop-shadow(0 0 3px #8fd16a88); } #dam .yard .plus { stroke: #e7f5d8; stroke-width: 2; }
+#dam .yard .mod.ord rect { fill: #2a3530; stroke: var(--amber); stroke-dasharray: 3 2; }
+#dam .yard .tx { fill: #6b6553; stroke: #10181a; } #dam .yard .txl { stroke: #e9e2cf; stroke-width: 1.4; } #dam .yard .line { stroke: #cfc8b2; stroke-width: 1.6; fill: none; } #dam .yard .pipe { stroke: #8fc9e6; stroke-width: 4; }
+#dam .yown span { display: flex; flex-direction: column; gap: 1px; color: var(--paper); font-size: 14px; } #dam .yown span b { font-family: 'Fraunces', Georgia, serif; font-size: 16px; color: var(--paper); justify-self: auto; } #dam .yown span small { color: var(--muted); font-size: 13px; text-transform: none; letter-spacing: 0; }
+/* The offer: a chamfered plaque with terms and three sizes. */
+#dam .ydeal { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin-top: 12px; padding: 10px 12px; background: linear-gradient(135deg, #f0c36c calc(50% + 1px), transparent calc(50% + 1.5px)) left top / 6px 6px no-repeat border-box, linear-gradient(225deg, #f0c36c calc(50% + 1px), transparent calc(50% + 1.5px)) right top / 6px 6px no-repeat border-box, linear-gradient(315deg, #6d5a2c calc(50% + 1px), transparent calc(50% + 1.5px)) right bottom / 6px 6px no-repeat border-box, linear-gradient(45deg, #6d5a2c calc(50% + 1px), transparent calc(50% + 1.5px)) left bottom / 6px 6px no-repeat border-box, linear-gradient(#2a3530, #1d2824) padding-box, linear-gradient(#f0c36c, #6d5a2c) border-box; border: 1px solid transparent; border-radius: 3px; box-shadow: inset 0 1px 0 #ffffff12, 0 2px 6px #0006; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
+#dam .ydeal > .ico { width: 22px; height: 22px; color: var(--amber); margin-top: 2px; }
+#dam .ydeal b { font-family: 'Fraunces', Georgia, serif; font-size: 15px; } #dam .ydeal small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 2px; }
+#dam .yterms { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
+#dam .yterms li { padding: 5px 8px; background: #101817; border: 1px solid #3a4f4a; border-radius: 3px; box-shadow: inset 0 1px 0 #ffffff0a; }
+#dam .yterms li b { display: block; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--paper); } #dam .yterms li small { margin: 0; font-size: 12px; line-height: 1.3; }
+#dam .ydeal .dnote { grid-column: 1 / -1; }
+#dam .ybtns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#dam .ybtns button, #dam .yflood button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 8px; min-height: 44px; justify-content: center; }
+#dam .ybtns button b, #dam .yflood button b { font-family: inherit; font-size: 14px; } #dam .ybtns button small, #dam .yflood button small { margin: 0; color: var(--muted); font-size: 12px; }
+/* The flood: a blue plaque that ripples while the reservoir spills. */
+#dam .yflood { display: grid; grid-template-columns: auto 1fr auto; gap: 10px 12px; align-items: center; margin-top: 10px; padding: 10px 12px; background: linear-gradient(135deg, #7fb2c9aa calc(50% + 1px), transparent calc(50% + 1.5px)) left top / 6px 6px no-repeat border-box, linear-gradient(225deg, #7fb2c9aa calc(50% + 1px), transparent calc(50% + 1.5px)) right top / 6px 6px no-repeat border-box, linear-gradient(315deg, #2c4450 calc(50% + 1px), transparent calc(50% + 1.5px)) right bottom / 6px 6px no-repeat border-box, linear-gradient(45deg, #2c4450 calc(50% + 1px), transparent calc(50% + 1.5px)) left bottom / 6px 6px no-repeat border-box, linear-gradient(#22313a, #18222a) padding-box, linear-gradient(#7fb2c9aa, #2c4450) border-box; border: 1px solid transparent; border-radius: 3px; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); opacity: .85; }
+#dam .yflood.on { opacity: 1; box-shadow: 0 0 14px #4f8fb355; }
+#dam .yflood b { font-family: 'Fraunces', Georgia, serif; font-size: 15px; } #dam .yflood > div > small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 2px; }
+#dam .yflood .wave { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 50% 120%, #8fc9e6 0 42%, #4f8fb3 43% 60%, #1b2a33 61%); border: 1px solid #7fb2c9; }
+#dam .yflood.on .wave { animation: dam-swell 2.4s ease-in-out infinite; }
+@keyframes dam-swell { 50% { box-shadow: 0 0 0 5px #8fc9e633; } }
 /* Map plaque beside the dam. */
 #dambadge { position: absolute; left: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px 0 6px; background: #121b1ae6; border: 1px solid var(--card-line, #2f423d); border-radius: 7px; box-shadow: 0 3px 10px #0007; color: var(--paper); cursor: pointer; font: inherit; will-change: transform; }
 #dambadge:hover { border-color: var(--amber); }

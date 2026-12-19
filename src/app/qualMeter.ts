@@ -4,6 +4,7 @@
 // The player only sees the readings after energising, and has three checks and 45 seconds.
 import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
+import { sound } from './sound.ts';
 import './qualMeter.css';
 
 const TIME = 45, CHECKS = 3;
@@ -110,12 +111,14 @@ export const meterGame: QualGame = (host, opts) => {
   }
   let doneTimer = 0;
   go.addEventListener('click', () => {
-    if (over || checksLeft <= 0) return; checksLeft--; reading = clamps.map((_, i) => readOf(i)); stale = false;
+    if (over || checksLeft <= 0) return; checksLeft--; reading = clamps.map((_, i) => readOf(i)); stale = false; sound.play('thump');
     if (right()) { draw(); finish(CHECKS - checksLeft); return; }
+    window.setTimeout(() => { if (!over) sound.play('buzz'); }, 380);
     msg.textContent = checksLeft ? 'Something reads wrong. Look at each input.' : ''; msg.className = 'qm-msg bad';
     draw(); if (!checksLeft) finish(0);
   });
-  const tick = window.setInterval(() => { if (over) return; left = TIME - (performance.now() - t0) / 1000; if (left <= 0) { left = 0; reading = clamps.map((_, i) => readOf(i)); stale = false; finish(right() ? CHECKS - checksLeft + 1 : 0); return; } paintTime(); }, 250);
+  let lastTick = Infinity;
+  const tick = window.setInterval(() => { if (over) return; left = TIME - (performance.now() - t0) / 1000; const sec = Math.ceil(left); if (sec <= 3 && sec >= 1 && sec < lastTick) { lastTick = sec; sound.play('tick'); } if (left <= 0) { left = 0; reading = clamps.map((_, i) => readOf(i)); stale = false; finish(right() ? CHECKS - checksLeft + 1 : 0); return; } paintTime(); }, 250);
 
   // Pointer: a click turns the clamp, a drag moves it to another cable (swapping with the clamp there).
   const toSvgX = (e: PointerEvent) => { const r = svg.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * 600; };
@@ -126,7 +129,7 @@ export const meterGame: QualGame = (host, opts) => {
   const onMove = (e: PointerEvent) => { if (!drag) return; drag.dx = toSvgX(e) - drag.x0; if (Math.abs(drag.dx) > 6) drag.moved = true; if (drag.moved) draw(); };
   const onUp = (e: PointerEvent) => {
     if (!drag) return; const d = drag; drag = null; try { svg.releasePointerCapture(e.pointerId); } catch { /* already released */ }
-    const c = clamps[d.i];
+    const c = clamps[d.i]; sound.play('clamp');
     if (!d.moved) c.down = !c.down;
     else {
       const x = CABLE_X[c.cable] + d.dx; let best = c.cable; let bd = Infinity; CABLE_X.forEach((cx, k) => { const dd = Math.abs(cx - x); if (dd < bd) { bd = dd; best = k; } });

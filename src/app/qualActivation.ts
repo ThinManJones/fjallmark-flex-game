@@ -4,6 +4,8 @@
 // the measured cut stays inside the band, with penalties for a late ramp, a warm room and a slow restore.
 import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
+import { sound } from './sound.ts';
+import { testSounds } from './qualSound.ts';
 import './qualActivation.css';
 
 const RAMP = 6, HOLD_END = 32, END = 36; // seconds of real time: ramp 0..6, hold 6..32, restore 32..36
@@ -58,7 +60,7 @@ export const activationGame: QualGame = (host, opts) => {
 
   const actual = (): number => rooms.reduce((s, r) => s + (r.on ? -r.surge * SURGE * r.kw : r.kw), 0);
   const toggle = (i: number): void => {
-    if (!running || finished) return; const r = rooms[i]; r.on = !r.on; if (r.on) r.surge = 1; paintRooms();
+    if (!running || finished) return; const r = rooms[i]; r.on = !r.on; if (r.on) r.surge = 1; sound.play('relay'); paintRooms();
   };
   const paintRooms = (): void => rooms.forEach((r, i) => {
     const b = btns[i]; b.dataset.state = r.on ? 'run' : 'off';
@@ -108,12 +110,14 @@ export const activationGame: QualGame = (host, opts) => {
     if (t >= END - 1.5) restoreOk = measured <= target * BAND;
     if (!trace.length || t - trace[trace.length - 1][0] > 0.08) trace.push([t, measured]);
   };
+  const snd = testSounds();
   const paintHud = (): void => {
     const phase = !running && !finished ? 'Ready' : finished ? 'Test over' : t < RAMP ? 'Ramp' : t < HOLD_END ? 'Hold' : 'Restore';
     const left = !running && !finished ? END : finished ? 0 : t < RAMP ? RAMP - t : t < HOLD_END ? HOLD_END - t : END - t;
     phEl.textContent = phase; tmEl.textContent = `${Math.ceil(left)} s`; root.dataset.phase = phase.toLowerCase().replace(' ', '-');
     cutEl.textContent = String(Math.round(Math.max(0, measured)));
     const ok = Math.abs(measured - target) <= target * BAND; cutEl.classList.toggle('ok', ok && t > 0 && t <= HOLD_END);
+    snd.update(phase, left, running && t > RAMP && t <= HOLD_END ? ok : null);
     needle.style.left = `${(Math.max(0, Math.min(yMax, measured)) / yMax) * 100}%`;
   };
   const finish = (): void => {
