@@ -889,7 +889,7 @@ export class TownScene {
   private layout: TownLayout | null = null; private plan: Plan | null = null;
   private painted: { summer?: Painted; winter?: Painted; R: number } = { R: 0 };
   private state: SceneState = { lots: {}, loading: 0, marketOpen: false, hourOfDay: 12, month: 6 };
-  private hoverCb: ((id: string | null) => void) | null = null; private pickCb: ((id: string) => void) | null = null;
+  private hoverCb: ((id: string | null) => void) | null = null; private pickCb: ((id: string | null) => void) | null = null;
   private hover: string | null = null; private selected: string | null = null;
   /** A building picked out from outside the scene (a row in the card); it wins over the pointer's hover. */
   private spot: string | null = null; private focusId: string | null = null; private focusA = 0; private veilA = 0;
@@ -906,7 +906,8 @@ export class TownScene {
     this.canvas.addEventListener('pointerdown', (e) => { this.down = { x: e.clientX, y: e.clientY }; });
     this.canvas.addEventListener('pointerup', (e) => {
       const d = this.down; this.down = null; if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
-      const id = this.lotAt(e); if (id && this.pickCb) this.pickCb(id);
+      // A click on open ground (no building) is a pick of nothing: back to the town overview.
+      const id = this.lotAt(e); this.pickCb?.(id ?? null);
     });
     this.resize();
   }
@@ -916,7 +917,7 @@ export class TownScene {
   }
   update(state: SceneState): void { this.state = state; if (this.layout) { this.ensurePaint(); this.start(); } }
   onHover(cb: (lotId: string | null) => void): void { this.hoverCb = cb; }
-  onPick(cb: (lotId: string) => void): void { this.pickCb = cb; }
+  onPick(cb: (lotId: string | null) => void): void { this.pickCb = cb; }
   select(lotId: string | null): void { this.selected = lotId; }
   /** Light up one building as if the pointer were on it (null lets go). */
   spotlight(lotId: string | null): void { this.spot = lotId; }
