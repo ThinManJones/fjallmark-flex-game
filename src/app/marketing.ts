@@ -17,6 +17,22 @@ export function marketingChips(s: Snapshot, town: string): string[] {
   return out;
 }
 
+const SHORT: Record<MarketingKind, string> = { doors: 'Door-to-door', meeting: 'Town meeting', sponsor: 'Sponsor club', partner: 'Grid study' };
+/** Marketing as a strip in the town pane: one button per option with its price or what is running, and a link to the details.
+ * A press asks for a second press (the page's risk confirmation), since each option costs money at once. */
+export function marketingStrip(s: Snapshot, town: string): string {
+  const m = s.player.marketing?.[town]; if (!m || !s.player.manual) return '';
+  const good = Math.round(m.goodwill * 100);
+  const btn = (k: MarketingKind): string => {
+    const M = MARKETING[k]; const o = m.options[k];
+    const running = k === 'doors' ? m.doors > 0 : k === 'meeting' ? m.loyalUntil > s.hour : k === 'sponsor' ? m.brandUntil > s.hour : false;
+    const status = running ? (k === 'doors' ? `${m.doors} signings left` : `until ${when(k === 'meeting' ? m.loyalUntil : m.brandUntil)}`) : o.block === 'used recently' ? `again ${when(o.nextHour)}` : o.block || money(o.cost);
+    const confirm = `${M.label} in ${TOWNS.find((t) => t.id === town)?.name ?? town} for ${money(o.cost)}: ${M.effect}`;
+    return `<button class="mkb${running ? ' on' : ''}" data-act="market:${town}:${k}" ${o.block ? 'disabled' : ''} data-risk="${esc(confirm)}" title="${esc(M.label + ': ' + M.effect)}">${icon(ICON[k])}<b>${SHORT[k]}</b><small>${esc(status)}</small></button>`;
+  };
+  return `<div class="mkstrip"><div class="mkhead"><h3>Marketing</h3><span title="Grid company goodwill here: lifts peak-shaving income">Goodwill <b>${good}%</b></span><button class="link" data-act="dlg:marketing:${town}">Details</button></div><div class="mkrow">${MARKETING_KINDS.map(btn).join('')}</div></div>`;
+}
+
 /** The Marketing dialog for one town. Buttons carry data-act="market:<town>:<kind>". */
 export function marketingSheet(s: Snapshot, town: string): string {
   const m = s.player.marketing?.[town]; const name = TOWNS.find((t) => t.id === town)?.name ?? town;

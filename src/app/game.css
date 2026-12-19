@@ -374,3 +374,15 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 .mkt > button b { font-size: 14px; font-weight: 600; } .mkt > button small { color: var(--muted); font-size: 12px; } .mkt > button:not(:disabled):hover { background: linear-gradient(#4a4424, #3a3320); }
 .mkt.off > button { background: none; border-style: dashed; color: var(--muted); } .mkt.off .aico { color: var(--muted); }
 .mkt { padding: 8px 10px; margin-bottom: 5px; } .mkt .me { margin: 2px 0 1px; font-size: 13.5px; line-height: 1.35; }
+
+/* Marketing strip in the town pane: four buttons, each with its price or what is running. */
+.mkstrip { margin: 8px 0 2px; padding: 7px 8px 8px; background: linear-gradient(#2a2a1c, #222419); border: 1px solid var(--gold-dim); border-radius: 7px; }
+.mkhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; } .mkhead h3 { margin: 0 !important; flex: 1; color: var(--amber); } .mkhead > span { font-size: 12.5px; color: var(--muted); } .mkhead > span b { color: var(--paper); font-weight: 600; } .mkhead .link { font-size: 12.5px; }
+.mkrow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.mkb { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 5px 3px 4px; background: linear-gradient(#34463f, #27362f); border: 1px solid var(--card-line); border-radius: 6px; color: var(--paper); line-height: 1.15; }
+.mkb .ico { width: 18px; height: 18px; color: var(--amber); margin-bottom: 1px; } .mkb b { font-size: 12px; font-weight: 600; white-space: nowrap; } .mkb small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mkb:not(:disabled):hover { background: linear-gradient(#4a4424, #3a3320); border-color: var(--amber); } .mkb:not(:disabled):hover small { color: var(--paper); }
+.mkb:disabled { background: #0d1514; border-style: dashed; opacity: 1; } .mkb:disabled .ico { color: var(--muted); } .mkb:disabled b { color: var(--muted); }
+.mkb.on { background: #1d3328; border: 1px solid var(--green); border-style: solid; } .mkb.on .ico { color: var(--green); } .mkb.on b { color: var(--paper); } .mkb.on small { color: var(--green); }
+.mkstrip { margin: 6px 0 6px; padding: 6px 7px 7px; } .mkhead { margin-bottom: 5px; }
+.side .offer.c { padding-top: 4px; padding-bottom: 4px; } .tacts { margin-top: 4px; } .tacts .rowlink { padding: 6px 9px; }
