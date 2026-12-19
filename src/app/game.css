@@ -412,3 +412,7 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 .tface.big, .tface.big .face { width: 46px; height: 46px; }
 .tface .rb.mini { position: absolute; right: -4px; bottom: -3px; width: 19px; height: 19px; } .tface .rb.mini .ico { width: 11px; height: 11px; }
 .trow .tb b .ttl { margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+
+/* Town pane: customers not ready to see you again are dimmed dots, and a row where nobody is ready is greyed. */
+.sites .cl { background: repeating-linear-gradient(135deg, #3a4a46 0 1.5px, #1a2422 1.5px 3px); box-shadow: inset 0 0 0 1px #4a5b56; }
+#townpanel .trow2.cool { opacity: .62; } #townpanel .trow2.cool .aico { color: var(--muted); } #townpanel .trow2.cool:hover { opacity: .85; }
