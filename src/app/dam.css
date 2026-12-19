@@ -51,12 +51,6 @@
 #dam .ddeal.done { border-color: #5f8f58; } #dam .ddeal.done > .ico { color: var(--green, #8fd16a); }
 #dam .dbtns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 /* Pages: the water and bids, the switchyard and flood. */
-#dam .dtabs { display: inline-flex; margin: 8px 0 2px; border: 1px solid var(--card-line, #2f423d); border-radius: 6px; overflow: hidden; background: #0f1716; }
-#dam .dtabs button { position: relative; border: 0; border-radius: 0; margin: 0; background: none; color: var(--muted); padding: 5px 14px; font-size: 14px; white-space: nowrap; }
-#dam .dtabs button + button { border-left: 1px solid var(--card-line, #2f423d); }
-#dam .dtabs button:hover:not(.on) { background: #ffffff0d; color: var(--paper); }
-#dam .dtabs button.on { background: #e2a94b26; color: var(--amber); font-weight: 600; box-shadow: inset 0 -2px 0 var(--amber); }
-#dam .dtabs .dot { display: inline-block; width: 8px; height: 8px; margin-left: 7px; vertical-align: 1px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, #8fc9e6 45%, #0008 120%); box-shadow: 0 0 6px #8fc9e6; }
 /* The switchyard seen from above. */
 #dam .yard { width: 100%; height: 150px; display: block; }
 #dam .yard .res { fill: #4f8fb3; opacity: .9; } #dam .yard .wall { fill: #cfc8b2; stroke: #10181a; stroke-width: 1.2; } #dam .yard .crest { stroke: #f3ecd8; stroke-width: 2; }
@@ -91,3 +85,12 @@
 #dambadge .gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#8fc9e6, #4f8fb3); }
 #dambadge .txt { display: flex; flex-direction: column; line-height: 1.1; text-align: left; } #dambadge small { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; } #dambadge b { font-size: 13px; font-weight: 600; }
 #dambadge .ping { position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, #f0c36c 45%, #0008 120%); border: 1px solid #000a; box-shadow: 0 0 6px #f0c36c; }
+
+/* Page medallions beside the close button: round gold-rimmed tokens, the open page lit. */
+#dam .sheet { position: relative; }
+#dam .dtabs { position: absolute; top: 14px; right: 56px; display: flex; gap: 10px; margin: 0; }
+#dam .medal { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; margin: 0; border-radius: 50%; color: #9fb3a6; background: radial-gradient(circle at 50% 35%, #2a3a36, #121b19 75%); border: 2px solid #4a4128; box-shadow: inset 0 1px 0 #ffffff14, 0 2px 6px #0008; transition: color .12s, border-color .12s, box-shadow .12s; }
+#dam .medal svg { width: 22px; height: 22px; }
+#dam .medal:hover:not(.on) { color: var(--paper); border-color: var(--gold-dim, #6d5a2c); }
+#dam .medal.on { color: #f0c36c; border-color: #e2a94b; background: radial-gradient(circle at 50% 35%, #4a4124, #1d1a10 78%); box-shadow: inset 0 1px 0 #fff3, 0 0 0 3px #e2a94b22, 0 0 12px #f0c36c55; }
+#dam .medal .dot { position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, #8fc9e6 45%, #0008 120%); box-shadow: 0 0 6px #8fc9e6; }
