@@ -341,7 +341,9 @@ export class Simulation {
     const t = c.hydro; const offer = this.hedgeOffer(c);
     return { level: Math.round(water * (1 - (0.5 * since) / 11) * 100) / 100, water, waterYear, chief: H.chief, goodwill: Math.round(t?.goodwill ?? 0), lunchHour: t?.lunchHour ?? 0, dataHour: t?.dataHour ?? 0,
       canData: this.has(c, 'metering'), hint: this.hydroHint(c), ...(offer !== undefined ? { hedgeOffer: offer } : {}), ...(t?.hedge?.year === this.year ? { hedge: t.hedge } : {}),
-      lastBid: Math.round(((this.incumbentBid.FM3 + this.incumbentBid.FM4) / 2) * 100) / 100, log: this.hydroLog.slice(-8), winterMw: this.winterMw(c, 'FM3') + this.winterMw(c, 'FM4'),
+      lastBid: Math.round(((this.incumbentBid.FM3 + this.incumbentBid.FM4) / 2) * 100) / 100, log: this.hydroLog.slice(-8), // The hedge is agreed in summer, when industry earns more on tariffs and sits there until the October tender,
+      // so count every qualified industrial megawatt that can go into the winter reserve, not today's assignment.
+      winterMw: D.TOWNS.reduce((n, t) => n + c.holdings[t.id].industry, 0) * D.ASSETS.industry.mw,
       dam: { modules: t?.dam ?? 0, onOrder: (t?.damOrders ?? []).reduce((n, o) => n + o.modules, 0), nextHour: (t?.damOrders ?? []).reduce((m, o) => (m && m < o.readyHour ? m : o.readyHour), 0),
         fee: H.dam.fee, prices: D.BATTERY_SIZES.map((z) => this.damPrice(z.modules)), blocks: D.BATTERY_SIZES.map((z) => this.damBlock(c, z.modules)) },
       flood: { on: this.floodNow(), wet: this.waterOf(this.year) >= H.flood.wet, pay: this.floodPay(c), block: this.floodBlock(c) } };

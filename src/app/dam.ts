@@ -117,8 +117,9 @@ function render(s: Snapshot, armed: string): string {
     : gwOf([[H.hint.from, 'hint', 'The chief hints at the coming bid'], [H.hedge.from, 'hedge', 'Fjällkraft offers a winter hedge']]);
   const flooding = h.flood.on && !h.flood.block;
   const tabs = `<div class="seg dtabs"><button data-do="tab:water" class="${page === 'water' ? 'on' : ''}">Water and bids</button><button data-do="tab:yard" class="${page === 'yard' ? 'on' : ''}">Switchyard and flood${flooding ? '<em class="dot"></em>' : ''}</button></div>`;
-  if (page === 'yard') return `<h2>${icon('bolt')}Fjällkraft's dam</h2>${tabs}${yardPage(s, armed, can, gw)}`;
+  // Both tabs carry the goodwill actions: goodwill opens the switchyard and the flood call as much as the hints and the hedge.
   const acts = `<div class="dacts"><button data-do="lunch" ${lunchOff ? 'disabled' : ''} title="${esc(lunchOff || 'A long lunch by the turbine hall')}">${lunchOff ? esc(lunchOff) : `<b>Take her to lunch</b><small>${money(H.lunch.cost)}</small>`}</button><button data-do="data" ${dataOff ? 'disabled' : ''} title="${esc(dataOff || 'Your hourly load data helps their planning')}">${dataOff ? esc(dataOff) : `<b>Share your load data</b><small>free, once a year</small>`}</button></div>`;
+  if (page === 'yard') return `<h2>${icon('bolt')}Fjällkraft's dam</h2>${tabs}${yardPage(s, armed, can, gw + acts)}`;
   const bidNote = h.hint ? `The chief expects Fjällkraft's bid in the gold band. Bid under it to win the tender.`
     : s.month < H.meltMonth ? 'The bid is decided after the melt in June.' : s.month > 10 ? 'This year\'s tender is done.' : h.goodwill < H.hint.from ? 'More goodwill and the chief will hint where the bid lands.' : '';
   // The hedge: a fixed price for a share of your winter megawatts, agreed before the tender.
@@ -126,9 +127,9 @@ function render(s: Snapshot, armed: string): string {
   if (h.hedge) deal = `<div class="ddeal done">${icon('handshake')}<div><b>Hedged for this winter</b><small>Fjällkraft pays ${pct(h.hedge.price)} of the ceiling for ${h.hedge.share === 1 ? 'all' : 'half'} of your winter reserve megawatts, whatever the tender does.</small></div></div>`;
   else if (h.hedgeOffer !== undefined) {
     const est = (share: number) => money(h.hedgeOffer! * WINTER_RESERVE.krPerMwSeason * h.winterMw * share);
-    const btn = (share: number, label: string) => { const k = `hedge:${share}`; const off = !can ? 'Not available' : h.winterMw <= 0 ? 'No megawatts in the winter reserve' : '';
+    const btn = (share: number, label: string) => { const k = `hedge:${share}`; const off = !can ? 'Not available' : h.winterMw <= 0 ? 'No industrial load qualified yet' : '';
       return `<button data-confirm="${k}" class="${armed === k ? 'risk' : ''}" ${off ? 'disabled' : ''} title="${esc(off)}">${off ? esc(off) : armed === k ? '<b>Press again to agree</b>' : `<b>${label}</b><small>about ${est(share)} a season</small>`}</button>`; };
-    deal = `<div class="ddeal">${icon('handshake')}<div><b>Winter hedge at ${pct(h.hedgeOffer)} of the ceiling</b><small>Fjällkraft buys a share of your winter megawatts at a fixed price before the tender. Safe in a wet year, a loss in a dry one. Open until 31 October.</small></div><div class="dbtns">${btn(0.5, 'Hedge half')}${btn(1, 'Hedge all')}</div></div>`;
+    deal = `<div class="ddeal">${icon('handshake')}<div><b>Winter hedge at ${pct(h.hedgeOffer)} of the ceiling</b><small>Fjällkraft buys a share of the industrial MW you put in the October tender, at a fixed price. You have ${Math.round(h.winterMw)} MW qualified. Safe in a wet year, a loss in a dry one. Open until 31 October.</small></div><div class="dbtns">${btn(0.5, 'Hedge half')}${btn(1, 'Hedge all')}</div></div>`;
   } else deal = `<div class="ddeal off">${icon('handshake')}<div><b>Winter hedge</b><small>${h.goodwill < H.hedge.from ? 'With more goodwill Fjällkraft offers to buy your winter megawatts at a fixed price, before the tender.' : 'Offered from 1 June to 31 October, once a year.'}</small></div></div>`;
   return `<h2>${icon('bolt')}Fjällkraft's dam</h2>${tabs}
     <div class="dtop">
