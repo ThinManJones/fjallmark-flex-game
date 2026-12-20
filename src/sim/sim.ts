@@ -5,6 +5,7 @@ import { CRISIS, crisisLevel, fastSaturation, lateMonth, newLateState, type Entr
 import { boardGoals, perkText, type Goal, type Perk } from './goals.ts';
 import { prospect, type Care, type SiteAsset } from './prospects.ts';
 import { closeBonus, dress, salesEdge, visitsLeft } from './staff.ts';
+import { scriptedGrid, type GridOperator, type Role } from './grid.ts';
 const SITE_ASSETS: SiteAsset[] = ['industry', 'freezer', 'heatpump', 'ev'];
 import type { AssetType, Effect, Incident, IncidentKind, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
 
@@ -213,8 +214,14 @@ export class Simulation {
   seed = 1;
   /** The map this game is played on: 0 for the standard map, otherwise a random map's number (sim/world.ts). */
   mapSeed = 0;
-  constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean; /** Newcomers that may replace fallen rivals from 2019 on. */ entrants?: EntrantSpec[] }) {
+  /** Which side the player plays. Saves from before roles lack it and are FSP games. */
+  role: Role = 'fsp';
+  /** Who decides about the wires (see grid.ts). Not enumerable: it holds functions, and a saved game is rebuilt with the one its role needs. */
+  declare grid: GridOperator;
+  constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean; /** Newcomers that may replace fallen rivals from 2019 on. */ entrants?: EntrantSpec[]; role?: Role; grid?: GridOperator }) {
     Object.defineProperty(this, 'entrantPool', { value: opts.entrants ?? [], enumerable: false });
+    Object.defineProperty(this, 'grid', { value: opts.grid ?? scriptedGrid, enumerable: false, writable: true });
+    if (opts.role) this.role = opts.role;
     this.seed = opts.seed; this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7); this.pitchRng = new Rng(opts.seed * 49979687 + 17); this.qualRng = new Rng(opts.seed * 15485863 + 29);
     { const F = D.HYDRO.fill; const wr = new Rng(opts.seed * 3571 + 41); let w = F.mean; for (let y = D.START_YEAR - 1; y <= D.END_YEAR; y++) { w = clamp(F.mean + (w - F.mean) * F.carry + (wr.next() * 2 - 1) * F.spread, F.min, F.max); this.water.push(Math.round(w * 100) / 100); } }
     // Reforms added after the first two draw from their own generators, so earlier games keep their dates and their luck.
@@ -1605,8 +1612,7 @@ export class Simulation {
   /** In October the grid company says where it will buy flexibility this winter, so companies can assign assets and set bids. */
   private announceLocalTenders(): void {
     for (const t of this.towns) {
-      t.announced = this.reformOpen('local') && t.seasonMaxLoading > D.LOCAL_MARKET.openAboveLoading;
-      t.needMw = t.announced ? Math.max(1, (t.seasonMaxLoading - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2) : 0;
+      t.needMw = Math.max(0, this.grid.tenderNeed(this, t)); t.announced = t.needMw > 0;
       // Conditional agreements are a free backstop, so the grid company tenders less, or nothing at all.
       const cond = t.announced ? this.conditionalMw(t.spec.id) : 0;
       if (cond > 0) {
@@ -1624,7 +1630,7 @@ export class Simulation {
       if (!t.marketOpen) { t.needMw = 0; continue; }
       t.everOpen = true;
       const offers = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.localCapacity(c, t).mw, bid: c.bids.local[t.spec.id] }));
-      const r = this.clear('local', t.spec.id, `Local flexibility tender in ${t.spec.name}`, t.needMw, D.LOCAL_MARKET.krPerMwSeason, offers);
+      const r = this.clear('local', t.spec.id, `Local flexibility tender in ${t.spec.name}`, t.needMw, this.grid.tenderCeiling(this, t), offers);
       t.alloc = r.alloc; t.paid = r.paid;
     }
   }
@@ -1804,7 +1810,8 @@ export class Simulation {
     for (const c of this.companies) { for (const k of Object.keys(c.ops.goodwill)) c.ops.goodwill[k] = Math.max(0, c.ops.goodwill[k] - D.OPS.request.goodwillDecayPerYear); c.cashAtYearEnd[this.year] = c.cash; for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) { const f = c.perf[t.id][a]; f.lastYear = f.thisYear; f.thisYear = 0; } }
     this.say('world', `${this.year} closes. Coldest hour ${this.cur.minTemp.toFixed(0)} °C, ${this.cur.overloadHours} transformer overload hours in the region.`);
     for (const t of this.towns) {
-      if (t.unservedHoursYear > D.DSO.reinforceAfterUnservedHours && !t.reinforceYear) { t.reinforceYear = this.year + 1 + D.DSO.reinforceLeadYears; this.say('grid', `The grid company orders a new transformer for ${t.spec.name}, ready in ${t.reinforceYear}.`); }
+      const ready = t.reinforceYear ? undefined : this.grid.orderReinforcement(this, t);
+      if (ready !== undefined) { t.reinforceYear = ready; this.say('grid', `The grid company orders a new transformer for ${t.spec.name}, ready in ${t.reinforceYear}.`); }
       t.unservedHoursYear = 0; t.overloadHoursYear = 0; t.stress = t.yearMax; t.yearMax = 0;
     }
     this.year++; this.newYearStats(); this.cur.year = this.year;
