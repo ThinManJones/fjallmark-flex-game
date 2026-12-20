@@ -68,3 +68,18 @@ table.dtab .lp { display: block; height: 4px; margin: 3px 0 0 auto; width: 72px;
 .modal .foot { display: flex; justify-content: center; margin-top: 16px; } .modal .foot button.go { min-width: 200px; height: 40px; font-weight: 600; background: var(--amber); color: #1b1608; border-color: var(--amber); }
 #d-end .sheet { width: min(520px, 94vw); }
 .town-row.d { padding: 6px 9px 7px; }
+
+/* Decision cards on the map. */
+#d-cards { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 4; width: 460px; max-width: calc(100% - 24px); }
+body:not(.role-dso) #d-cards { display: none; }
+#map.town-open #d-cards { left: calc(50% + 180px); max-width: calc(100% - 384px); }
+#d-cards .dcard { padding: 12px 14px 12px; background: linear-gradient(#1b2725f7, #141d1cf7); border: 1px solid var(--amber); border-top-width: 3px; border-radius: 8px; box-shadow: 0 12px 40px #000a; }
+#d-cards .dch { display: flex; align-items: center; gap: 8px; } #d-cards .dch .ico { width: 18px; height: 18px; color: var(--amber); flex: none; }
+#d-cards .dch b { font: 400 17px 'Fraunces', Georgia, serif; color: var(--paper); } #d-cards .dch em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--muted); border: 1px solid var(--card-line); border-radius: 10px; padding: 0 7px; }
+#d-cards p { margin: 8px 0 10px; font-size: 14px; line-height: 1.5; color: #cfd6cf; }
+#d-cards .dco { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+#d-cards .dco button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 5px 8px; text-align: center; }
+#d-cards .dco button b { font-weight: 600; font-size: 13.5px; line-height: 1.25; } #d-cards .dco button small { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+#d-cards .dco button:disabled small { color: #a6b2ab; }
+#d-cards .dcf { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.side .acts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; } .side .acts2 button.order { margin-top: 0; width: 100%; }
