@@ -20,7 +20,7 @@ import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
 import { createReport } from './report.ts'; import { createGuide } from './guide.ts';
 import { createQualGame } from './qualgame.ts';
-import { $, css, esc, gvLevel, gvWord, icon, memberTitle, money, mwOf, oddsBar, pips, roleBadge } from './ui.ts';
+import { $, css, esc, gvLevel, gvWord, icon, MEDAL_ICONS, medalSvg, memberTitle, money, mwOf, oddsBar, pips, roleBadge } from './ui.ts';
 import { INCOME, renderFinance as drawFinance } from './finance.ts';
 import { createAdvisor } from './advisor.ts'; import { createTownView } from './townview.ts'; import { createTutorial } from './tutorial.ts';
 import { createFloaters } from './floaters.ts'; import { portrait as face } from './portrait.ts'; import { persona, personaLine } from '../sim/rivals.ts';
@@ -600,8 +600,8 @@ function intro(): void {
     <div class="icols"><div class="ileft">
     <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with <span id="intro-cash">${money(DIFFICULTY[difficulty].cash)}</span> in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
     <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
-    <div class="setup"><div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="seg">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="${d === difficulty ? 'on' : ''}">${DIFFICULTY[d].label}</button>`).join('')}</div><em id="intro-level">${DIFFICULTY[difficulty].about}</em></div>
-    <div class="level mapsel" role="radiogroup" aria-label="Map"><span>Map</span><div class="seg two"><button type="button" role="radio" data-map="std" aria-checked="${!MAP_SEED}" class="${MAP_SEED ? '' : 'on'}">Fjällmark</button><button type="button" role="radio" data-map="rnd" aria-checked="${!!MAP_SEED}" class="${MAP_SEED ? 'on' : ''}">Random</button></div>
+    <div class="setup"><div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="medals">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="pickm${d === difficulty ? ' on' : ''}"><span class="medal">${medalSvg(MEDAL_ICONS[d])}</span><b>${DIFFICULTY[d].label}</b></button>`).join('')}</div><em id="intro-level">${DIFFICULTY[difficulty].about}</em></div>
+    <div class="level mapsel" role="radiogroup" aria-label="Map"><span>Map</span><div class="medals"><button type="button" role="radio" data-map="std" aria-checked="${!MAP_SEED}" class="pickm${MAP_SEED ? '' : ' on'}"><span class="medal">${medalSvg(MEDAL_ICONS.std)}</span><b>Fjällmark</b></button><button type="button" role="radio" data-map="rnd" aria-checked="${!!MAP_SEED}" class="pickm${MAP_SEED ? ' on' : ''}"><span class="medal">${medalSvg(MEDAL_ICONS.rnd)}</span><b>Random</b></button></div>
       <em id="intro-map">${MAP_SEED ? `No. ${MAP_SEED} · <button type="button" class="link" id="intro-reroll">draw another</button>` : 'The same country every time.'}</em></div></div>
     </div><div class="iright">
     ${saved ? `<button id="intro-continue" class="continue"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${money(saved.meta.cash)} in the bank · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button><small class="saved-at">Saved ${savedAgo(saved.at)}. Or start a new company:</small>` : ''}

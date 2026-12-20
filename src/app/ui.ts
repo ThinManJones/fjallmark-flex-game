@@ -48,6 +48,19 @@ export const ICONS: Record<string, string> = {
   battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.500v3M10 9.500L8 12h3l-2 2.5"/>',
 };
 export const icon = (k: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] ?? ''}</svg>`;
+/** A round gold-rimmed medallion holding a line icon: the game's way to pick between options (never text tabs). */
+export const medalSvg = (inner: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const gem = (x: number, y: number) => `<path d="M${x} ${y - 5}l3.6 5-3.6 5-3.6-5z" fill="currentColor" fill-opacity=".35"/>`;
+/** Icons for the medallion pickers: difficulty as one to three gems, the two maps, and the town list's sort orders. */
+export const MEDAL_ICONS: Record<string, string> = {
+  easy: gem(12, 12), medium: gem(7.8, 12) + gem(16.2, 12), hard: gem(5.6, 14.5) + gem(12, 9.5) + gem(18.4, 14.5),
+  std: '<path d="M2.5 19l6.5-11 4 6 3-4 5.5 9z"/><path d="M7.4 10.6l1.6 1.4 1.4-1.6"/>',
+  rnd: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.1" fill="currentColor"/>',
+  value: '<circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5c0-1.2 1.1-2 2.5-2s2.5.8 2.5 2-1.1 1.7-2.5 2.2-2.5 1-2.5 2.3 1.1 2 2.5 2 2.5-.8 2.5-2"/>',
+  free: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.4"/><path d="M12 8.5v7M8.5 12h7"/>',
+  mine: '<path d="M6.5 21V3.5"/><path d="M6.5 4.5h11l-2.6 4 2.6 4h-11" fill="currentColor" fill-opacity=".3"/>',
+  name: '<path d="M4 17l3.2-9 3.2 9M5.2 14h4"/><path d="M14 9h5.5L14 17h5.5"/>',
+};
 /** Four pips for a 0 to 3 level, such as grid value. */
 export const pips = (level: number, n = 4) => `<span class="pips lv${level}">${Array.from({ length: n }, (_, i) => `<i class="${i <= level ? 'on' : ''}"></i>`).join('')}</span>`;
 export const gvLevel = (v: number) => (v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3);

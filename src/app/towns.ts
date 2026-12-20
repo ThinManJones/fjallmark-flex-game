@@ -1,7 +1,7 @@
 // Left-hand pane: every town in the region as a row to pick, with the few facts that decide where to go next.
 import { TOWNS } from '../sim/data.ts';
 import type { Snapshot } from './protocol.ts';
-import { esc, gvLevel, gvWord, icon, pips } from './ui.ts';
+import { esc, gvLevel, gvWord, icon, MEDAL_ICONS, medalSvg, pips } from './ui.ts';
 
 type Sort = 'value' | 'free' | 'mine' | 'name';
 const SORTS: [Sort, string, string][] = [['value', 'Value', 'Where helping the grid pays most'], ['free', 'Free', 'Most unsigned flexibility'], ['mine', 'Yours', 'Where you hold the most'], ['name', 'A–Z', 'By name']];
@@ -15,7 +15,7 @@ export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { u
     window.dispatchEvent(new Event('resize')); // the map canvas follows its box only on resize
   };
   const CHEV = (d: string) => `<svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  el.innerHTML = `<button class="tl-rail" data-fold="0" title="Show the town list">${CHEV('M3 2l5 6-5 6')}${icon('town')}<span>Towns</span></button><div class="pane-head"><h2>${icon('town')}Towns<button class="tl-fold" data-fold="1" title="Hide the town list for more map">${CHEV('M7 2L2 8l5 6')}</button></h2><div class="seg" id="town-sort">${SORTS.map(([k, l, t]) => `<button data-sort="${k}" title="${t}">${l}</button>`).join('')}</div></div><div class="town-list" id="town-list"></div>`;
+  el.innerHTML = `<button class="tl-rail" data-fold="0" title="Show the town list">${CHEV('M3 2l5 6-5 6')}${icon('town')}<span>Towns</span></button><div class="pane-head"><h2>${icon('town')}Towns<button class="tl-fold" data-fold="1" title="Hide the town list for more map">${CHEV('M7 2L2 8l5 6')}</button></h2><div class="sortm" id="town-sort"><span class="cap" id="sort-cap"></span>${SORTS.map(([k, l, t]) => `<button class="medal sm" data-sort="${k}" title="${l}: ${t}" aria-label="Sort: ${l}">${medalSvg(MEDAL_ICONS[k])}</button>`).join('')}</div></div><div class="town-list" id="town-list"></div>`;
   const list = el.querySelector<HTMLElement>('#town-list')!;
   document.getElementById('app')?.classList.toggle('towns-hidden', localStorage.getItem(FOLD_KEY) === '1');
   // pointerdown, not click: rows are redrawn while the game runs.
@@ -49,6 +49,7 @@ export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { u
       }).join('');
       if (html !== last) { last = html; const top = list.scrollTop; list.innerHTML = html; list.scrollTop = top; }
       for (const b of el.querySelectorAll<HTMLElement>('[data-sort]')) b.classList.toggle('on', b.dataset.sort === sort);
+      const cap = el.querySelector<HTMLElement>('#sort-cap'); const lab = SORTS.find(([k]) => k === sort); if (cap && lab) cap.textContent = ({ value: 'By value', free: 'Most free', mine: 'Yours first', name: 'A to Z' } as Record<string, string>)[lab[0]] ?? lab[1];
     },
   };
   return api;
