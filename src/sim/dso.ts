@@ -17,12 +17,25 @@ export type DsoAction =
   | { type: 'connect'; share: number }
   /** Open local flexibility markets early with a pilot (from PILOT.fromYear). */
   | { type: 'pilot' }
+  /** Bring in a peak tariff in a town: a one-off cost, a lower peak from next January. */
+  | { type: 'peakTariff'; town: string }
+  /** Answer a decision card. */
+  | { type: 'answer'; id: number; choice: string }
   /** Lobby the regulator to cover more than what flexibility costs (a reward on top, once flexibility is covered at all). */
   | { type: 'lobbyFlex' };
 
 /** A big customer asking to connect. Paper requests (real false) never get built: they withdraw after their patience
  * runs out, or when their turn comes. The player cannot tell them apart while they wait. */
-export interface BigRequest { id: number; year: number; town: string; mw: number; real: boolean; patience: number; status: 'waiting' | 'connected' | 'withdrawn'; connectedYear?: number }
+export interface BigRequest { id: number; year: number; town: string; mw: number; real: boolean; patience: number; status: 'waiting' | 'connected' | 'withdrawn'; connectedYear?: number; /** Connected on a flexible agreement: cut first when the transformer is overloaded. */ flexible?: boolean }
+
+/** A decision put to the player. Unanswered by `until` (an hour), it takes its fallback. */
+export interface DsoCard {
+  id: number; kind: 'request' | 'storm' | 'cold'; town: string; hour: number; until: number; title: string; text: string;
+  options: { key: string; label: string; cost: number; about: string; block?: string; odds?: number }[];
+  fallback: string; reqId?: number;
+  /** A storm's toll, so extra crews can take part of it back. */
+  storm?: { minutes: number; compensation: number; towns: number; hours: number; customers: number };
+}
 
 export interface Project { town: string; orderedYear: number; readyYear: number; cost: number; spent: number }
 
@@ -31,6 +44,8 @@ export interface DsoYear {
   /** Bills: always exactly what the regulator allows (settled at the end of the year). */
   year: number; tariffs: number; opex: number; reinvest: number; capex: number; interest: number;
   flex: number; storms: number; compensation: number;
+  /** The regulator's penalty for load left waiting, and MWh cut from customers on flexible agreements. */
+  penalty?: number; curtailedMwh?: number;
   /** What the regulator allowed for the year, and the reliability part of it. */
   allowed: number; quality: number;
   /** Minutes without power per customer, MWh cut. */
@@ -64,6 +79,14 @@ export interface UtilityState {
   startEquity: number;
   /** A pilot opened local markets early; the innovation grant runs until local markets would have opened anyway. */
   pilot: boolean;
+  /** Decisions waiting for the player, and the last card number used. */
+  cards: DsoCard[]; cardSeq: number;
+  /** Emergency measures running in a town after a cold-snap card, until an hour. */
+  townMode: Record<string, { mode: 'spot' | 'hot'; until: number }>;
+  /** Hour before which no new cold-snap card is raised for a town. */
+  coldQuiet: Record<string, number>;
+  /** Year from which a town's peak tariff works. */
+  peakTariff: Record<string, number>;
   /** Reward on top of covered flexibility costs (0.1 = the cap covers 110%), won by lobbying, and lobbying attempts so far. */
   flexReward: number; lobbied: number;
   /** State of the grid company's own random stream (storms), so the rest of the world keeps its luck. */
@@ -76,11 +99,15 @@ const between = (r: Rng, [a, b]: [number, number]): number => a + (b - a) * r.ne
 const monthIndex = (s: Simulation): number => s.year * 12 + s.month;
 
 /** Steady growth: the peak a town would have this year from households and small firms alone, MW. */
-export const organicMw = (t: TownState, year: number): number => t.spec.peakMw * Math.pow(1 + t.spec.growth, year - D.START_YEAR);
+export const organicMw = (t: TownState, year: number, u?: UtilityState): number => t.spec.peakMw * Math.pow(1 + t.spec.growth, year - D.START_YEAR) * ((u?.peakTariff?.[t.spec.id] ?? 9999) <= year ? 1 - G.PEAK_TARIFF.cut : 1);
 const waiting = (u: UtilityState, town?: string): BigRequest[] => u.requests.filter((q) => q.status === 'waiting' && (!town || q.town === town));
 const connectedReqs = (u: UtilityState, town: string): BigRequest[] => u.requests.filter((q) => q.status === 'connected' && q.town === town);
 /** The peak a town would have this year if everyone who asked were connected, MW (paper requests included: nobody can tell them apart yet). */
-export const wantedMw = (t: TownState, year: number, u?: UtilityState): number => organicMw(t, year) + (u ? [...waiting(u, t.spec.id), ...connectedReqs(u, t.spec.id)].reduce((n, q) => n + q.mw, 0) : 0);
+export const wantedMw = (t: TownState, year: number, u?: UtilityState): number => organicMw(t, year, u) + (u ? [...waiting(u, t.spec.id), ...connectedReqs(u, t.spec.id)].reduce((n, q) => n + q.mw, 0) : 0);
+/** Capacity promised firmly in a town: steady growth connected plus big customers connected without a flexible agreement, MW. */
+const firmMw = (u: UtilityState, town: string): number => (u.organic[town] ?? 0) + connectedReqs(u, town).filter((q) => !q.flexible).reduce((n, q) => n + q.mw, 0);
+/** MW connected on flexible agreements in a town. */
+export const flexibleMw = (u: UtilityState, town: string): number => connectedReqs(u, town).filter((q) => q.flexible).reduce((n, q) => n + q.mw, 0);
 /** Capacity promised in a town: steady growth connected so far plus the big customers connected, MW. */
 export const promisedMw = (u: UtilityState, town: string): number => (u.organic[town] ?? 0) + connectedReqs(u, town).reduce((n, q) => n + q.mw, 0);
 export function townCustomers(sim: Simulation, t: TownState, _year = sim.year): number {
@@ -97,11 +124,11 @@ function connect(sim: Simulation, u: UtilityState): void {
   for (const t of sim.towns) {
     const id = t.spec.id; const room = t.limitMw * u.connectShare + (u.secured[id] ?? 0);
     const before = u.organic[id] ?? 0;
-    u.organic[id] = Math.max(before, Math.min(organicMw(t, sim.year), room - connectedReqs(u, id).reduce((n, q) => n + q.mw, 0)));
+    u.organic[id] = Math.max(before, Math.min(organicMw(t, sim.year, u), room - connectedReqs(u, id).filter((q) => !q.flexible).reduce((n, q) => n + q.mw, 0)));
     fee(u.organic[id] - before);
     for (const q of waiting(u, id).sort((a, b) => a.year - b.year)) {
       if (!q.real && sim.year - q.year >= q.patience) { q.status = 'withdrawn'; continue; }
-      if (promisedMw(u, id) + q.mw > room) continue;
+      if (firmMw(u, id) + q.mw > room) continue;
       if (!q.real) { q.status = 'withdrawn'; continue; }
       q.status = 'connected'; q.connectedYear = sim.year; fee(q.mw);
     }
@@ -109,7 +136,7 @@ function connect(sim: Simulation, u: UtilityState): void {
 }
 export const queueMw = (sim: Simulation, u: UtilityState): number => sim.towns.reduce((n, t) => n + townQueue(sim, u, t), 0);
 /** Load waiting in one town, MW, and how far its wanted peak will be past its transformer limit in some years (1 = at the limit). */
-export const townQueue = (sim: Simulation, u: UtilityState, t: TownState): number => Math.max(0, organicMw(t, sim.year) - (u.organic[t.spec.id] ?? 0)) + waiting(u, t.spec.id).reduce((n, q) => n + q.mw, 0);
+export const townQueue = (sim: Simulation, u: UtilityState, t: TownState): number => Math.max(0, organicMw(t, sim.year, u) - (u.organic[t.spec.id] ?? 0)) + waiting(u, t.spec.id).reduce((n, q) => n + q.mw, 0);
 export const townOutlook = (sim: Simulation, u: UtilityState, t: TownState, years: number): number => wantedMw(t, sim.year + years, u) / t.limitMw;
 /** New big requests each January, from the company's own random stream. */
 function newRequests(sim: Simulation, u: UtilityState): void {
@@ -119,9 +146,101 @@ function newRequests(sim: Simulation, u: UtilityState): void {
     const t = sim.towns[weights.findIndex((w) => (x -= w) < 0)] ?? sim.towns[0];
     const mw = Math.round(between(r, R.mw) * 10) / 10;
     const real = r.next() < R.realShare; const patience = Math.round(between(r, R.patience));
-    u.requests.push({ id: u.requests.length + 1, year: sim.year, town: t.spec.id, mw, real, patience, status: 'waiting' });
+    const q: BigRequest = { id: u.requests.length + 1, year: sim.year, town: t.spec.id, mw, real, patience, status: 'waiting' };
+    u.requests.push(q);
   }
   keepRng(u, r);
+}
+
+const HOURS_DAY = 24;
+function addCard(sim: Simulation, u: UtilityState, c: Omit<DsoCard, 'id' | 'hour'>): void {
+  u.cards.push({ ...c, id: ++u.cardSeq, hour: sim.hour });
+}
+/** A town can take a new transformer order: none on the way, and it would be ready before the end. */
+const canBuild = (sim: Simulation, t: TownState, faster = 0): string => (t.reinforceYear ? `New transformer due ${t.reinforceYear}` : sim.year + 1 + G.REINFORCE.leadYears - faster > D.END_YEAR + 1 ? 'Would not be ready before the end' : '');
+
+function requestCard(sim: Simulation, u: UtilityState, q: BigRequest, t: TownState): void {
+  const name = requestKind(q); const fee = q.mw * G.REQUESTS.feeKrPerMw;
+  const flexRoom = G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw - flexibleMw(u, t.spec.id);
+  const cofund = G.reinforceCost(t.limitMw) * (1 - G.COFUND.share);
+  addCard(sim, u, {
+    kind: 'request', town: t.spec.id, reqId: q.id, until: sim.hour + G.CARDS.requestDays * HOURS_DAY, fallback: 'queue',
+    title: `${name}, ${t.spec.name}`,
+    text: `It wants ${q.mw.toFixed(1)} MW. The transformer in ${t.spec.name} is ${Math.round(t.limitMw)} MW and ${Math.round(wantedMw(t, sim.year, u))} MW is wanted already. Some requests are only on paper: those never sign anything.`,
+    options: [
+      { key: 'queue', label: 'Put it in the queue', cost: 0, about: 'It is connected in a January when there is room. You pay a penalty for every MW that waits.' },
+      { key: 'flexible', label: 'Flexible agreement', cost: 0, about: `Connect it now. It pays ${Math.round(G.FLEX_AGREEMENT.feeShare * 100)}% of the usual fee (${Math.round(fee * G.FLEX_AGREEMENT.feeShare / 1e6)} Mkr), and you may cut it on overloaded evenings for ${G.FLEX_AGREEMENT.cutKrPerMwh.toLocaleString('en')} kr per MWh instead of an outage.`, ...(flexRoom < q.mw ? { block: 'Too much on flexible agreements here' } : {}) },
+      { key: 'cofund', label: 'Ask it to co-fund a transformer', cost: cofund, about: `It pays ${Math.round(G.COFUND.share * 100)}% of a new transformer, which is ready a year sooner. A customer that is only on paper withdraws.`, ...(canBuild(sim, t, G.COFUND.fasterYears) ? { block: canBuild(sim, t, G.COFUND.fasterYears) } : {}) },
+    ],
+  });
+}
+
+function stormCard(sim: Simulation, u: UtilityState, storm: NonNullable<DsoCard['storm']>, names: string[]): void {
+  addCard(sim, u, {
+    kind: 'storm', town: sim.towns.find((t) => t.spec.name === names[0])?.spec.id ?? sim.towns[0].spec.id, until: sim.hour + G.CARDS.stormDays * HOURS_DAY, fallback: 'wait', storm,
+    title: `Storm over ${names.join(', ')}`,
+    text: `${Math.round(storm.customers / 1000)} thousand customers are without power, for up to ${Math.round(storm.hours)} hours with the crews you have.${storm.hours > G.STORMS.compensateAfterHours ? ` Past ${G.STORMS.compensateAfterHours} hours every customer is owed compensation.` : ''}`,
+    options: [
+      { key: 'crews', label: 'Call in extra crews', cost: G.STORM_CREWS.krPerTown * storm.towns, about: `Contractors from the south: outages ${Math.round(G.STORM_CREWS.cut * 100)}% shorter.` },
+      { key: 'wait', label: 'Work with our own crews', cost: 0, about: 'No extra cost. The outage runs its course.' },
+    ],
+  });
+}
+
+function coldCard(sim: Simulation, u: UtilityState, t: TownState, mw: number): void {
+  const C = G.COLD;
+  u.coldQuiet[t.spec.id] = sim.hour + C.quietDays * HOURS_DAY;
+  addCard(sim, u, {
+    kind: 'cold', town: t.spec.id, until: sim.hour + G.CARDS.coldDays * HOURS_DAY, fallback: 'cut',
+    title: `Cold snap in ${t.spec.name}`,
+    text: `The transformer in ${t.spec.name} is ${Math.round(t.demandMw)} MW against a limit of ${Math.round(t.limitMw)} MW. The cold is expected to last a few days.`,
+    options: [
+      { key: 'spot', label: 'Buy emergency flexibility', cost: mw * 4 * C.days * C.spotKrPerMwh, about: `Pay large customers ${C.spotKrPerMwh.toLocaleString('en')} kr per MWh to hold back for ${C.days} days. Nobody loses power.` },
+      { key: 'hot', label: 'Run the transformer hot', cost: 0, odds: 1 - C.hotFailChance, about: `Nobody loses power for ${C.days} days, unless it fails: then the whole town is dark for about ${C.failHours} hours and the repair costs ${Math.round(C.repairKr / 1e6)} Mkr.` },
+      { key: 'cut', label: 'Cut load in turns', cost: 0, about: 'Rolling cuts on the coldest evenings: minutes without power, and the regulator deducts for every MWh cut.' },
+    ],
+  });
+}
+
+/** Carries out the player's answer to a card (or the fallback when time runs out). */
+function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): boolean {
+  const o = c.options.find((x) => x.key === choice); if (!o || o.block) return false;
+  u.cards = u.cards.filter((x) => x.id !== c.id);
+  const t = sim.towns.find((x) => x.spec.id === c.town)!;
+  if (c.kind === 'request') {
+    const q = u.requests.find((x) => x.id === c.reqId); if (!q || q.status !== 'waiting') return true;
+    if (choice === 'flexible' || choice === 'cofund') {
+      if (!q.real) { q.status = 'withdrawn'; sim.events.push({ hour: sim.hour, date: `${sim.year}`, kind: 'grid', text: `The ${requestKind(q).toLowerCase()} in ${t.spec.name} withdraws: it was never ready to sign.` }); return true; }
+    }
+    if (choice === 'flexible') { q.status = 'connected'; q.connectedYear = sim.year; q.flexible = true; const kr = q.mw * G.REQUESTS.feeKrPerMw * G.FLEX_AGREEMENT.feeShare; u.debt -= kr; u.cur.fees += kr; }
+    if (choice === 'cofund') {
+      const ready = sim.year + 1 + G.REINFORCE.leadYears - G.COFUND.fasterYears; t.reinforceYear = ready;
+      u.projects.push({ town: t.spec.id, orderedYear: sim.year, readyYear: ready, cost: o.cost, spent: 0 });
+    }
+    return true;
+  }
+  if (c.kind === 'storm' && c.storm && choice === 'crews') {
+    const st = c.storm; spend(u, 'storms', o.cost);
+    u.minutes = Math.max(0, u.minutes - st.minutes * G.STORM_CREWS.cut);
+    if (st.compensation > 0 && st.hours * (1 - G.STORM_CREWS.cut) <= G.STORMS.compensateAfterHours) { u.debt -= st.compensation; u.cur.compensation -= st.compensation; }
+    return true;
+  }
+  if (c.kind === 'cold' && choice !== 'cut') {
+    u.townMode[t.spec.id] = { mode: choice as 'spot' | 'hot', until: sim.hour + G.COLD.days * HOURS_DAY };
+    if (choice === 'hot') {
+      const r = rngOf(u); const fails = r.next() < G.COLD.hotFailChance; keepRng(u, r);
+      if (fails) {
+        u.minutes += townCustomers(sim, t) * G.COLD.failHours * 60; spend(u, 'storms', G.COLD.repairKr); delete u.townMode[t.spec.id];
+        sim.events.push({ hour: sim.hour, date: `${sim.year}`, kind: 'loss', text: `The transformer in ${t.spec.name} fails under the strain. The town is dark for ${G.COLD.failHours} hours.` });
+      }
+    }
+  }
+  return true;
+}
+
+/** Brings a grid company saved before decision cards up to date. */
+export function upgradeUtility(u: UtilityState): void {
+  u.cards ??= []; u.cardSeq ??= 0; u.townMode ??= {}; u.coldQuiet ??= {}; u.peakTariff ??= {};
 }
 export const customers = (sim: Simulation, year = sim.year): number => sim.towns.reduce((n, t) => n + townCustomers(sim, t, year), 0);
 export const debtLimit = (u: UtilityState): number => u.rab * G.GRID.debtLimitShare;
@@ -138,13 +257,13 @@ function baseCap(sim: Simulation, u: UtilityState, year = sim.year): number {
 }
 
 function newYear(sim: Simulation, year = sim.year): DsoYear {
-  return { year, tariffs: 0, opex: 0, reinvest: 0, capex: 0, interest: 0, flex: 0, storms: 0, compensation: 0, allowed: 0, quality: 0, saidi: 0, shedMwh: 0, customers: customers(sim, year), queueMw: 0, wantedMw: 0, fees: 0 };
+  return { year, tariffs: 0, opex: 0, reinvest: 0, capex: 0, interest: 0, flex: 0, storms: 0, compensation: 0, penalty: 0, curtailedMwh: 0, allowed: 0, quality: 0, saidi: 0, shedMwh: 0, customers: customers(sim, year), queueMw: 0, wantedMw: 0, fees: 0 };
 }
 
 export function newUtility(sim: Simulation, name = 'Fjällmark Elnät'): UtilityState {
   const rab = sim.towns.reduce((n, t) => n + t.limitMw * G.GRID.assetKrPerMw, 0);
   const u: UtilityState = {
-    name, debt: rab * G.GRID.startDebtShare, rab, monthsOverLimit: 0, bankrupt: false, crews: 'normal', connectShare: G.GRID.connectShare, requests: [], pilot: false, flexReward: 0, lobbied: 0, startEquity: rab * (1 - G.GRID.startDebtShare),
+    name, debt: rab * G.GRID.startDebtShare, rab, monthsOverLimit: 0, bankrupt: false, crews: 'normal', connectShare: G.GRID.connectShare, requests: [], pilot: false, flexReward: 0, lobbied: 0, cards: [], cardSeq: 0, townMode: {}, coldQuiet: {}, peakTariff: {}, startEquity: rab * (1 - G.GRID.startDebtShare),
     organic: Object.fromEntries(sim.towns.map((t) => [t.spec.id, Math.min(t.spec.peakMw, t.limitMw * D.DSO.connectionCapOverLimit)])), secured: {},
     projects: [], tender: {}, expected: 0,
     cur: undefined as unknown as DsoYear, books: [], minutes: 0, peakMw: 0, rng: (sim.seed * 2246822519 + 97) >>> 0,
@@ -169,12 +288,19 @@ export const playerGrid: GridOperator = {
   hour(sim) {
     const u = u$(sim); if (u.bankrupt) return;
     if (sim.hourOfDay === 0) storms(sim, u);
+    for (const c of u.cards) if (c.until <= sim.hour) answer(sim, u, c, c.fallback);
     const total = sim.towns.reduce((n, t) => n + t.demandMw, 0);
     if (total > u.peakMw) u.peakMw = total;
   },
 
   shed(sim, t, mw) {
-    const u = u$(sim);
+    const u = u$(sim); if (u.bankrupt) return;
+    const id = t.spec.id; const mode = u.townMode[id];
+    if (mode && mode.until > sim.hour) { if (mode.mode === 'spot') spend(u, 'flex', mw * G.COLD.spotKrPerMwh); return; }
+    // Customers on flexible agreements are cut first, for a small compensation instead of an outage.
+    const cut = Math.min(mw, connectedReqs(u, id).filter((q) => q.flexible).reduce((n, q) => n + q.mw * Math.min(1, (sim.year - (q.connectedYear ?? sim.year) + 1) / G.REQUESTS.rampYears), 0));
+    if (cut > 0) { spend(u, 'compensation', cut * G.FLEX_AGREEMENT.cutKrPerMwh); u.cur.curtailedMwh = (u.cur.curtailedMwh ?? 0) + cut; mw -= cut; if (mw < 0.05) return; }
+    if ((u.coldQuiet[id] ?? 0) <= sim.hour && !u.cards.some((c) => c.kind === 'cold' && c.town === id)) coldCard(sim, u, t, mw);
     u.cur.shedMwh += mw;
     u.minutes += (mw / Math.max(1, t.demandMw)) * townCustomers(sim, t) * 60;
   },
@@ -187,7 +313,9 @@ export const playerGrid: GridOperator = {
       for (const p of u.projects) if (p.readyYear === sim.year) { u.rab += p.cost; }
       u.projects = u.projects.filter((p) => p.readyYear > sim.year);
       if (sim.year > D.START_YEAR) newRequests(sim, u);
-      connect(sim, u); u.cur.queueMw = queueMw(sim, u); u.cur.wantedMw = sim.towns.reduce((n, t) => n + wantedMw(t, sim.year, u), 0); u.cur.customers = customers(sim);
+      connect(sim, u);
+      for (const q of u.requests) if (q.year === sim.year && q.status === 'waiting') requestCard(sim, u, q, sim.towns.find((t) => t.spec.id === q.town)!);
+      u.cur.queueMw = queueMw(sim, u); u.cur.wantedMw = sim.towns.reduce((n, t) => n + wantedMw(t, sim.year, u), 0); u.cur.customers = customers(sim);
     }
     if (sim.month === 10) for (const t of sim.towns) u.secured[t.spec.id] = t.marketOpen ? Object.values(t.alloc).reduce((n, mw) => n + mw, 0) : 0;
     const billed = u.expected / 12;
@@ -209,6 +337,7 @@ export const playerGrid: GridOperator = {
     const q = G.QUALITY;
     y.quality = Math.max(-q.maxShare * base, Math.min(q.maxShare * base, (q.normMinutes - y.saidi) * q.krPerMinute * n)) - y.shedMwh * q.shedKrPerMwh;
     y.allowed = base + y.quality + flexCover(sim.year, u) * y.flex;
+    spend(u, 'penalty', (y.queueMw ?? 0) * G.QUEUE_PENALTY.krPerMwYear);
     // Bills are trued up to exactly what the regulator allows.
     const settle = y.allowed - y.tariffs; u.debt -= settle; y.tariffs += settle;
     y.peakMw = u.peakMw; u.books.push(y);
@@ -227,10 +356,13 @@ function storms(sim: Simulation, u: UtilityState): void {
   if (r.next() < S.dailyChance[sim.month]) {
     const k = Math.round(between(r, S.towns)); const hit = [...sim.towns].sort(() => r.next() - 0.5).slice(0, k);
     const hours = (S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage;
-    let out = 0;
-    for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share); out += c; u.minutes += c * hours * 60; }
+    let out = 0; let minutes = 0;
+    for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share); out += c; minutes += c * hours * 60; }
+    u.minutes += minutes;
     spend(u, 'storms', S.repairKrPerTown * k);
-    if (hours > S.compensateAfterHours) spend(u, 'compensation', out * S.compensationKr);
+    const comp = hours > S.compensateAfterHours ? out * S.compensationKr : 0;
+    if (comp) spend(u, 'compensation', comp);
+    if (hours >= G.STORM_CREWS.minHours) stormCard(sim, u, { minutes, compensation: comp, towns: k, hours, customers: out }, hit.map((t) => t.spec.name));
     sim.events.push({ hour: sim.hour, date: `${sim.year}`, kind: 'grid', text: `Storm: ${hit.map((t) => t.spec.name).join(', ')}. ${Math.round(out / 1000)} thousand customers out for up to ${Math.round(hours)} hours.` });
   }
   keepRng(u, r);
@@ -247,6 +379,12 @@ export function dsoAct(sim: Simulation, a: DsoAction): boolean {
   }
   if (a.type === 'tender') { u.tender[a.town] = { mw: Math.max(0, a.mw), ceiling: a.ceiling ?? D.LOCAL_MARKET.krPerMwSeason }; return true; }
   if (a.type === 'crews') { u.crews = a.level; return true; }
+  if (a.type === 'answer') { const c = u.cards.find((x) => x.id === a.id); return c ? answer(sim, u, c, a.choice) : false; }
+  if (a.type === 'peakTariff') {
+    const t = sim.towns.find((x) => x.spec.id === a.town); if (!t || u.peakTariff[a.town]) return false;
+    spend(u, 'capex', G.PEAK_TARIFF.krPerMwLimit * t.limitMw); u.peakTariff[a.town] = sim.year + 1;
+    return true;
+  }
   if (a.type === 'pilot') {
     if (u.pilot || sim.year < G.PILOT.fromYear || sim.reformOpen('local')) return false;
     u.pilot = true; spend(u, 'capex', G.PILOT.platformKr); u.rab += G.PILOT.platformKr; sim.openReformNow('local');
@@ -333,6 +471,8 @@ export interface DsoTownView {
   tender: { mw: number; ceiling: number };
   project?: { readyYear: number; cost: number; spent: number };
   reinforceCost: number; customers: number; stress: number;
+  /** MW connected on flexible agreements; the peak tariff (year it works from, and its price). */
+  flexibleMw: number; peakTariffFrom?: number; peakTariffCost: number;
   /** Why a new transformer cannot be ordered now ('' = it can). */
   reinforceBlock: string;
 }
@@ -351,6 +491,8 @@ export interface DsoView {
   flexFrom: number; flexCovered: boolean; flexReward: number; lobbyCost: number;
   pilot: boolean; pilotBlock: string; localOpen: boolean;
   cur: DsoYear; books: DsoYear[]; customers: number; queueMw: number;
+  /** Decisions waiting for the player, oldest first. */
+  cards: DsoCard[];
   towns: DsoTownView[]; league: LeagueRow[];
 }
 
@@ -365,11 +507,12 @@ export function dsoView(sim: Simulation): DsoView | undefined {
     return {
       id, limitMw: t.limitMw, demandMw: t.demandMw, promisedMw: promisedMw(u, id), designMw: designPeak(sim, u, t), wantedMw: wantedMw(t, sim.year, u),
       outlook3: townOutlook(sim, u, t, 3), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), securedMw: u.secured[id] ?? 0,
-      queueMw: townQueue(sim, u, t), organicWaitMw: Math.max(0, organicMw(t, sim.year) - (u.organic[id] ?? 0)),
+      queueMw: townQueue(sim, u, t), organicWaitMw: Math.max(0, organicMw(t, sim.year, u) - (u.organic[id] ?? 0)),
       requests: waiting(u, id).sort((a, b) => a.year - b.year).map(named), connected: connectedReqs(u, id).map(named),
       tender: u.tender[id] ?? { mw: 0, ceiling: D.LOCAL_MARKET.krPerMwSeason },
       ...(p ? { project: { readyYear: p.readyYear, cost: p.cost, spent: p.spent } } : {}),
       reinforceCost: G.reinforceCost(t.limitMw), customers: townCustomers(sim, t), stress: t.stress,
+      flexibleMw: flexibleMw(u, id), peakTariffCost: G.PEAK_TARIFF.krPerMwLimit * t.limitMw, ...(u.peakTariff[id] ? { peakTariffFrom: u.peakTariff[id] } : {}),
       reinforceBlock: u.bankrupt ? 'Bankrupt' : t.reinforceYear ? `New transformer due ${t.reinforceYear}` : ready > D.END_YEAR + 1 ? 'Would not be ready before the end' : '',
     };
   });
@@ -382,6 +525,6 @@ export function dsoView(sim: Simulation): DsoView | undefined {
     flexFrom: G.FLEX_COVERED_FROM, flexCovered: flexCovered(sim.year), flexReward: u.flexReward, lobbyCost: lobbyFlexCost(u),
     pilot: u.pilot, pilotBlock: u.pilot ? 'Pilot running' : sim.reformOpen('local') ? 'Local markets are open' : sim.year < G.PILOT.fromYear ? `From ${G.PILOT.fromYear}` : u.bankrupt ? 'Bankrupt' : '',
     localOpen: sim.reformOpen('local'),
-    cur: u.cur, books: u.books, customers: customers(sim), queueMw: queueMw(sim, u), towns, league: dsoLeague(sim),
+    cards: u.cards, cur: u.cur, books: u.books, customers: customers(sim), queueMw: queueMw(sim, u), towns, league: dsoLeague(sim),
   };
 }

@@ -7,7 +7,7 @@ import type { MarketingSnap, SaveMessage, Snapshot, ToWorker } from './protocol.
 import { loadGame, saveGame } from '../sim/save.ts';
 import { dsoAct, dsoView, newGridGame } from '../sim/dso.ts';
 
-let sim: Simulation | undefined; let seenIncident = 0; let seenOffer = 0; let seenOutcome = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
+let sim: Simulation | undefined; let seenCard = 0; let seenIncident = 0; let seenOffer = 0; let seenOutcome = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
 /** Save state: the difficulty the run was started at, the month last saved, and whether the run has ended (its save is then dropped). */
 let difficulty: D.Difficulty = 'medium'; let savedMonth = -1; let ended = false; let keep = false;
 /** The clock stops: the timeline ended, the player's company was sold, or the grid company went bankrupt. */
@@ -64,7 +64,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; difficulty = m.difficulty ?? 'medium'; sim = m.role === 'dso' ? newGridGame(m.seed, { name: m.name || undefined, mapSeed: m.mapSeed ?? 0 }) : newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, difficulty, m.mapSeed ?? 0, PLAYER_BOTS[m.strategy] ? undefined : m.founder); sent = 0; ended = false; savedMonth = -1; keep = !!m.keep; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; difficulty = m.difficulty ?? 'medium'; sim = m.role === 'dso' ? newGridGame(m.seed, { name: m.name || undefined, mapSeed: m.mapSeed ?? 0 }) : newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, difficulty, m.mapSeed ?? 0, PLAYER_BOTS[m.strategy] ? undefined : m.founder); sent = 0; ended = false; savedMonth = -1; keep = !!m.keep; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; seenCard = 0; sim.step(); postMessage(snapshot(sim)); }
   else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); seenOutcome = sim.companies[0].outcome?.id ?? seenOutcome; postMessage(snapshot(sim, { ok, action: m.action })); if (ok && speed <= 0) autosave(true); } }
   else if (m.type === 'dso') { if (sim && !over(sim)) { const ok = dsoAct(sim, m.action); const snap = snapshot(sim); snap.dsoResult = { ok, action: m.action }; postMessage(snap); if (ok && speed <= 0) autosave(true); } }
   else if (m.type === 'load') {
@@ -73,7 +73,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       // Older news is not replayed; decisions already on screen do not stop the clock again.
       sent = Math.max(0, sim.events.length - 30); const me = sim.companies[0];
       seenIncident = me.incidents.reduce((n, i) => Math.max(n, i.id), 0); seenOffer = me.negotiations.reduce((n, x) => Math.max(n, x.id), 0); seenOutcome = me.outcome?.id ?? 0;
-      savedMonth = sim.year * 12 + sim.month; postMessage(snapshot(sim));
+      savedMonth = sim.year * 12 + sim.month; seenCard = sim.utility?.cardSeq ?? 0; postMessage(snapshot(sim));
     } catch (err) { postMessage({ save: null, error: err instanceof Error ? err.message : String(err) } satisfies SaveMessage); }
   }
   else if (m.type === 'save') autosave(true);
@@ -97,6 +97,8 @@ setInterval(() => {
     const offer = sim.companies[0].negotiations.reduce((m, x) => Math.max(m, x.id), 0);
     // So does a decision that the deadline took for the player.
     const out = sim.companies[0].outcome?.id ?? 0;
+    // A new decision card for the grid company stops the clock too.
+    if (sim.utility && manual && sim.utility.cardSeq > seenCard) { seenCard = sim.utility.cardSeq; stopped = true; speed = 0; carry = 0; break; }
     // The grid company stops at the two moments that need it: January (new requests, last year's books) and October (local tenders go out 1 November).
     if (sim.utility && manual && sim.hourOfDay === 0 && sim.dayOfYear === MONTH_START[sim.month] && (sim.month === 9 ? sim.reformOpen('local') : sim.month === 0 && sim.year > D.START_YEAR)) { stopped = true; speed = 0; carry = 0; break; }
     if (manual && (newest > seenIncident || offer > seenOffer || out !== seenOutcome)) { seenIncident = Math.max(seenIncident, newest); seenOffer = Math.max(seenOffer, offer); seenOutcome = out; stopped = true; speed = 0; carry = 0; break; }

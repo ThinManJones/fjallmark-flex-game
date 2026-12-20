@@ -3,7 +3,7 @@
 //   players: comma list of idle, copper, flex, mixed, reckless (default all); seeds: "1-8" (default 1-4)
 import * as D from '../src/sim/data.ts';
 import * as G from '../src/sim/dsoData.ts';
-import { dsoAct, dsoLeague, dsoScore, newGridGame, organicMw, promisedMw, townOutlook, wantedMw, type DsoBot, type UtilityState } from '../src/sim/dso.ts';
+import { type DsoCard, dsoAct, dsoLeague, dsoScore, newGridGame, organicMw, promisedMw, townOutlook, wantedMw, type DsoBot, type UtilityState } from '../src/sim/dso.ts';
 import type { Simulation, TownState } from '../src/sim/sim.ts';
 
 /** Flexibility to tender in a town: enough to connect what waits, up to a quarter of the transformer. */
@@ -36,15 +36,31 @@ export const PLAYERS: Record<string, DsoBot> = {
   lean: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.year === 2012 && sim.month === 1 ? [{ type: 'crews' as const, level: 'lean' as const }] : [])],
   /** Mixed with strong crews. */
   strong: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.year === 2012 && sim.month === 1 ? [{ type: 'crews' as const, level: 'strong' as const }] : [])],
+  /** Mixed, plus a peak tariff in every town that will be over its limit in four years. */
+  tariffs: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.month === 1 ? sim.towns.filter((t) => !u.peakTariff[t.spec.id] && townOutlook(sim, u, t, 4) > 1).map((t) => ({ type: 'peakTariff' as const, town: t.spec.id })) : [])],
+  /** Mixed, running transformers hot in cold snaps. */
+  hot: (sim, u) => PLAYERS.mixed(sim, u),
   /** Builds everywhere in its first months. */
   reckless: (sim, u) => [...(sim.year === 2012 && sim.month === 1 ? [...sim.towns.map((t) => ({ type: 'reinforce' as const, town: t.spec.id }))] : [])],
 };
 
-function run(seed: number, bot: DsoBot): Simulation {
-  const sim = newGridGame(seed);
+/** How a player answers decision cards: the first option it likes that is open, else the card's fallback. */
+type Policy = (c: DsoCard, sim: Simulation) => string[];
+const open = (c: DsoCard, keys: string[]) => keys.filter((k) => c.options.some((o) => o.key === k && !o.block));
+export const POLICIES: Record<string, Policy> = {
+  copper: (c) => (c.kind === 'request' ? ['cofund'] : []),
+  flex: (c) => (c.kind === 'request' ? ['flexible'] : c.kind === 'cold' ? ['spot'] : ['crews']),
+  mixed: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : (c.storm?.hours ?? 0) > 12 ? ['crews'] : []),
+  hot: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['hot'] : []),
+};
+const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot' };
+
+function run(seed: number, bot: DsoBot, policy?: Policy): Simulation {
+  const sim = newGridGame(seed); let seen = 0;
   while (!sim.finished && !sim.utility!.bankrupt) {
-    const m = sim.month; sim.step();
-    if (sim.month !== m && sim.hourOfDay === 0) for (const a of bot(sim, sim.utility!)) dsoAct(sim, a);
+    const m = sim.month; sim.step(); const u = sim.utility!;
+    if (sim.month !== m && sim.hourOfDay === 0) for (const a of bot(sim, u)) dsoAct(sim, a);
+    if (policy && u.cardSeq > seen) { seen = u.cardSeq; for (const c of [...u.cards]) { const k = open(c, policy(c, sim))[0]; if (k) dsoAct(sim, { type: 'answer', id: c.id, choice: k }); } }
   }
   return sim;
 }
@@ -56,7 +72,7 @@ const [a, b] = (args[1] ?? '1-4').split('-').map(Number); const seeds = Array.fr
 const years = process.argv.includes('--years');
 
 if (process.argv[1]?.endsWith("dso-run.ts")) for (const name of names) {
-  const rows = seeds.map((seed) => { const sim = run(seed, PLAYERS[name]); return { seed, sim, u: sim.utility!, s: dsoScore(sim.utility!) }; });
+  const rows = seeds.map((seed) => { const sim = run(seed, PLAYERS[name], POLICY_OF[name] ? POLICIES[POLICY_OF[name]] : undefined); return { seed, sim, u: sim.utility!, s: dsoScore(sim.utility!) }; });
   if (years) {
     const { u } = rows[0];
     console.log(`\n${name}, seed ${rows[0].seed}\n year tariffs   opex  reinv  capex  inter   flex storms allowed quality  saidi  shedMWh  queue    debt`);

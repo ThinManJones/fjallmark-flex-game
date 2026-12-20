@@ -36,7 +36,7 @@ const CREW_ABOUT: Record<G.CrewLevel, string> = {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** Costs of a year, kr: running the grid, interest, storms and flexibility (new transformers are investments, not costs). */
-export const yearCosts = (y: DsoYear): number => y.opex + y.reinvest + y.interest + y.flex + y.storms + y.compensation;
+export const yearCosts = (y: DsoYear): number => y.opex + y.reinvest + y.interest + y.flex + y.storms + y.compensation + (y.penalty ?? 0);
 /** A year's result before dividends, kr. */
 export const yearResult = (y: DsoYear): number => y.tariffs + y.fees - yearCosts(y);
 
@@ -86,16 +86,37 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-dso]'); if (!b || (b as HTMLButtonElement).disabled || !snap?.grid) return;
     const [kind, a, v] = b.dataset.dso!.split(':'); const g = snap.grid;
     if (kind === 'open') { open(a); return; }
-    if (kind === 'reinforce') {
+    if (kind === 'reinforce' || kind === 'tariff') {
       if (armed !== b.dataset.dso) { arm(b.dataset.dso!); api.panels(snap, sel); return; }
-      arm(''); act({ type: 'reinforce', town: a }); return;
+      arm(''); act(kind === 'reinforce' ? { type: 'reinforce', town: a } : { type: 'peakTariff', town: a }); return;
     }
     const t = g.towns.find((x) => x.id === a);
     if (kind === 'tmw' && t) { act({ type: 'tender', town: a, mw: Math.max(0, t.tender.mw + Number(v)), ceiling: t.tender.ceiling }); return; }
     if (kind === 'tceil' && t) { const c = Math.min(1, Math.max(0.4, Math.round((t.tender.ceiling / LOCAL_MARKET.krPerMwSeason + Number(v)) * 10) / 10)); act({ type: 'tender', town: a, mw: t.tender.mw, ceiling: c * LOCAL_MARKET.krPerMwSeason }); return; }
   };
   $('panel').addEventListener('pointerdown', onPane); $('townpanel').addEventListener('pointerdown', onPane);
-  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="reinforce"]')) { arm(''); if (snap) api.panels(snap, sel); } });
+  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="reinforce"], [data-dso^="tariff"]')) { arm(''); if (snap) api.panels(snap, sel); } });
+
+  // ------------------------------------------------------------------ decision cards
+  const deck = document.createElement('div'); deck.id = 'd-cards'; $('map').appendChild(deck);
+  deck.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-card]'); if (!b || b.disabled) return;
+    const [id, key] = b.dataset.card!.split(':'); o.send({ type: 'dso', action: { type: 'answer', id: Number(id), choice: key } });
+  });
+  deck.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+  const KIND_ICON: Record<string, string> = { request: 'bolt', storm: 'wind', cold: 'temp' };
+  const paintDeck = (s: Snapshot): void => {
+    const g = s.grid!; const c = g.cards[0];
+    const html = !c || g.bankrupt || s.finished ? '' : (() => {
+      const left = Math.max(0, Math.ceil((c.until - s.hour) / 24));
+      const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${oddsBar(x.odds)}` : x.cost ? money(x.cost) : x.key === 'flexible' ? 'connects now, half the fee' : x.key === 'queue' ? `penalty ${money(G.QUEUE_PENALTY.krPerMwYear)} per MW a year` : 'no cost';
+      return `<div class="dcard k-${c.kind}"><div class="dch">${icon(KIND_ICON[c.kind] ?? 'bolt')}<b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em>+${g.cards.length - 1} more</em>` : ''}</div>
+        <p>${esc(c.text)}</p>
+        <div class="dco">${c.options.map((x) => `<button data-card="${c.id}:${x.key}" ${x.block ? 'disabled' : ''} title="${esc(x.about)}"><b>${esc(x.label)}</b><small>${line(x)}</small></button>`).join('')}</div>
+        <div class="dcf">${left <= 1 ? 'Decide today' : `${left} days to decide`}. If you do not: ${esc(c.options.find((x) => x.key === c.fallback)?.label.toLowerCase() ?? '')}.</div></div>`;
+    })();
+    if (deck.dataset.h !== html) { deck.dataset.h = html; deck.innerHTML = html; }
+  };
 
   // ------------------------------------------------------------------ end of the run
   const end = document.createElement('div'); end.id = 'd-end'; end.className = 'modal'; document.body.appendChild(end);
@@ -142,20 +163,25 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const load = t.demandMw / t.limitMw;
     const chips = `${snapT.marketOpen ? `<i class="mk" title="Local flexibility bought for this winter">local market · ${snapT.needMw.toFixed(1)} MW</i>` : ''}${snapT.activeNow ? '<i class="hot">flexibility called now</i>' : ''}`;
     const p = t.project;
+    const proj = p ? `<div class="proj"><div class="kv"><span>New transformer, ready January ${p.readyYear}</span><b>${money(p.cost)}</b></div><div class="pbar"><i style="width:${(p.spent / p.cost * 100).toFixed(0)}%"></i></div></div>` : '';
     const order = (() => {
-      if (p) return `<div class="proj"><div class="kv"><span>New transformer, ready January ${p.readyYear}</span><b>${money(p.cost)}</b></div><div class="pbar"><i style="width:${(p.spent / p.cost * 100).toFixed(0)}%"></i></div><div class="fine">${money(p.spent)} paid so far. The limit rises by ${pct(G.REINFORCE.factor - 1)} when it is in.</div></div>`;
+      if (p) return '';
       const key = `reinforce:${t.id}`; const on = armed === key; const ready = s.year + 1 + G.REINFORCE.leadYears;
       const head = g.debt + t.reinforceCost > g.debtLimit ? ' Past the lenders\' limit unless the bills catch up.' : '';
-      return `<button class="wide order${on ? ' risk' : ''}" data-dso="${key}" ${t.reinforceBlock ? 'disabled' : ''} title="${esc(`Raises the limit by ${pct(G.REINFORCE.factor - 1)}, ready January ${ready}. Paid month by month while it is built; it joins the grid's value when it is in.${head}`)}"><b>${on ? `Order for ${money(t.reinforceCost)}? Press again` : 'Order a new transformer'}</b><small>${t.reinforceBlock ? esc(t.reinforceBlock) : `${money(t.reinforceCost)} · ready ${ready}`}</small></button>`;
+      return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.reinforceBlock ? 'disabled' : ''} title="${esc(`A new transformer: the limit rises by ${pct(G.REINFORCE.factor - 1)}, ready January ${ready}. Paid month by month while it is built; it joins the grid's value when it is in.${head}`)}"><b>${on ? `${money(t.reinforceCost)}? Again` : 'New transformer'}</b><small>${t.reinforceBlock ? esc(t.reinforceBlock) : `${money(t.reinforceCost)} · ${ready}`}</small></button>`;
+    })();
+    const tariff = (() => {
+      const key = `tariff:${t.id}`; const on = armed === key; const from = s.year + 1;
+      return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.peakTariffFrom || g.bankrupt ? 'disabled' : ''} title="${esc(`Charge households and firms more for power at the peak hour. The peak grows ${pct(G.PEAK_TARIFF.cut)} slower from January ${from}. Meters and billing cost ${money(t.peakTariffCost)} once.`)}"><b>${on ? `${money(t.peakTariffCost)}? Again` : 'Peak tariff'}</b><small>${t.peakTariffFrom ? `In use from ${t.peakTariffFrom}` : `${money(t.peakTariffCost)} · −${pct(G.PEAK_TARIFF.cut)} peak`}</small></button>`;
     })();
     const transformer = `<div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${t.demandMw.toFixed(0)} of ${t.limitMw.toFixed(0)} MW now</b></div>
-      ${capBar(t)}<div class="fine tline"><span>Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)}</span><span class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}" title="Wanted peak in three years against today's limit">${s.year + 3}: ${pct(t.outlook3)}</span></div>${order}</div>`;
+      ${capBar(t)}<div class="fine tline"><span>Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)}</span><span class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}" title="Wanted peak in three years against today's limit">${s.year + 3}: ${pct(t.outlook3)}</span></div>${proj}<div class="acts2${p ? ' one' : ''}">${order}${tariff}</div></div>`;
     const list = t.requests.slice(0, 3);
     const queue = `<div class="card"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b>${mw(t.queueMw, 1)}</b></div>
       ${t.organicWaitMw > 0.05 ? `<div class="kv"><span>Homes and small firms</span><b>${mw(t.organicWaitMw, 1)}</b></div>` : ''}
       ${list.map((q) => `<div class="kv"><span>${esc(q.name)} <small>since ${q.year}</small></span><b>${mw(q.mw, 1)}</b></div>`).join('')}${t.requests.length > list.length ? `<div class="fine">and ${t.requests.length - list.length} more</div>` : ''}
       ${!t.queueMw ? '<div class="fine">Nobody is waiting here.</div>' : ''}
-      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured in last winter's tender. Some big requests are only on paper and withdraw.">Room in January: ${mw(t.roomMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} of it from flexibility` : ''}</div></div>`;
+      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured in last winter's tender. Some big requests are only on paper and withdraw.">Room in January: ${mw(t.roomMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} of it from flexibility` : ''}${t.flexibleMw > 0.05 ? ` · ${mw(t.flexibleMw, 1)} on flexible agreements` : ''}</div></div>`;
     const tr = s.tenders.filter((x) => x.market === 'local' && x.key === t.id).pop();
     const won = tr ? tr.offers.reduce((n, x) => n + x.wonMw, 0) : 0;
     const paid = tr && won > 0 ? tr.offers.reduce((n, x) => n + x.wonMw * x.bid * tr.ceilingKrPerMw, 0) / won : 0;
@@ -204,9 +230,9 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   function booksSheet(s: Snapshot): string {
     const g = s.grid!; const ys = [...g.books, g.cur];
     const k = (kr: number) => (kr ? money(kr) : '–');
-    const row = (y: DsoYear, now: boolean) => `<tr class="${now ? 'now' : ''}"><td>${y.year}${now ? ' <small>so far</small>' : ''}</td><td>${money(y.tariffs + y.fees)}</td><td>${money(y.opex + y.reinvest)}</td><td>${money(y.interest)}</td><td>${k(y.storms + y.compensation)}</td><td>${k(y.flex)}</td><td class="${yearResult(y) < 0 ? 'neg' : 'pos'}">${signed(yearResult(y))}</td><td>${k(y.capex)}</td><td>${now ? '–' : Math.round(y.saidi)}</td><td class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh ? y.shedMwh.toFixed(0) : '–'}</td><td>${y.queueMw.toFixed(1)}</td></tr>`;
+    const row = (y: DsoYear, now: boolean) => `<tr class="${now ? 'now' : ''}"><td>${y.year}${now ? ' <small>so far</small>' : ''}</td><td>${money(y.tariffs + y.fees)}</td><td>${money(y.opex + y.reinvest)}</td><td>${money(y.interest)}</td><td>${k(y.storms + y.compensation)}</td><td>${k(y.flex)}</td><td class="${y.penalty ? 'neg' : ''}">${k(y.penalty ?? 0)}</td><td class="${yearResult(y) < 0 ? 'neg' : 'pos'}">${signed(yearResult(y))}</td><td>${k(y.capex)}</td><td>${now ? '–' : Math.round(y.saidi)}</td><td class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh ? y.shedMwh.toFixed(0) : '–'}</td><td>${y.queueMw.toFixed(1)}</td></tr>`;
     return `<h2>${icon('finance')}Books</h2>
-      <table class="dtab books"><tr><th>Year</th><th title="Bills (what the regulator allowed) and connection fees">Income</th><th title="Crews, upkeep and replacing worn grid">Running</th><th>Interest</th><th title="Repairs and compensation">Storms</th><th title="Local flexibility bought">Flexibility</th><th>Result</th><th title="Paid towards new transformers">Building</th><th title="Minutes without power per customer">Minutes off</th><th title="Load cut, MWh">Cut</th><th title="Load waiting in January, MW">Queue</th></tr>
+      <table class="dtab books"><tr><th>Year</th><th title="Bills (what the regulator allowed) and connection fees">Income</th><th title="Crews, upkeep and replacing worn grid">Running</th><th>Interest</th><th title="Repairs and compensation">Storms</th><th title="Local flexibility bought">Flexibility</th><th title="The regulator's fine for load left waiting, paid in December">Penalty</th><th>Result</th><th title="Paid for new transformers, peak tariffs and the pilot">Building</th><th title="Minutes without power per customer">Minutes off</th><th title="Load cut, MWh">Cut</th><th title="Load waiting in January, MW">Queue</th></tr>
       ${ys.map((y, i) => row(y, i === ys.length - 1)).join('')}</table>
       <div class="duo dfoot"><div><small>Value created</small><b class="${g.created < 0 ? 'neg' : ''}">${signed(g.created)}</b></div><div><small>Loan</small><b>${money(g.debt)} of ${money(g.debtLimit)}</b></div></div>`;
   }
@@ -229,6 +255,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       const top = `${g.bankrupt ? 'Bankrupt' : money(Math.max(0, g.debtLimit - g.debt))}|${mw(g.queueMw, 1)}|${g.debt > g.debtLimit}`;
       if (top !== lastTop) { lastTop = top; const [room, q, red] = top.split('|'); $('d-room').textContent = room; $('d-room').style.color = red === 'true' || g.bankrupt ? 'var(--red)' : ''; $('d-queue').textContent = q; }
       for (const sh of Object.values(sheets)) sh.update(s);
+      paintDeck(s);
       if (s.autoPaused && s.hour !== pausedAt) {
         pausedAt = s.hour;
         if (s.month === 0) { const fresh = g.towns.reduce((n, t) => n + t.requests.filter((q) => q.year === s.year).length, 0); const y = g.books[g.books.length - 1]; o.toast(`${s.year} begins. ${fresh ? `${fresh} new connection request${fresh === 1 ? '' : 's'}. ` : ''}${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}`, false, 8000); }

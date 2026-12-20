@@ -95,10 +95,26 @@ export const PEERS = {
   names: ['Västkustens Nät', 'Norrdalens Elnät', 'Sjöbygdens Energi', 'Kustbandets Nät', 'Älvdalsnätet'],
   /** Mean and spread of value created for the owners over the whole run (kr), average bill per customer (kr/yr),
    * minutes without power per customer and year, share of wanted load left waiting. */
-  value: [1_400_000_000, 120_000_000], bill: [2_390, 40], saidi: [115, 20], queue: [0.06, 0.025],
+  value: [1_150_000_000, 120_000_000], bill: [2_390, 40], saidi: [115, 20], queue: [0.06, 0.025],
   /** Points per dimension: 25 for the peer average plus this many for each spread better, within 0 to 50. */
   pointsPerSpread: 10,
 };
 
 /** From this year the regulator covers what grid companies pay for flexibility, in full. */
 export const FLEX_COVERED_FROM = 2021;
+
+/** Decisions put to the player as cards; a card left unanswered takes its fallback when time runs out. */
+export const CARDS = { requestDays: 20, stormDays: 2, coldDays: 1 };
+/** Connecting a big customer now on a flexible agreement: it pays part of the usual fee, does not count against the room
+ * in January, and is cut first on overloaded evenings, for a small compensation per MWh instead of an outage. */
+export const FLEX_AGREEMENT = { feeShare: 0.5, cutKrPerMwh: 3_000, maxShareOfLimit: 0.25 };
+/** Asking a big customer to pay part of a new transformer: it is ready a year sooner. Paper requests withdraw. */
+export const COFUND = { share: 0.4, fasterYears: 1 };
+/** Extra crews after a long storm: price per town hit, and how much shorter the outage gets. */
+export const STORM_CREWS = { krPerTown: 3_000_000, minHours: 6, cut: 0.5 };
+/** Cold-snap overloads: buy emergency flexibility at a high price for a few days, or run the transformer hot and risk a failure. */
+export const COLD = { spotKrPerMwh: 9_000, days: 3, hotFailChance: 0.2, failHours: 16, repairKr: 15_000_000, quietDays: 20 };
+/** A peak tariff in a town: one-off price per MW of transformer limit (meters, billing, information), and the share it shaves off the peak from next year. */
+export const PEAK_TARIFF = { krPerMwLimit: 150_000, cut: 0.08 };
+/** The regulator's penalty for slow connections, per MW waiting at the start of a year. */
+export const QUEUE_PENALTY = { krPerMwYear: 600_000 };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dsoAct, dsoLeague, dsoView, equity, newGridGame, playerGrid, queueMw, requestKind } from '../src/sim/dso.ts';
+import { dsoAct, dsoLeague, dsoView, equity, newGridGame, organicMw, playerGrid, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -84,4 +84,73 @@ test('dso: the player view covers every town, and the league is fair part way th
   assert.ok(peers.every((r) => r.value < 1 + (G.PEERS.value[0] - 1) * 0.6), peers.map((r) => r.value).join());
   for (const q of sim.utility!.requests) assert.ok(requestKind(q).length > 3);
   assert.equal(dsoView(newGridGame(4, {}))!.towns.length, 10);
+});
+
+/** Plays on until a card of this kind is waiting (or the run ends). */
+const cardOf = (sim: Simulation, kind: string, year = 2026) => {
+  const h = (year - 2012) * 8760;
+  for (;;) { const c = sim.utility!.cards.find((x) => x.kind === kind); if (c || sim.finished || sim.hour > h) return c; sim.step(); }
+};
+
+test('dso: a big request asks you; a flexible agreement connects a real one at once, a paper one withdraws', () => {
+  let real = 0, paper = 0;
+  for (let seed = 1; seed <= 12 && !(real && paper); seed++) {
+    const sim = newGridGame(seed); const u = sim.utility!;
+    const c = cardOf(sim, 'request'); assert.ok(c, `seed ${seed} has a big request`);
+    assert.deepEqual(c.options.map((o) => o.key).sort(), ['cofund', 'flexible', 'queue']);
+    if (c.options.find((o) => o.key === 'flexible')!.block) { assert.ok(!dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }), 'a blocked option cannot be picked'); continue; }
+    const q = u.requests.find((x) => x.id === c.reqId)!; const fees = u.cur.fees;
+    assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }));
+    assert.ok(!u.cards.some((x) => x.id === c.id), 'the card is gone');
+    if (q.real) { real++; assert.equal(q.status, 'connected'); assert.ok(q.flexible); assert.ok(u.cur.fees > fees, 'half the fee is paid'); }
+    else { paper++; assert.equal(q.status, 'withdrawn'); }
+  }
+  assert.ok(real && paper, 'both kinds were seen');
+});
+
+test('dso: an unanswered card takes its fallback; a customer who pays part gets a transformer a year sooner', () => {
+  const sim = newGridGame(5); const u = sim.utility!;
+  const c = cardOf(sim, 'request')!; const q = u.requests.find((x) => x.id === c.reqId)!;
+  while (u.cards.some((x) => x.id === c.id)) sim.step();
+  assert.ok(sim.hour >= c.until, 'it stays until its deadline'); assert.equal(q.status, 'waiting', 'the fallback is the queue');
+  for (let seed = 1; seed < 12; seed++) {
+    const s = newGridGame(seed); const v = s.utility!; const d = cardOf(s, 'request')!;
+    const r = v.requests.find((x) => x.id === d.reqId)!; const t = s.towns.find((x) => x.spec.id === d.town)!;
+    if (!r.real || t.reinforceYear) continue;
+    assert.ok(dsoAct(s, { type: 'answer', id: d.id, choice: 'cofund' }));
+    const p = v.projects.find((x) => x.town === d.town)!; assert.ok(p, 'a transformer is on order');
+    assert.equal(p.readyYear - p.orderedYear, 1 + G.REINFORCE.leadYears - G.COFUND.fasterYears);
+    assert.equal(p.cost, d.options.find((o) => o.key === 'cofund')!.cost);
+    return;
+  }
+  assert.fail('no real request on a town without a project');
+});
+
+test('dso: a peak tariff cuts the town peak from next year; waiting load is fined in December', () => {
+  const sim = newGridGame(2); const u = sim.utility!; until(sim, 2013);
+  const t = sim.towns.find((x) => x.spec.id === 'T04')!; const debt = u.debt;
+  assert.ok(dsoAct(sim, { type: 'peakTariff', town: 'T04' }));
+  assert.ok(!dsoAct(sim, { type: 'peakTariff', town: 'T04' }), 'only once');
+  assert.equal(u.debt - debt, G.PEAK_TARIFF.krPerMwLimit * t.limitMw);
+  assert.equal(organicMw(t, 2013, u), organicMw(t, 2013));
+  assert.ok(Math.abs(organicMw(t, 2014, u) - organicMw(t, 2014) * (1 - G.PEAK_TARIFF.cut)) < 1e-9);
+  until(sim, 2016);
+  for (const y of u.books.slice(1)) assert.ok(Math.abs((y.penalty ?? 0) - y.queueMw * G.QUEUE_PENALTY.krPerMwYear) < 1, `${y.year} penalty`);
+  assert.ok(u.books.some((y) => (y.penalty ?? 0) > 0), 'standing still costs money');
+});
+
+test('dso: storms and cold snaps ask for a decision; a save from before cards plays on', () => {
+  const sim = newGridGame(4); const u = sim.utility!;
+  const st = cardOf(sim, 'storm'); assert.ok(st?.storm, 'a long storm brings a card');
+  const minutes = u.minutes; assert.ok(dsoAct(sim, { type: 'answer', id: st.id, choice: 'crews' }));
+  assert.ok(u.minutes < minutes, 'extra crews shorten the outage');
+  const cold = cardOf(sim, 'cold');
+  if (cold) { assert.ok(dsoAct(sim, { type: 'answer', id: cold.id, choice: 'spot' })); assert.equal(u.townMode[cold.town]?.mode, 'spot'); }
+  const old = newGridGame(6); until(old, 2013);
+  const v = old.utility! as unknown as Record<string, unknown>;
+  for (const k of ['cards', 'cardSeq', 'townMode', 'coldQuiet', 'peakTariff']) delete v[k];
+  const { sim: b } = loadGame(saveGame(old));
+  assert.deepEqual(b.utility!.cards, []); assert.deepEqual(b.utility!.peakTariff, {});
+  until(b, 2015); assert.equal(b.utility!.books.length, 3);
+  upgradeUtility(b.utility!);
 });
