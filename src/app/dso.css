@@ -64,7 +64,7 @@ table.dtab .lp { display: block; height: 4px; margin: 3px 0 0 auto; width: 72px;
 .modal .pers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 16px; }
 .modal .pers .per { padding: 7px 10px; border: 1px solid var(--card-line); border-radius: 6px; background: #0f1716; } .modal .pers .per b { display: block; font-size: 14px; font-weight: 600; } .modal .pers .per small { font-size: 12px; color: var(--muted); }
 .modal .pers .per.now { border-color: var(--amber); background: #e2a94b14; } .modal .pers .per.now b { color: var(--amber); } .modal .pers .per.past { opacity: .7; }
-.modal .dfoot { margin-top: 14px; max-width: 420px; }
+.modal .dfoot { margin-top: 14px; max-width: 620px; } .modal .dfoot b { white-space: nowrap; }
 .modal .foot { display: flex; justify-content: center; margin-top: 16px; } .modal .foot button.go { min-width: 200px; height: 40px; font-weight: 600; background: var(--amber); color: #1b1608; border-color: var(--amber); }
 #d-end .sheet { width: min(520px, 94vw); }
 .town-row.d { padding: 6px 9px 7px; }
