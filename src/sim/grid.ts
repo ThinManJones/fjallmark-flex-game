@@ -17,8 +17,8 @@ export interface GridOperator {
   tenderNeed(sim: Simulation, t: TownState): number;
   /** The local tender's ceiling price in this town, kr per MW and season. */
   tenderCeiling(sim: Simulation, t: TownState): number;
-  /** The most peak load the town may have connected, MW. Load that wants to grow past it waits in the queue. */
-  connectable(sim: Simulation, t: TownState): number;
+  /** The town's design peak this year, MW: the load connected and drawing power. Load the grid company has not let on waits in its queue. */
+  designPeak(sim: Simulation, t: TownState): number;
   // The grid company's own books. The scripted grid company keeps none; the player's does (dso.ts).
   /** Every hour, after the markets have run. */
   hour?(sim: Simulation): void;
@@ -38,5 +38,6 @@ export const scriptedGrid: GridOperator = {
   orderReinforcement: (sim, t) => (t.unservedHoursYear > D.DSO.reinforceAfterUnservedHours ? sim.year + 1 + D.DSO.reinforceLeadYears : undefined),
   tenderNeed: (sim, t) => (sim.reformOpen('local') && t.seasonMaxLoading > D.LOCAL_MARKET.openAboveLoading ? Math.max(1, (t.seasonMaxLoading - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2) : 0),
   tenderCeiling: () => D.LOCAL_MARKET.krPerMwSeason,
-  connectable: (_sim, t) => t.limitMw * D.DSO.connectionCapOverLimit,
+  // Stops connecting new load once the design peak passes the transformer limit by a margin.
+  designPeak: (sim, t) => Math.min(t.spec.peakMw * Math.pow(1 + t.spec.growth, sim.year - D.START_YEAR), t.limitMw * D.DSO.connectionCapOverLimit),
 };

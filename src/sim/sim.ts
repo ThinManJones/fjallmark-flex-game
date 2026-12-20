@@ -277,6 +277,8 @@ export class Simulation {
   interestRate(c: Company): number { const F = D.FINANCE; return Math.max(0.01, F.interestBase - (c.perks?.interest ?? 0)) + F.interestSlope * clamp(-c.cash / this.creditLimit(c), 0, 1.2) + CRISIS.interest * crisisLevel(this.monthIndex); }
   private get monthIndex(): number { return this.year * 12 + this.month; }
   reformOpen(id: D.ReformId): boolean { return this.monthIndex >= this.reformMonth[id]; }
+  /** Opens a reform from this month on, if it has not opened yet (a grid company's pilot does this for local markets). */
+  openReformNow(id: D.ReformId): void { if (!this.reformOpen(id)) this.reformMonth[id] = this.monthIndex; }
   /** Reforms as the public knows them: the year the opening is expected, to the nearest year. */
   reformList(): ReformView[] { return D.REFORM_IDS.map((id) => ({ id, name: D.REFORMS[id].name, expectedYear: this.expectedYear(id), opened: this.reformOpen(id), openedAt: this.reformOpenedAt[id] })); }
   expectedYear(id: D.ReformId): number { return this.reformOpen(id) ? Math.floor(this.reformMonth[id] / 12) : Math.max(this.year, Math.round(this.reformMonth[id] / 12)); }
@@ -1482,8 +1484,7 @@ export class Simulation {
     const tf = 0.55 + 0.45 * clamp((17 - this.temp) / 37, 0, 1.25);
     const sum = { FM3: 0, FM4: 0 }; const design = { FM3: 0, FM4: 0 };
     for (const t of this.towns) {
-      // The DSO stops connecting new load once the design peak passes the transformer limit by a margin (connection queue).
-      const grown = Math.min(t.spec.peakMw * Math.pow(1 + t.spec.growth, years), this.grid.connectable(this, t));
+      const grown = this.grid.designPeak(this, t);
       t.demandMw = grown * tf * PROFILE[this.hourOfDay] * weekend * (1 + 0.02 * this.rng.normal());
       sum[t.spec.zone] += t.demandMw; design[t.spec.zone] += grown;
       const loading = t.demandMw / t.limitMw;

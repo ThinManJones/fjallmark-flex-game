@@ -85,7 +85,29 @@ export const STORMS = {
 export const REQUESTS = {
   perYear: (year: number): number => (year < 2016 ? 1 : year < 2020 ? 2 : 3),
   mw: [2, 18] as [number, number],
+  /** Share of requests that are real; the rest are paper and withdraw after this many years in the queue (or when their turn comes). */
+  realShare: 0.55, patience: [1, 4] as [number, number],
+  /** Years a connected big customer takes to reach its full load. */
+  rampYears: 2,
   feeKrPerMw: 1_500_000,
+};
+
+/** A pilot opens local flexibility markets in the whole region early. The platform costs money up front, and an
+ * innovation grant pays part of what the pilot buys until the year local markets would have come anyway. */
+export const PILOT = { fromYear: 2016, platformKr: 8_000_000, grantShare: 0.5 };
+
+/** Lobbying the regulator for a flexibility reward in the next period's cap: a share of flex spending added on top.
+ * Each attempt costs more; each may work; at each period start the copper lobby may take a step back. */
+export const FLEX_LOBBY = { firstKr: 3_000_000, stepKr: 1_000_000, chance: 0.5, step: 0.1, max: 0.3, counterChance: 0.4 };
+
+/** Other grid companies the regulator compares you with. Their results are drawn around a typical company's. */
+export const PEERS = {
+  names: ['Västkustens Nät', 'Norrdalens Elnät', 'Sjöbygdens Energi', 'Kustbandets Nät', 'Älvdalsnätet'],
+  /** Mean and spread of owners' value at the end as a multiple of equity at the start, average bill per customer (kr/yr),
+   * minutes without power per customer and year, share of wanted load left waiting. */
+  value: [2.35, 0.2], bill: [3_000, 60], saidi: [115, 20], queue: [0.06, 0.025],
+  /** Points per dimension: 25 for the peer average plus this many for each spread better, within 0 to 50. */
+  pointsPerSpread: 10,
 };
 
 /** When the regulator starts passing approved flexibility costs straight through the cap (drawn around this year). */
