@@ -45,7 +45,7 @@ export class MapView {
   }
   private snowSprite!: Sprite; private landSprite!: Sprite; private zones = new Graphics(); private settlements = new Graphics(); private lines = new Graphics(); private nodes = new Graphics();
   private overlay = new Container(); private plates = new Graphics(); private labels = new Container(); private el!: HTMLElement;
-  private hubText: Record<string, Text> = {}; private srcText!: Text; private scaleText!: Text; private labelRects: Record<string, Rect[]> = {};
+  private hubText: Record<string, Text> = {}; private srcText!: Text; private tsoText!: Text; private scaleText!: Text; private labelRects: Record<string, Rect[]> = {};
   private townText: Record<string, { name: Text; value: Text }> = {}; private zoneText: Record<string, Text> = {};
   private ambient!: Ambient; private roofs: Roof[] = [];
   private snap?: Snapshot; private snowiness = 0; private t = 0; private dragged = false;
@@ -78,6 +78,7 @@ export class MapView {
     this.app.stage.addChild(this.world, amb.screen, this.overlay);
     for (const z of ['FM3', 'FM4']) { const t = label('', 15, 0xece6d6, true); t.alpha = 0.95; this.zoneText[z] = t; this.labels.addChild(t); }
     this.srcText = label(BACKBONE.source.name.toUpperCase(), 12.5, 0xd5e2dc); this.labels.addChild(this.srcText);
+    this.tsoText = label('RIKSNÄTET 400 kV', 11.5, 0xd5e2dc, true); this.labels.addChild(this.tsoText);
     for (const h of HUBS) { const t = label(h.name, 12, 0xd5e2dc, true); this.hubText[h.id] = t; this.labels.addChild(t); }
     this.scaleText = label('50 km', 11.5, 0xece6d6); this.labels.addChild(this.scaleText);
     for (const t of TOWNS) {
@@ -359,6 +360,16 @@ export class MapView {
         const b = put(ht, sx(h.x) + dx * d, sy(h.y) + dy * d, ax, ay);
         if (placed.some((o) => overlap(o, b)) || nodeRects.some((o) => overlap(o, b))) continue;
         ht.visible = true; plate(b, 0.7); placed.push(b); break;
+      }
+    }
+    // The backbone's owner, beside one of its spans, so the line from the dam does not read as Fjällkraft's.
+    {
+      const tt = this.tsoText; tt.visible = false;
+      for (const i of [1, 2, 0]) for (const f of [0.5, 0.4, 0.6, 0.3, 0.7]) for (const [dy, ay] of [[-8, 1], [8, 0]]) {
+        if (tt.visible) break; const a = POS[BACKBONE.path[i]], b = POS[BACKBONE.path[i + 1]];
+        const r = put(tt, sx(a.x + (b.x - a.x) * f), sy(a.y + (b.y - a.y) * f) + dy, 0.5, ay);
+        if (placed.some((o) => overlap(o, r)) || nodeRects.some((o) => overlap(o, r))) continue;
+        tt.visible = true; plate(r, 0.7); placed.push(r);
       }
     }
     // Scale bar, bottom right. One map unit is a quarter of a kilometre.
