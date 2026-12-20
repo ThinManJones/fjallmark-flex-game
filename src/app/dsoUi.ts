@@ -29,14 +29,14 @@ const signed = (kr: number): string => `${kr < 0 ? '−' : '+'}${money(Math.abs(
 const ord = (n: number): string => ['1st', '2nd', '3rd', '4th', '5th', '6th'][n - 1] ?? `${n}th`;
 const CREW_ICON: Record<G.CrewLevel, string> = { lean: MEDAL_ICONS.easy, normal: MEDAL_ICONS.medium, strong: MEDAL_ICONS.hard };
 const CREW_ABOUT: Record<G.CrewLevel, string> = {
-  lean: 'Fewer crews on call: running costs −12%, but outages last half as long again.',
+  lean: 'Fewer crews on call: running costs −6%, but outages last half as long again.',
   normal: 'The usual crews: running costs and outage times as the regulator expects.',
-  strong: 'More crews on call: running costs +12%, outages a third shorter.',
+  strong: 'More crews on call: running costs +6%, outages a third shorter.',
 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** Costs of a year, kr: everything but the bills and connection fees. */
-export const yearCosts = (y: DsoYear): number => y.opex + y.reinvest + y.interest + y.subscription + y.overrun + y.flex + y.storms + y.compensation + y.clawback;
+/** Costs of a year, kr: running the grid, interest, storms and flexibility (new transformers are investments, not costs). */
+export const yearCosts = (y: DsoYear): number => y.opex + y.reinvest + y.interest + y.flex + y.storms + y.compensation;
 /** A year's result before dividends, kr. */
 export const yearResult = (y: DsoYear): number => y.tariffs + y.fees - yearCosts(y);
 
@@ -61,7 +61,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     + navBtn('dn-regulator', 'gavel', 'Regulator', 'The revenue cap, your tariffs and the rules on flexibility')
     + navBtn('dn-books', 'finance', 'Books', 'Year by year: bills, costs, dividends, outages and the queue')
     + navBtn('dn-league', 'rivals', 'League', 'The regulator\'s league table of grid companies'));
-  document.querySelector('#topbar .stat.mw')!.insertAdjacentHTML('afterend', `<span class="stat dso room" title="How much more the lenders will lend. Three months past the limit means bankruptcy.">${icon('coin')}<span><small>Debt room</small><b id="d-room"></b></span></span><span class="stat dso queue" title="Load waiting to be connected">${icon('bolt')}<span><small>Queue</small><b id="d-queue"></b></span></span>`);
+  document.querySelector('#topbar .stat.mw')!.insertAdjacentHTML('afterend', `<span class="stat dso room" title="How much more the lenders will lend. Three months past the limit means bankruptcy.">${icon('coin')}<span><small>Loan room</small><b id="d-room"></b></span></span><span class="stat dso queue" title="Load waiting to be connected">${icon('bolt')}<span><small>Queue</small><b id="d-queue"></b></span></span>`);
 
   // ------------------------------------------------------------------ sheets
   const network = sheet('d-net', (s) => networkSheet(s), (k) => { const [kind, id] = k.split(':'); if (kind === 'town') { network.close(); o.select(id); } });
@@ -69,12 +69,10 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const [kind, v] = k.split(':'); const g = snap?.grid; if (!g) return;
     if (kind === 'crews') act({ type: 'crews', level: v as G.CrewLevel });
     else if (kind === 'connect') act({ type: 'connect', share: Math.round((g.connectShare + Number(v)) * 100) / 100 });
-    else if (kind === 'sub') act({ type: 'subscribe', mw: g.subscriptionNext + Number(v) });
   });
   const regulator = sheet('d-reg', (s, a) => regulatorSheet(s, a), (k) => {
-    const [kind, v] = k.split(':'); const g = snap?.grid; if (!g) return;
-    if (kind === 'tariff') act({ type: 'tariff', level: Math.round((g.tariffLevel + Number(v)) * 100) / 100 });
-    else if (kind === 'lobby') act({ type: 'lobbyFlex' });
+    const [kind] = k.split(':'); if (!snap?.grid) return;
+    if (kind === 'lobby') act({ type: 'lobbyFlex' });
     else if (kind === 'pilot') act({ type: 'pilot' });
   });
   const books = sheet('d-books', (s) => booksSheet(s), () => {});
@@ -108,8 +106,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     if (s.finished) { open('league'); return; }
     const y = g.books[g.books.length - 1];
     end.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('coin')}${esc(g.name)} is bankrupt</h2>
-      <p class="lede">The lenders called in the loans in ${MONTHS[s.month]} ${s.year}: debt of ${money(g.debt)} against a limit of ${money(g.debtLimit)}, three months in a row.</p>
-      <p class="lede">${y && yearResult(y) < 0 ? `The last full year lost ${money(-yearResult(y))}.` : ''} New transformers are paid while they are built, but only earn once they are in the grid. Order them a few at a time, and keep the tariffs near the cap.</p>
+      <p class="lede">The lenders called in the loan in ${MONTHS[s.month]} ${s.year}: ${money(g.debt)} against a limit of ${money(g.debtLimit)}, three months in a row.</p>
+      <p class="lede">${y && yearResult(y) < 0 ? `The last full year lost ${money(-yearResult(y))}.` : ''} New transformers are paid while they are built, but only count towards the loan limit once they are in the grid. Order them a few at a time.</p>
       <div class="foot"><button data-restart class="go">New game</button></div></div>`;
     end.classList.add('open');
   };
@@ -119,24 +117,24 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const me = g.league.findIndex((r) => r.you) + 1;
     const head = `<div class="phead"><div><h2>${icon('company')}${esc(g.name)}</h2><span class="chips">${g.bankrupt ? '<i class="bad">bankrupt</i>' : `<button class="chip" data-dso="open:league" title="The regulator's league table">${icon('rivals')}${ord(me)} of ${g.league.length}</button>`}<i title="Households and firms on your wires">${Math.round(g.customers / 1000)}k customers</i></span></div></div>`;
     if (g.bankrupt) return head + '<div class="card"><div class="note warn">Bankrupt. Open the game menu and start a new game to try again.</div></div>';
-    const share = g.debt / Math.max(1, g.debtLimit);
+    const share = g.debt / Math.max(1, g.debtLimit); const last = g.books[g.books.length - 1];
     const lendWarn = g.monthsOverLimit ? `<div class="tw neg">Over the limit: bankrupt after ${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit} more month${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit === 1 ? '' : 's'}</div>` : share > 0.92 ? '<div class="tw warnc">Close to the lenders\' limit</div>' : '';
-    const lenders = `<div class="card tile" data-dso="open:books" title="Open the books"><div class="duo"><div title="The grid as the regulator values it"><small>Grid value</small><b>${money(g.rab)}</b></div><div title="What the owners hold: grid value and work in progress, less debt"><small>Owners' stake</small><b class="${g.equity < g.startEquity ? 'neg' : ''}">${money(g.equity)}</b></div></div>
-      <div class="meter-row" title="Net debt against what the lenders allow (${pct(G.GRID.debtLimitShare)} of the grid's value). Interest ${(g.interestRate * 100).toFixed(1)}%."><span>Debt</span><span class="meter${share > 0.95 ? ' bad' : share > 0.88 ? ' warn' : ''}"><i style="width:${(Math.min(1, share) * 100).toFixed(0)}%"></i></span><b>${money(g.debt)} of ${money(g.debtLimit)}</b></div>${lendWarn}</div>`;
-    const billedShare = g.period.allowed > 0 ? g.period.billed / g.period.allowed : g.tariffLevel;
-    const cap = `<div class="card tile" data-dso="open:regulator" title="Open the regulator"><div class="ctitle"><span>${icon('gavel')}Revenue cap ${g.period.start}–${String(g.period.end).slice(2)}</span><b>Tariffs ${pct(g.tariffLevel)}</b></div>
-      <div class="meter-row" title="Billed so far in this period against what the regulator has allowed so far (full years only). Over by more than ${pct(G.GRID.billingTolerance)} at the end of the period is clawed back with a penalty."><span>Billed</span><span class="meter${billedShare > 1 + G.GRID.billingTolerance ? ' bad' : billedShare > 1 ? ' warn' : ' good'}"><i style="width:${(Math.min(1.2, billedShare) / 1.2 * 100).toFixed(0)}%"></i></span><b>${g.period.allowed > 0 ? `${pct(billedShare)} of cap` : 'new period'}</b></div>
-      <div class="tw">${g.flexPasses ? `Flexibility passes through the cap${g.flexReward ? `, plus a ${pct(g.flexReward)} reward` : ''}` : `Flexibility costs are not in the cap yet (expected ${g.flexPassYear})`}</div></div>`;
+    const moneyTile = `<div class="card tile" data-dso="open:books" title="Open the books"><div class="duo"><div title="What the company is worth to its owners now (grid and work in progress, less the loan), against ${START_YEAR}. This is your score."><small>Value created</small><b class="${g.created < 0 ? 'neg' : ''}">${signed(g.created)}</b></div><div title="Last full year: income less running costs, interest, storms and flexibility"><small>Result ${last ? last.year : ''}</small><b class="${last && yearResult(last) < 0 ? 'neg' : ''}">${last ? signed(yearResult(last)) : '–'}</b></div></div>
+      <div class="meter-row" title="The lenders allow a loan of up to ${pct(G.GRID.debtLimitShare)} of the grid's value. Interest ${(g.interestRate * 100).toFixed(1)}%."><span>Loan</span><span class="meter${share > 0.95 ? ' bad' : share > 0.88 ? ' warn' : ''}"><i style="width:${(Math.min(1, share) * 100).toFixed(0)}%"></i></span><b>${money(g.debt)} of ${money(g.debtLimit)}</b></div>${lendWarn}</div>`;
+    const parts = [['Grid', g.cap.grid, '#7fb0d8'], ['Running costs', g.cap.opex, '#8fc79a'], ['Flexibility', Math.max(0, g.cap.flex), '#e2a94b']] as const;
+    const ptot = parts.reduce((n, x) => n + x[1], 0) || 1;
+    const capTile = `<div class="card tile" data-dso="open:regulator" title="Open the regulator"><div class="ctitle"><span>${icon('gavel')}Allowed income ${s.year}</span><b>${money(g.expected)}</b></div>
+      <div class="mixbar">${parts.map(([l, v, c]) => `<i style="width:${(v / ptot * 100).toFixed(1)}%;background:${c}" title="${l}: ${money(v)}"></i>`).join('')}</div>
+      <div class="tw">${g.cap.quality ? `Reliability ${last?.year ?? ''}: <span class="${g.cap.quality < 0 ? 'neg' : 'pos'}">${signed(g.cap.quality)}</span>. ` : ''}${g.flexCovered ? `Flexibility covered${g.flexReward ? ` at ${pct(1 + g.flexReward)}` : ''}.` : `Flexibility covered from ${g.flexFrom}.`}</div></div>`;
     const qMax = Math.max(1, ...g.towns.map((t) => t.queueMw));
     const worst = [...g.towns].sort((a, b) => b.queueMw - a.queueMw).filter((t) => t.queueMw > 0.05).slice(0, 3);
     const queue = `<div class="card tile" data-dso="open:network" title="Open the network"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b class="${g.queueMw > 20 ? 'neg' : ''}">${mw(g.queueMw, 1)}</b></div>
       ${worst.length ? worst.map((t) => `<div class="qrow"><span>${esc(townName(t.id))}</span><span class="meter${t.queueMw > 6 ? ' bad' : ' warn'}"><i style="width:${(t.queueMw / qMax * 100).toFixed(0)}%"></i></span><b>${mw(t.queueMw, 1)}</b></div>`).join('') : '<div class="tw">Everyone who asked is connected.</div>'}</div>`;
-    const y = g.cur; const saidiSoFar = y.customers ? y.saidi : 0;
+    const y = g.cur;
     const supply = `<div class="card tile" data-dso="open:company" title="Open the company"><div class="ctitle"><span>${icon('wrench')}Supply ${s.year}</span><b>${G.CREWS[g.crews].label} crews</b></div>
       <div class="duo"><div title="Storms this year: repairs and compensation"><small>Storms</small><b>${money(y.storms + y.compensation)}</b></div><div title="Load cut when transformers were overloaded this year"><small>Load cut</small><b class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh.toFixed(0)} MWh</b></div></div>
-      <div class="meter-row" title="Highest total load this year against the subscription to Riksnätet. Every hour over it costs an overrun fee."><span>Riksnätet</span><span class="meter${g.peakMw > g.subscriptionMw ? ' bad' : g.peakMw > g.subscriptionMw * 0.95 ? ' warn' : ''}"><i style="width:${(Math.min(1, g.peakMw / Math.max(1, g.subscriptionMw)) * 100).toFixed(0)}%"></i></span><b>${g.peakMw.toFixed(0)} of ${g.subscriptionMw} MW</b></div>
-      ${y.overrunHours ? `<div class="tw neg">${y.overrunHours} hours over the subscription: ${money(y.overrun)}</div>` : saidiSoFar ? '' : ''}</div>`;
-    return head + lenders + cap + queue + supply;
+      ${last ? `<div class="meter-row" title="Minutes without power per customer last year. Under ${G.QUALITY.normMinutes} earns a bonus, over it costs."><span>Minutes off</span><span class="meter${last.saidi > G.QUALITY.normMinutes ? ' bad' : ' good'}"><i style="width:${(Math.min(1, last.saidi / (G.QUALITY.normMinutes * 2)) * 100).toFixed(0)}%"></i></span><b>${Math.round(last.saidi)} (norm ${G.QUALITY.normMinutes})</b></div>` : ''}</div>`;
+    return head + moneyTile + capTile + queue + supply;
   }
 
   function townPane(s: Snapshot, g: DsoView, t: DsoTownView, steps: string): string {
@@ -180,55 +178,45 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   }
 
   function companySheet(s: Snapshot, _a: string): string {
-    const g = s.grid!; const last = g.books[g.books.length - 1];
+    const g = s.grid!;
     const crews = (Object.keys(G.CREWS) as G.CrewLevel[]).map((k) => `<button type="button" role="radio" aria-checked="${g.crews === k}" class="pickm${g.crews === k ? ' on' : ''}" data-do="crews:${k}" title="${CREW_ABOUT[k]}"><span class="medal">${medalSvg(CREW_ICON[k])}</span><b>${G.CREWS[k].label}</b></button>`).join('');
-    const step = (key: string, value: string, lo: boolean, hi: boolean) => `<span class="stepper"><button class="mini" data-do="${key}:-${key === 'sub' ? 5 : 0.05}" ${lo ? 'disabled' : ''} aria-label="Less">−</button><b>${value}</b><button class="mini" data-do="${key}:${key === 'sub' ? 5 : 0.05}" ${hi ? 'disabled' : ''} aria-label="More">+</button></span>`;
     return `<h2>${icon('wrench')}Company</h2>
       <div class="dgrid"><section><h3>Repair crews</h3><div class="medals">${crews}</div><p class="fine">${CREW_ABOUT[g.crews]}</p></section>
-      <section><h3>Connecting new load</h3><div class="trow"><span>Up to</span>${step('connect', `${pct(g.connectShare)} of the limit`, g.connectShare <= G.GRID.connectMin + 0.001, g.connectShare >= G.GRID.connectMax - 0.001)}</div>
-        <p class="fine">Past ${pct(1)} the queue shrinks, but cold evenings overload transformers: load is cut and the regulator deducts ${money(G.QUALITY.shedKrPerMwh)} per MWh. Below it, more people wait.</p></section>
-      <section><h3>Subscription to Riksnätet, ${s.year + 1}</h3><div class="trow"><span>Subscribe</span>${step('sub', mw(g.subscriptionNext), g.subscriptionNext <= 5, false)}</div>
-        <p class="fine">This year ${g.subscriptionMw} MW, peak so far ${mw(g.peakMw)}${last?.peakMw ? `, last year ${mw(last.peakMw)}` : ''}. ${G.SUBSCRIPTION.krPerKwYear} kr per kW a year, passed through the cap. Each hour over it costs ${G.SUBSCRIPTION.overrunKrPerMwh.map((x) => x.toLocaleString('en')).join(' / ')} kr per MWh, rising through the day.</p></section></div>`;
+      <section><h3>Connecting new load</h3><div class="trow"><span>Up to</span><span class="stepper"><button class="mini" data-do="connect:-0.05" ${g.connectShare <= G.GRID.connectMin + 0.001 ? 'disabled' : ''} aria-label="Less">−</button><b>${pct(g.connectShare)} of the limit</b><button class="mini" data-do="connect:0.05" ${g.connectShare >= G.GRID.connectMax - 0.001 ? 'disabled' : ''} aria-label="More">+</button></span></div>
+        <p class="fine">Past ${pct(1)} the queue shrinks, but cold evenings overload transformers: load is cut and the regulator deducts ${money(G.QUALITY.shedKrPerMwh)} per MWh. Below it, more people wait.</p></section></div>`;
   }
 
   function regulatorSheet(s: Snapshot, a: string): string {
     const g = s.grid!; const c = g.cap;
-    const periods = G.PERIODS.map((y, i) => { const e = (G.PERIODS[i + 1] ?? END_YEAR + 1) - 1; const now = y === g.period.start; const past = e < s.year;
-      return `<div class="per${now ? ' now' : past ? ' past' : ''}"><b>${y}–${String(e).slice(2)}</b><small>${past || now ? `return ${(G.WACC[y] * 100).toFixed(1)}%` : 'not set yet'}</small></div>`; }).join('');
     const part = (label: string, kr: number, tip: string) => `<div class="kv" title="${tip}"><span>${label}</span><b class="${kr < 0 ? 'neg' : ''}">${kr < 0 ? '−' : ''}${money(Math.abs(kr))}</b></div>`;
-    const billedShare = g.period.allowed > 0 ? g.period.billed / g.period.allowed : 0;
-    const tariffBtn = (d: number) => `<button class="mini" data-do="tariff:${d}" ${(d < 0 ? g.tariffLevel <= G.GRID.tariffMin + 0.001 : g.tariffLevel >= G.GRID.tariffMax - 0.001) ? 'disabled' : ''} aria-label="${d < 0 ? 'Lower' : 'Higher'}">${d < 0 ? '−' : '+'}</button>`;
-    const lobbyKey = 'lobby:1'; const pilotKey = 'pilot:1';
-    const lobby = `<button data-confirm="${lobbyKey}" class="${a === lobbyKey ? 'risk' : ''}" ${g.bankrupt || g.flexPush >= G.FLEX_LOBBY.max ? 'disabled' : ''} title="Argue for a reward on flexibility spending in the next period's cap. Each attempt costs more; the copper lobby may win some of it back when the period is set."><b>${a === lobbyKey ? `Spend ${money(g.lobbyCost)}? Press again` : 'Lobby for a flexibility reward'}</b><small>${g.flexPush >= G.FLEX_LOBBY.max ? 'At the most the regulator will give' : `${money(g.lobbyCost)} · ${oddsBar(G.FLEX_LOBBY.chance)}`}</small></button>`;
+    const lobbyKey = 'lobby:1'; const pilotKey = 'pilot:1'; const maxed = g.flexReward >= G.FLEX_LOBBY.max - 1e-9;
+    const lobby = `<button data-confirm="${lobbyKey}" class="${a === lobbyKey ? 'risk' : ''}" ${g.bankrupt || maxed ? 'disabled' : ''} title="Argue that flexibility deserves a reward: the cap then covers more than it costs. Each attempt costs more."><b>${a === lobbyKey ? `Spend ${money(g.lobbyCost)}? Press again` : 'Lobby for a flexibility reward'}</b><small>${maxed ? 'At the most the regulator will give' : `${money(g.lobbyCost)} · ${oddsBar(G.FLEX_LOBBY.chance)}`}</small></button>`;
     const pilot = `<button data-confirm="${pilotKey}" class="${a === pilotKey ? 'risk' : ''}" ${g.pilotBlock ? 'disabled' : ''} title="Build a market platform and open local flexibility markets in every town now. Half of what you pay for flexibility is covered by an innovation grant until ${REFORMS.local.baseYear}."><b>${a === pilotKey ? `Build for ${money(G.PILOT.platformKr)}? Press again` : 'Open a pilot local market'}</b><small>${g.pilotBlock ? esc(g.pilotBlock) : `${money(G.PILOT.platformKr)} platform · ${pct(G.PILOT.grantShare)} grant`}</small></button>`;
-    return `<h2>${icon('gavel')}Regulator</h2>
-      <div class="pers">${periods}</div>
-      <div class="dgrid"><section><h3>The cap this year</h3>
-        ${part('Return on the grid', c.ret, `${(g.wacc * 100).toFixed(1)}% on a grid value of ${money(g.rab)}`)}${part('Depreciation', c.dep, `The grid's value over ${G.GRID.lifeYears} years`)}${part('Running costs', c.opex, `Per customer, ${pct(G.GRID.efficiencyPerYear)} less each year of the period`)}${part('Riksnätet, passed through', c.sub, 'The subscription is passed through to customers')}
-        ${c.flex ? part('Flexibility, passed through', c.flex, 'Last year\'s flexibility costs') : ''}${c.quality ? part('Quality, last year', c.quality, `Fewer minutes without power than ${G.QUALITY.normMinutes} a year earns a bonus; more costs. Load cut costs ${money(G.QUALITY.shedKrPerMwh)} per MWh.`) : ''}${c.carry ? part('Catching up', c.carry, 'Under-billing in the last period, spread over this one') : ''}
-        <div class="kv tot"><span>Expected cap</span><b>${money(g.expected)}</b></div></section>
-      <section><h3>Your tariffs</h3><div class="trow"><span>Bill</span><span class="stepper">${tariffBtn(-0.05)}<b>${pct(g.tariffLevel)} of the cap</b>${tariffBtn(0.05)}</span></div>
-        <div class="meter-row" title="Billed against allowed so far in this period"><span>So far</span><span class="meter${billedShare > 1 + G.GRID.billingTolerance ? ' bad' : billedShare > 1 ? ' warn' : ' good'}"><i style="width:${(Math.min(1.2, billedShare) / 1.2 * 100).toFixed(0)}%"></i></span><b>${g.period.allowed ? `${money(g.period.billed)} of ${money(g.period.allowed)}` : 'new period'}</b></div>
-        <p class="fine">The period ends in ${g.period.end}. Over the cap by more than ${pct(G.GRID.billingTolerance)} then, and the excess goes back to customers with ${pct(G.GRID.clawbackPenalty)} on top. Under it, only ${pct(G.GRID.billingTolerance)} may be caught up. Lower bills help your league place.</p>
-        <h3>Flexibility</h3><p class="fine">${g.flexPasses ? 'Approved flexibility costs now pass through the cap.' : `Flexibility costs come out of your margin until the regulator passes them through, expected around ${g.flexPassYear}.`}${g.flexReward ? ` This period they earn a ${pct(g.flexReward)} reward on top.` : ''}${g.flexPush > g.flexReward ? ` Lobbying has won ${pct(g.flexPush)} for the next period, if it holds.` : ''}</p>
+    return `<h2>${icon('gavel')}Regulator</h2><p class="lede">You bill your customers exactly what the regulator allows each year. Building grid raises it; outages and cut load lower it.</p>
+      <div class="dgrid"><section><h3>Allowed income ${s.year}</h3>
+        ${part('Grid', c.grid, `A return of ${(g.wacc * 100).toFixed(1)}% on a grid value of ${money(g.rab)}, plus its wear. The return is set every four years.`)}${part('Running costs', c.opex, `Per customer, ${pct(G.GRID.efficiencyPerYear)} less each year until the return is set again`)}
+        ${c.quality ? part(`Reliability ${s.year - 1}`, c.quality, `Under ${G.QUALITY.normMinutes} minutes without power per customer earns a bonus; more costs. Cut load costs ${money(G.QUALITY.shedKrPerMwh)} per MWh.`) : ''}${c.flex ? part('Flexibility', c.flex, 'What you paid for flexibility last year, covered') : ''}
+        <div class="kv tot"><span>Total</span><b>${money(g.expected)}</b></div></section>
+      <section><h3>Flexibility</h3><p class="fine">${g.flexCovered ? `The cap covers what you pay for local flexibility${g.flexReward ? `, at ${pct(1 + g.flexReward)}` : ''}.` : `Until ${g.flexFrom} what you pay for flexibility comes out of your result. From ${g.flexFrom} the cap covers it${g.flexReward ? `, at ${pct(1 + g.flexReward)}` : ''}.`}</p>
         <div class="dacts">${lobby}${g.localOpen && !g.pilot ? '' : pilot}</div></section></div>`;
   }
 
   function booksSheet(s: Snapshot): string {
     const g = s.grid!; const ys = [...g.books, g.cur];
-    const row = (y: DsoYear, now: boolean) => `<tr class="${now ? 'now' : ''}"><td>${y.year}${now ? ' <small>so far</small>' : ''}</td><td>${money(y.tariffs + y.fees)}</td><td>${money(yearCosts(y) - y.flex)}</td><td>${y.flex ? money(y.flex) : '–'}</td><td class="${yearResult(y) < 0 ? 'neg' : 'pos'}">${signed(yearResult(y))}</td><td>${y.dividend ? money(y.dividend) : '–'}</td><td>${now ? '–' : Math.round(y.saidi)}</td><td class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh ? y.shedMwh.toFixed(0) : '–'}</td><td>${y.queueMw.toFixed(1)}</td></tr>`;
+    const k = (kr: number) => (kr ? money(kr) : '–');
+    const row = (y: DsoYear, now: boolean) => `<tr class="${now ? 'now' : ''}"><td>${y.year}${now ? ' <small>so far</small>' : ''}</td><td>${money(y.tariffs + y.fees)}</td><td>${money(y.opex + y.reinvest)}</td><td>${money(y.interest)}</td><td>${k(y.storms + y.compensation)}</td><td>${k(y.flex)}</td><td class="${yearResult(y) < 0 ? 'neg' : 'pos'}">${signed(yearResult(y))}</td><td>${k(y.capex)}</td><td>${now ? '–' : Math.round(y.saidi)}</td><td class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh ? y.shedMwh.toFixed(0) : '–'}</td><td>${y.queueMw.toFixed(1)}</td></tr>`;
     return `<h2>${icon('finance')}Books</h2>
-      <table class="dtab books"><tr><th>Year</th><th title="Tariffs and connection fees">Billed</th><th title="Running costs, reinvestment, interest, Riksnätet, storms and clawbacks">Costs</th><th title="Local flexibility bought">Flexibility</th><th>Result</th><th title="Paid to the owners: ${pct(G.GRID.dividendShare)} of each year's surplus">To owners</th><th title="Minutes without power per customer">Minutes off</th><th title="Load cut, MWh">Cut</th><th title="Load waiting in January, MW">Queue</th></tr>
+      <table class="dtab books"><tr><th>Year</th><th title="Bills (what the regulator allowed) and connection fees">Income</th><th title="Crews, upkeep and replacing worn grid">Running</th><th>Interest</th><th title="Repairs and compensation">Storms</th><th title="Local flexibility bought">Flexibility</th><th>Result</th><th title="Paid towards new transformers">Building</th><th title="Minutes without power per customer">Minutes off</th><th title="Load cut, MWh">Cut</th><th title="Load waiting in January, MW">Queue</th></tr>
       ${ys.map((y, i) => row(y, i === ys.length - 1)).join('')}</table>
-      <div class="duo dfoot"><div><small>Paid to owners</small><b>${money(g.dividends)}</b></div><div><small>Owners' stake</small><b>${money(g.equity)}</b></div></div>`;
+      <div class="duo dfoot"><div><small>Value created</small><b class="${g.created < 0 ? 'neg' : ''}">${signed(g.created)}</b></div><div><small>Loan</small><b>${money(g.debt)} of ${money(g.debtLimit)}</b></div></div>`;
   }
 
   function leagueSheet(s: Snapshot): string {
     const g = s.grid!; const final = s.finished;
     const cell = (v: string, p: number) => `<td><span>${v}</span><i class="lp" style="--p:${p / 50}" title="${p} of 50 points"></i></td>`;
-    const r = (x: LeagueRow, i: number) => `<tr class="${x.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td>${cell(`×${x.value.toFixed(2)}`, x.points.value)}${cell(`${Math.round(x.bill).toLocaleString('en')} kr`, x.points.bill)}${cell(String(Math.round(x.saidi)), x.points.saidi)}${cell(pct(x.queue), x.points.queue)}<td class="tot">${x.total}</td></tr>`;
+    const r = (x: LeagueRow, i: number) => `<tr class="${x.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td>${cell(signed(x.value), x.points.value)}${cell(`${Math.round(x.bill).toLocaleString('en')} kr`, x.points.bill)}${cell(String(Math.round(x.saidi)), x.points.saidi)}${cell(pct(x.queue), x.points.queue)}<td class="tot">${x.total}</td></tr>`;
     return `<h2>${icon('rivals')}${final ? 'Final standings' : 'League table'}</h2><p class="lede">${final ? `The regulator's verdict on ${START_YEAR}–${END_YEAR}.` : 'The regulator compares grid companies every year.'} Each column gives up to 50 points: 25 is the average company.</p>
-      <table class="dtab league"><tr><th></th><th>Grid company</th><th title="Owners' stake plus dividends, as a multiple of the stake in ${START_YEAR}">Owners' value</th><th title="Average bill per customer and year">Bill</th><th title="Minutes without power per customer and year">Minutes off</th><th title="Share of wanted load left waiting">Queue</th><th>Points</th></tr>
+      <table class="dtab league"><tr><th></th><th>Grid company</th><th title="What the company is worth to its owners now, against ${START_YEAR}">Value created</th><th title="Average bill per customer and year">Bill</th><th title="Minutes without power per customer and year">Minutes off</th><th title="Share of wanted load left waiting">Queue</th><th>Points</th></tr>
       ${g.league.map(r).join('')}</table>${final ? '<div class="foot"><button class="go" data-do="restart">New game</button></div>' : ''}`;
   }
 

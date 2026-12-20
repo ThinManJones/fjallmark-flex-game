@@ -77,7 +77,8 @@ test('dso: the player view covers every town, and the league is fair part way th
   const v = dsoView(sim)!;
   assert.equal(v.towns.length, 10); assert.equal(v.league.length, 6);
   assert.ok(Math.abs(v.queueMw - v.towns.reduce((n, t) => n + t.queueMw, 0)) < 1e-6);
-  assert.ok(v.cap.ret > 0 && v.cap.opex > 0 && v.period.end === 2019);
+  assert.ok(v.cap.grid > 0 && v.cap.opex > 0 && !v.flexCovered);
+  for (const y of sim.utility!.books) assert.ok(Math.abs(y.tariffs - y.allowed) < 1, 'bills match the cap');
   // Four years in, the other companies have grown their value by about four fifteenths of a full run.
   const peers = v.league.filter((r) => !r.you);
   assert.ok(peers.every((r) => r.value < 1 + (G.PEERS.value[0] - 1) * 0.6), peers.map((r) => r.value).join());
