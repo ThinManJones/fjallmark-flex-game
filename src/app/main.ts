@@ -8,6 +8,7 @@ import { paintMapThumb } from './introMap.ts';
 import { salesEdge } from '../sim/staff.ts';
 loadTerrain();
 import { initTooltips } from './tooltip.ts'; initTooltips(); // every hover hint as a game plaque, never the browser's own
+import { steadyDialogs } from './steady.ts'; steadyDialogs(); // dialogs keep their top edge while their content changes
 import { initSound, sound, TRACKS } from './sound.ts';
 import { ASSETS, PERKS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, MODULE_MW, MODULES_PER_MW, leadMonths } from '../sim/data.ts';
 import type { AssetType, Difficulty, Founder, MarketingKind } from '../sim/data.ts';
@@ -339,8 +340,8 @@ function renderTop(s: Snapshot): void {
   const act = s.player.research?.active; const btn = $('research-btn');
   if (act && s.player.manual) {
     const f = Math.min(1, Math.max(0, (s.hour - act.startHour) / Math.max(1, act.readyHour - act.startHour)));
-    const name = s.research.find((r) => r.id === act.id)?.name ?? 'Research'; const shown = name.length > 14 ? name.slice(0, 13).trimEnd() + '…' : name;
-    $('r-name').textContent = `${shown} ${(f * 100).toFixed(0)}%${s.player.research.also ? ' +1' : ''}`; ($('r-prog').firstElementChild as HTMLElement).style.width = `${(f * 100).toFixed(0)}%`;
+    const name = s.research.find((r) => r.id === act.id)?.name ?? 'Research'; 
+    $('r-name').textContent = `${s.player.research.also ? '+1 · ' : ''}${name}`; ($('r-prog').firstElementChild as HTMLElement).style.width = `${(f * 100).toFixed(0)}%`;
     btn.classList.add('busy'); btn.title = `${name}: ${(f * 100).toFixed(0)}% done`; $('r-badge').textContent = '';
   } else {
     const n = s.player.manual ? s.research.filter((r) => r.state === 'available').length : 0;
@@ -626,7 +627,7 @@ function intro(): void {
   let replaceArmed = false;
   const go = (): void => {
     // A saved game is only replaced on a second press.
-    if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace the saved ${saved.meta.name}? Press again`; return; }
+    if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace ${saved.meta.name}? Press again`; return; }
     if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level); founder = fp.value();
     if (saved) clearSave(); rememberMap();
     el.remove(); started = true; townView.close(); report.clearArchive(); markets.clearTricks(); advisor.clear(); tutorial.clear(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();

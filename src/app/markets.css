@@ -15,7 +15,7 @@
 #markets .chip small { font-size: 11.5px; color: var(--muted); }
 #markets .chip .v { font-variant-numeric: tabular-nums; }
 #markets .chip .v.neg { color: #e89a86; } #markets .chip .v.pos { color: var(--green); }
-#markets .chip.on { background: var(--amber); border-color: var(--amber); color: #1b1608; font-weight: 600; }
+#markets .chip.on { background: var(--amber); border-color: var(--amber); color: #1b1608; }
 #markets .chip.on small, #markets .chip.on .v { color: #3a2c08; }
 #markets .chip.best:not(.on) { border-color: var(--green); }
 #markets .chip.next { box-shadow: inset 0 0 0 1px var(--amber); }
@@ -54,7 +54,7 @@
 #markets .opt .nm small { display: block; font-size: 11.5px; color: var(--muted); } #markets .opt .bar { height: 8px; border-radius: 4px; background: #0b1110; overflow: hidden; } #markets .opt .bar i { display: block; height: 100%; border-radius: 4px; background: #5f756c; }
 #markets .opt .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--paper); }
 #markets .opt.best .bar i { background: var(--green); } #markets .opt.best:not(.on) { border-color: var(--green); } #markets .opt.best .nm small { color: var(--green); }
-#markets .opt.on { border-color: var(--amber); background: #e2a94b1f; opacity: 1; } #markets .opt.on .nm { color: var(--amber); font-weight: 600; } #markets .opt.on .nm small { color: var(--amber); } #markets .opt.on .bar i { background: var(--amber); }
+#markets .opt.on { border-color: var(--amber); background: #e2a94b1f; opacity: 1; } #markets .opt.on .nm { color: var(--amber); } #markets .opt.on .nm small { color: var(--amber); } #markets .opt.on .bar i { background: var(--amber); }
 #markets .opt.next { box-shadow: inset 0 0 0 1px var(--amber); } #markets .opt:disabled:not(.on) { opacity: .55; }
 #markets .later { margin-top: 6px; font-size: 13px; color: var(--muted); }
 #markets .lock { padding: 0 6px; border: 1px solid var(--amber); border-radius: 3px; color: var(--amber) !important; font-size: 11.5px !important; text-transform: uppercase; letter-spacing: .05em; }

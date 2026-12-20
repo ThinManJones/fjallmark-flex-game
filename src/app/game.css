@@ -23,7 +23,7 @@
 
 /* ---- Segmented control ---- */
 .seg { display: flex; } .seg button { flex: 1; padding: 3px 6px; font-size: 13px; border-radius: 0; margin-left: -1px; background: #18231f; color: var(--muted); } .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; } .seg button:last-child { border-radius: 0 4px 4px 0; }
-.seg button.on { background: #3a3320; border-color: var(--gold-dim); color: var(--amber); font-weight: 600; position: relative; z-index: 1; }
+.seg button.on { background: #3a3320; border-color: var(--gold-dim); color: var(--amber); position: relative; z-index: 1; }
 
 /* ---- Left pane: towns ---- */
 #towns { grid-area: towns; display: flex; flex-direction: column; min-height: 0; background: linear-gradient(90deg, #17211f, #1b2725); border-right: 1px solid #000; box-shadow: inset -1px 0 0 var(--card-line); }
@@ -579,3 +579,11 @@ button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper);
 #intro .mpick { flex-direction: column; }
 #intro .sheet.wide { padding: 22px 32px 22px; } #intro .sheet.wide .ihead { margin-bottom: 12px; }
 #intro .ileft { justify-content: space-between; }
+/* Steady top bar: the date, the speed buttons and the cash never change width as days pass or the speed changes. */
+#topbar .clock .date, #topbar .date { flex: none; width: 146px; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#topbar .speed button span { display: none; } #topbar .speed button { width: 36px; justify-content: center; padding: 0; }
+#intro button#intro-go { width: 300px; min-width: 0; }
+/* A running project shows its name and a progress bar in a button of fixed width, so the buttons beside it never move as it advances. */
+#topbar #research-btn.busy { width: 150px; justify-content: flex-start; } #topbar #research-btn.busy .rlabel { flex: 1; min-width: 0; display: flex; }
+#topbar #research-btn.busy #r-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#intro button#intro-go { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; }
