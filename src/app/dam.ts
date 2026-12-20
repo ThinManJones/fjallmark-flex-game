@@ -73,13 +73,14 @@ function yard(have: number, onOrder: number): string {
 
 function yardQuote(s: Snapshot): string {
   const h = s.hydro;
+  if (h.dry.on) return h.dry.block === 'answered' ? 'Thank you. The peaks were lower this week, and the water stays behind the wall for February.' : 'The reservoir is low and the winter is long. Every megawatt your customers hold back at the peaks is water I keep.';
   if (h.flood.on) return h.flood.block === 'answered' ? 'Thank you. Every megawatt you pulled tonight is water that did not go over the crest.' : 'We are spilling. If your customers can run hard at night, I will pay for every megawatt you take off my hands.';
   if (h.dam.modules) return 'Your battery steadies my turbines on the cold mornings. Fewer stops and starts means less wear on the runners.';
   if (h.goodwill < HYDRO.dam.from) return 'There is room in our switchyard. I only let in people I trust with my turbines.';
   return 'Put a battery in our switchyard and I pay you every month to smooth my turbines. No land, no queue for the grid.';
 }
 
-/** The second page: a battery at the switchyard on Fjällkraft's terms, and the spring flood. */
+/** The second page: a battery at the switchyard on Fjällkraft's terms, and the season's call: spring flood or dry winter. */
 function yardPage(s: Snapshot, armed: string, can: boolean, gw: string): string {
   const h = s.hydro; const d = h.dam; const H = HYDRO.dam; const F = HYDRO.flood;
   const mw = (m: number) => `${Number((m * MODULE_MW).toFixed(2))} MW`;
@@ -97,7 +98,12 @@ function yardPage(s: Snapshot, armed: string, can: boolean, gw: string): string 
     const gain = f.batteryMw > 0 ? `Your trading batteries earn twice as much${d.modules > 0 ? `, and the switchyard battery earns ${money(F.damBonus)} a month per MW on top` : ''}.` : f.mw > 0 ? 'Freezers, heat pumps and chargers can soak it up if the chief calls. Batteries would earn twice as much now.' : 'Freezers, heat pumps, chargers and batteries could soak it up. You have none yet, so this flood passes you by.'; const on = armed === k;
     flood = `<div class="yflood on"><div class="wave"></div><div><b>Spring flood: the reservoir is spilling</b><small>Until July, night power is almost free. ${gain}</small></div>
       <button data-confirm="${k}" class="${on ? 'risk' : ''}" ${off ? 'disabled' : ''} title="${esc(off === 'Nothing to run at night' ? 'The chief pays per MW of freezers, heat pumps, chargers and batteries. You have none yet.' : off || 'Run freezers, heat pumps, chargers and batteries hard at night. Your customers will feel it.')}"><b>${on ? 'Press again to agree' : 'Soak up the spill'}</b><small>${off ? esc(off) : `Fjällkraft pays ${money(f.pay)}`}</small></button></div>`;
-  } else flood = `<div class="yflood"><div class="wave"></div><div><b>Spring flood</b><small>${f.wet && s.month < F.months[0] ? 'A wet melt is coming: the reservoir will spill in May and June. Night power will be almost free.' : 'In a wet year the reservoir spills in May and June. Night power is almost free then, batteries earn more and the chief may ask for help.'}</small></div></div>`;
+  } else if (h.dry.on) { const w = h.dry; const k = 'dry'; const on = armed === k;
+    const off = !can ? 'Not available' : w.block === 'answered' ? 'Done this winter' : w.block === 'more goodwill needed' ? 'More goodwill needed' : w.block === 'no flexible load' ? 'Nothing to hold back' : w.block ? 'Not available' : '';
+    const have = w.mw > 0 ? `Your ${Number(w.mw.toFixed(1))} MW of industry, freezers, heat pumps and chargers can help if the chief calls.` : 'Industry, freezers, heat pumps and chargers could help. You have none yet.';
+    flood = `<div class="yflood dry on"><div class="wave"></div><div><b>Dry winter: the reservoir is low</b><small>Until March, every peak costs Fjällkraft water. ${have}</small></div>
+      <button data-confirm="${k}" class="${on ? 'risk' : ''}" ${off ? 'disabled' : ''} title="${esc(off === 'Nothing to hold back' ? 'The chief pays per MW of industry, freezers, heat pumps and chargers. Batteries only move energy, so they do not count.' : off || 'Hold your flexible loads back at the morning and evening peaks for a week. Your customers will feel it.')}"><b>${on ? 'Press again to agree' : 'Save the water'}</b><small>${off ? esc(off) : `Fjällkraft pays ${money(w.pay)}`}</small></button></div>`;
+  } else flood = `<div class="yflood"><div class="wave"></div><div><b>${h.dry.coming ? 'Dry winter ahead' : 'Spring flood'}</b><small>${h.dry.coming ? 'A thin melt: from December to February the reservoir runs low, and the chief may ask you to hold load back at the peaks.' : f.wet && s.month < F.months[0] ? 'A wet melt is coming: the reservoir will spill in May and June. Night power will be almost free.' : 'In a wet year the reservoir spills in May and June. In a dry one it runs low all winter. Either way the chief may ask for help.'}</small></div></div>`;
   return `<div class="dtop">
       <div class="dres">${yard(d.modules, d.onOrder)}<div class="dwater yown"><small>Switchyard</small><span>${owned}</span></div></div>
       <div class="dchief"><div class="who">${portrait(h.chief)}<div class="say"><div class="nm"><b>${esc(h.chief)}</b><span>Dispatch chief, Fjällkraft</span></div><q>${esc(yardQuote(s))}</q></div></div>${gw}</div>
@@ -114,13 +120,13 @@ function render(s: Snapshot, armed: string): string {
   const lunchOff = !can ? 'Not available' : h.lunchHour > s.hour ? `Again in ${monthOf(h.lunchHour)}` : me.cash - H.lunch.cost < -s.player.creditLimit ? 'No credit' : '';
   const dataOff = !can ? 'Not available' : !h.canData ? 'Needs hourly remote metering' : h.dataHour > s.hour ? `Again in ${monthOf(h.dataHour)}` : '';
   const gwOf = (marks: [number, string, string][]) => `<div class="dgood" title="Goodwill with the dispatch chief. It fades a little every month."><span class="lab">Goodwill</span><div class="mw"><div class="meter"><i style="width:${h.goodwill}%"></i>${marks.map(([v]) => `<b style="left:${v}%"></b>`).join('')}</div><div class="ml">${marks.map(([v, l, t]) => `<span style="left:${v}%" title="${t}">${l}</span>`).join('')}</div></div></div>`;
-  const gw = page === 'yard' ? gwOf([[H.flood.call.from, 'flood', 'The chief calls you in a spring flood'], [H.dam.from, 'switchyard', 'Room for your battery in the switchyard']])
+  const gw = page === 'yard' ? gwOf([[H.flood.call.from, 'calls', 'The chief calls you in a spring flood or a dry winter'], [H.dam.from, 'switchyard', 'Room for your battery in the switchyard']])
     : gwOf([[H.hint.from, 'hint', 'The chief hints at the coming bid'], [H.hedge.from, 'hedge', 'Fjällkraft offers a winter hedge']]);
-  const flooding = h.flood.on && !h.flood.block;
+  const flooding = (h.flood.on && !h.flood.block) || (h.dry.on && !h.dry.block);
   // Two medallions instead of website tabs: the reservoir and the switchyard. Their names are in the tooltips.
   const DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.6 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.4-6.4 6-11z" fill="currentColor" opacity=".22"/><path d="M12 3c3.6 4.6 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.4-6.4 6-11z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.2 15.2c1.3.9 2.5.9 3.8 0s2.5-.9 3.8 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   const YARD = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="14" height="10" rx="1.5" fill="currentColor" opacity=".22"/><rect x="4" y="8" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M18 11.5h2v3h-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9.8l-2.6 4h2.4l-1 3.2 3.4-4.6h-2.4l1.2-2.6z" fill="currentColor"/><path d="M7 8V5M15 8V5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
-  const tabs = `<div class="dtabs"><button data-do="tab:water" class="medal${page === 'water' ? ' on' : ''}" title="Water and bids: the reservoir, Fjällkraft's winter bid and the hedge" aria-label="Water and bids">${DROP}</button><button data-do="tab:yard" class="medal${page === 'yard' ? ' on' : ''}" title="Switchyard and flood: a battery at the dam and the spring flood${flooding ? '. The reservoir is spilling now.' : ''}" aria-label="Switchyard and flood">${YARD}${flooding ? '<em class="dot"></em>' : ''}</button></div>`;
+  const tabs = `<div class="dtabs"><button data-do="tab:water" class="medal${page === 'water' ? ' on' : ''}" title="Water and bids: the reservoir, Fjällkraft's winter bid and the hedge" aria-label="Water and bids">${DROP}</button><button data-do="tab:yard" class="medal${page === 'yard' ? ' on' : ''}" title="Switchyard and seasons: a battery at the dam, the spring flood and the dry winter${flooding ? (h.dry.on ? '. The chief needs help saving water now.' : '. The reservoir is spilling now.') : ''}" aria-label="Switchyard and seasons">${YARD}${flooding ? '<em class="dot"></em>' : ''}</button></div>`;
   // Both tabs carry the goodwill actions: goodwill opens the switchyard and the flood call as much as the hints and the hedge.
   const acts = `<div class="dacts"><button data-do="lunch" ${lunchOff ? 'disabled' : ''} title="${esc(lunchOff || 'A long lunch by the turbine hall')}"><b>Take her to lunch</b><small>${lunchOff ? esc(lunchOff) : money(H.lunch.cost)}</small></button><button data-do="data" ${dataOff ? 'disabled' : ''} title="${esc(dataOff || 'Your hourly load data helps their planning')}"><b>Share your load data</b><small>${dataOff ? esc(dataOff) : 'free, once a year'}</small></button></div>`;
   if (page === 'yard') return `<h2>${icon('bolt')}Fjällkraft's dam</h2>${tabs}${yardPage(s, armed, can, gw + acts)}`;
@@ -146,7 +152,7 @@ function render(s: Snapshot, armed: string): string {
 
 export function createDam(send: (m: ToWorker) => void): Sheet {
   return sheet('dam', render, (key) => {
-    const [kind, arg] = key.split(':') as ['lunch' | 'data' | 'hedge' | 'battery' | 'flood' | 'tab', string?];
+    const [kind, arg] = key.split(':') as ['lunch' | 'data' | 'hedge' | 'battery' | 'flood' | 'dry' | 'tab', string?];
     if (kind === 'tab') { page = arg === 'yard' ? 'yard' : 'water'; return; }
     send({ type: 'act', action: { type: 'hydro', kind, ...(kind === 'hedge' ? { share: Number(arg) } : kind === 'battery' ? { modules: Number(arg) } : {}) } });
   });

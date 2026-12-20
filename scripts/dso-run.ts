@@ -3,7 +3,7 @@
 //   players: comma list of idle, copper, flex, mixed, reckless (default all); seeds: "1-8" (default 1-4)
 import * as D from '../src/sim/data.ts';
 import * as G from '../src/sim/dsoData.ts';
-import { type DsoCard, dsoAct, dsoLeague, dsoScore, newGridGame, organicMw, promisedMw, townOutlook, wantedMw, type DsoBot, type UtilityState } from '../src/sim/dso.ts';
+import { type DsoCard, dsoAct, dsoLeague, damTowns, dsoScore, newGridGame, organicMw, promisedMw, townOutlook, townQueue, wantedMw, type DsoBot, type UtilityState } from '../src/sim/dso.ts';
 import type { Simulation, TownState } from '../src/sim/sim.ts';
 
 /** Flexibility to tender in a town: enough to connect what waits, up to a quarter of the transformer. */
@@ -40,6 +40,10 @@ export const PLAYERS: Record<string, DsoBot> = {
   tariffs: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.month === 1 ? sim.towns.filter((t) => !u.peakTariff[t.spec.id] && townOutlook(sim, u, t, 4) > 1).map((t) => ({ type: 'peakTariff' as const, town: t.spec.id })) : [])],
   /** Mixed, running transformers hot in cold snaps. */
   hot: (sim, u) => PLAYERS.mixed(sim, u),
+  /** Mixed, and books Fjällkraft's hydro each July in the dam towns that are tight. */
+  hydro: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.month === 6 ? damTowns(sim).filter((id) => townOutlook(sim, u, sim.towns.find((t) => t.spec.id === id)!, 1) > 0.95).map((town) => ({ type: 'hydro' as const, town })) : [])],
+  /** Mixed, and rushes a transformer when its town has more than 3 MW waiting. */
+  rusher: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.month === 1 ? u.projects.filter((p) => !p.rushed && townQueue(sim, u, sim.towns.find((t) => t.spec.id === p.town)!) > 3).map((p) => ({ type: 'rush' as const, town: p.town })) : [])],
   /** Builds everywhere in its first months. */
   reckless: (sim, u) => [...(sim.year === 2012 && sim.month === 1 ? [...sim.towns.map((t) => ({ type: 'reinforce' as const, town: t.spec.id }))] : [])],
 };
@@ -48,12 +52,12 @@ export const PLAYERS: Record<string, DsoBot> = {
 type Policy = (c: DsoCard, sim: Simulation) => string[];
 const open = (c: DsoCard, keys: string[]) => keys.filter((k) => c.options.some((o) => o.key === k && !o.block));
 export const POLICIES: Record<string, Policy> = {
-  copper: (c) => (c.kind === 'request' ? ['cofund'] : []),
+  copper: (c) => (c.kind === 'request' ? ['cofund'] : c.kind === 'flood' ? ['raise'] : []),
   flex: (c) => (c.kind === 'request' ? ['flexible'] : c.kind === 'cold' ? ['spot'] : ['crews']),
-  mixed: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : (c.storm?.hours ?? 0) > 12 ? ['crews'] : []),
+  mixed: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : c.kind === 'flood' ? ['sandbags'] : (c.storm?.hours ?? 0) > 12 ? ['crews'] : []),
   hot: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['hot'] : []),
 };
-const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot' };
+const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot', hydro: 'mixed', rusher: 'mixed' };
 
 function run(seed: number, bot: DsoBot, policy?: Policy): Simulation {
   const sim = newGridGame(seed); let seen = 0;

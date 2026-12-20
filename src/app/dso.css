@@ -83,3 +83,4 @@ body:not(.role-dso) #d-cards { display: none; }
 #d-cards .dco button:disabled small { color: #a6b2ab; }
 #d-cards .dcf { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .side .acts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; } .side .acts2 button.order { margin-top: 0; width: 100%; }
+.side .card.hyd .hrow { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 4px; } .side .card.hyd .hrow .fine { margin: 0; } .side .card.hyd button.order { margin-top: 0; width: 100%; }

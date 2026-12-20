@@ -26,7 +26,7 @@ export type Action =
   | { type: 'assign'; town: string; asset: AssetType; product: Product }
   | { type: 'bid'; market: 'winter' | 'local'; key: string; level: number }
   | { type: 'research'; id: ResearchId }
-  | { type: 'hydro'; kind: 'lunch' | 'data' | 'hedge' | 'battery' | 'flood'; share?: number; /** Battery at the switchyard: 0.25 MW modules. */ modules?: number }
+  | { type: 'hydro'; kind: 'lunch' | 'data' | 'hedge' | 'battery' | 'flood' | 'dry'; share?: number; /** Battery at the switchyard: 0.25 MW modules. */ modules?: number }
   | { type: 'negotiate'; id: number; choice: 'bonus' | 'talk' | 'release' }
   | { type: 'poach'; from: string; town: string; asset: Exclude<AssetType, 'battery'> }
   | { type: 'respond'; id: number; choice: string; /** A mini game's result, 0..1 (qualification jobs). */ score?: number }
@@ -54,10 +54,13 @@ export interface HydroView { level: number; water: number; waterYear: number; ch
   /** The switchyard battery: modules running and on order, when the next order connects, the fee per MW and year, the price of each size (kr, BATTERY_SIZES order) and why it cannot be ordered ('' if it can). */
   dam: { modules: number; onOrder: number; nextHour: number; fee: number; prices: number[]; blocks: string[] };
   /** Spring flood: spilling now, this year's melt is wet, months of the flood, and the chief's call (pay, or why not). */
-  flood: { on: boolean; wet: boolean; pay: number; block: string; /** MW that can run hard at night, and how much of it is batteries. */ mw: number; batteryMw: number } }
+  flood: { on: boolean; wet: boolean; pay: number; block: string; /** MW that can run hard at night, and how much of it is batteries. */ mw: number; batteryMw: number };
+  /** Dry winter: the chief's call is open now, a dry melt means one is coming this winter, its pay (or why not), and the MW of loads that count. */
+  dry: { on: boolean; coming: boolean; pay: number; block: string; mw: number } }
 export interface HydroTies { goodwill: number; lunchHour: number; dataHour: number; hedge?: { year: number; share: number; price: number };
   /** Battery modules running at the dam's switchyard, and orders still being connected. */ dam?: number; damOrders?: { modules: number; readyHour: number }[];
-  /** Year the chief's flood call was answered. */ floodYear?: number }
+  /** Year the chief's flood call was answered. */ floodYear?: number;
+  /** Melt year of the dry winter whose call was answered. */ dryYear?: number }
 /** A research project under way. */
 export interface Project { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (research engineers) the remaining time was last set with; old saves lack it (1). */ pace?: number }
 export interface Company {
@@ -360,7 +363,8 @@ export class Simulation {
       winterMw: D.TOWNS.reduce((n, t) => n + c.holdings[t.id].industry, 0) * D.ASSETS.industry.mw,
       dam: { modules: t?.dam ?? 0, onOrder: (t?.damOrders ?? []).reduce((n, o) => n + o.modules, 0), nextHour: (t?.damOrders ?? []).reduce((m, o) => (m && m < o.readyHour ? m : o.readyHour), 0),
         fee: H.dam.fee, prices: D.BATTERY_SIZES.map((z) => this.damPrice(z.modules)), blocks: D.BATTERY_SIZES.map((z) => this.damBlock(c, z.modules)) },
-      flood: { on: this.floodNow(), wet: this.waterOf(this.year) >= H.flood.wet, pay: this.floodPay(c), block: this.floodBlock(c), mw: this.floodMw(c), batteryMw: this.floodMw(c, true) } };
+      flood: { on: this.floodNow(), wet: this.waterOf(this.year) >= H.flood.wet, pay: this.floodPay(c), block: this.floodBlock(c), mw: this.floodMw(c), batteryMw: this.floodMw(c, true) },
+      dry: { on: this.dryNow(), coming: this.month >= H.meltMonth && this.month < H.dry.months[0] && this.waterOf(this.year) < H.dry.below, pay: this.dryPay(c), block: this.dryBlock(c), mw: this.dryMw(c) } };
   }
   /** The reservoir spills: a wet year's flood months (May and June). */
   floodNow(): boolean { const F = D.HYDRO.flood; return F.months.includes(this.month) && this.waterOf(this.year) >= F.wet; }
@@ -390,10 +394,29 @@ export class Simulation {
     if (this.floodMw(c) <= 0) return 'no night load';
     if ((c.hydro?.goodwill ?? 0) < D.HYDRO.flood.call.from) return 'more goodwill needed'; return '';
   }
+  /** The melt that sets this winter's water: December follows this year's June melt, January and February last year's. */
+  dryKey(): number { return this.month >= D.HYDRO.meltMonth ? this.year : this.year - 1; }
+  /** A dry winter: December to February after a melt that left the reservoir low. */
+  dryNow(): boolean { const W = D.HYDRO.dry; return W.months.includes(this.month) && this.waterOf(this.dryKey()) < W.below; }
+  /** MW of flexible loads that can be held back at the winter peaks: industry, freezers, heat pumps and chargers (no batteries). */
+  dryMw(c: Company): number {
+    let mw = 0; for (const t of D.TOWNS) for (const a of ['industry', 'freezer', 'heatpump', 'ev'] as const) mw += c.holdings[t.id][a] * D.ASSETS[a].mw;
+    return mw;
+  }
+  /** What the chief pays for holding load back through a dry winter's peaks. */
+  dryPay(c: Company): number { const W = D.HYDRO.dry.call; const mw = this.dryMw(c); return mw > 0 ? Math.round(Math.max(W.min, mw * W.krPerMw) / 1000) * 1000 : 0; }
+  /** Why the chief's dry-winter call cannot be answered now, or ''. */
+  dryBlock(c: Company): string {
+    if (c.bot) return 'not for scripts'; if (!this.dryNow()) return 'no dry winter'; if (c.hydro?.dryYear === this.dryKey()) return 'answered';
+    if (this.dryMw(c) <= 0) return 'no flexible load';
+    if ((c.hydro?.goodwill ?? 0) < D.HYDRO.dry.call.from) return 'more goodwill needed'; return '';
+  }
   /** Once a month: connect switchyard batteries, pay their fee and upkeep (and the flood bonus), and announce a spring flood. */
   private hydroMonth(): void {
     const H = D.HYDRO;
     if (this.month === H.flood.months[0] && this.waterOf(this.year) >= H.flood.wet) this.say('world', `Spring flood: Fjällkraft's reservoir is spilling. Through June, night power is almost free.`);
+    // Only told where someone plays by hand: script-only runs keep their event log as it was.
+    if (this.month === H.dry.months[0] && this.dryNow() && this.companies.some((c) => !c.bot)) this.say('world', `Dry winter: Fjällkraft's reservoir is low after a thin melt. Every megawatt held back at the peaks is water saved for February.`);
     for (const c of this.companies) {
       const t = c.hydro; if (!t || c.bot || !this.active(c)) continue;
       for (const o of t.damOrders ?? []) if (o.readyHour <= this.hour) { t.dam = (t.dam ?? 0) + o.modules; this.say('company', `${c.name}'s ${Number((o.modules * D.MODULE_MW).toFixed(2))} MW battery at Fjällkraft's switchyard is connected. Fjällkraft pays ${this.kkr(H.dam.fee)} per MW a year for it.`); }
@@ -839,6 +862,12 @@ export class Simulation {
         this.pay(c, 'arbitrage', pay); t.goodwill = Math.min(100, t.goodwill + F.goodwill); t.floodYear = this.year;
         for (const k of ['freezer', 'heatpump', 'ev'] as const) c.fatigue[k] += F.fatigue;
         this.say('company', `${c.name} soaks up Fjällkraft's spill at night: freezers run cold, heat pumps fill their tanks and batteries charge. Fjällkraft pays ${this.kkr(pay)}.`); return true;
+      }
+      if (a.kind === 'dry') {
+        if (this.dryBlock(c)) return false; const W = H.dry.call; const pay = this.dryPay(c);
+        this.pay(c, 'arbitrage', pay); t.goodwill = Math.min(100, t.goodwill + W.goodwill); t.dryYear = this.dryKey();
+        for (const k of ['industry', 'freezer', 'heatpump', 'ev'] as const) c.fatigue[k] += W.fatigue;
+        this.say('company', `${c.name} holds load back at the winter peaks so Fjällkraft can save water: furnaces wait, freezers coast and heat pumps pause. Fjällkraft pays ${this.kkr(pay)}.`); return true;
       }
       const price = this.hedgeOffer(c); const share = a.share ?? 0;
       if (price === undefined || !H.hedge.shares.includes(share)) return false;

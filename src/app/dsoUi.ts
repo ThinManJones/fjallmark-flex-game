@@ -1,6 +1,6 @@
 // The grid company game on screen: top bar figures, the company pane, the town pane, the town list and the sheets.
 // Everything here reads Snapshot.grid (sim/dso.ts dsoView) and sends { type: 'dso' } decisions back to the worker.
-import { END_YEAR, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
+import { END_YEAR, HYDRO, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
 import * as G from '../sim/dsoData.ts';
 import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
 import type { DsoAction } from '../sim/dso.ts';
@@ -86,16 +86,16 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-dso]'); if (!b || (b as HTMLButtonElement).disabled || !snap?.grid) return;
     const [kind, a, v] = b.dataset.dso!.split(':'); const g = snap.grid;
     if (kind === 'open') { open(a); return; }
-    if (kind === 'reinforce' || kind === 'tariff') {
+    if (kind === 'reinforce' || kind === 'tariff' || kind === 'rush' || kind === 'hydro') {
       if (armed !== b.dataset.dso) { arm(b.dataset.dso!); api.panels(snap, sel); return; }
-      arm(''); act(kind === 'reinforce' ? { type: 'reinforce', town: a } : { type: 'peakTariff', town: a }); return;
+      arm(''); act(kind === 'reinforce' ? { type: 'reinforce', town: a } : kind === 'rush' ? { type: 'rush', town: a } : kind === 'hydro' ? { type: 'hydro', town: a } : { type: 'peakTariff', town: a }); return;
     }
     const t = g.towns.find((x) => x.id === a);
     if (kind === 'tmw' && t) { act({ type: 'tender', town: a, mw: Math.max(0, t.tender.mw + Number(v)), ceiling: t.tender.ceiling }); return; }
     if (kind === 'tceil' && t) { const c = Math.min(1, Math.max(0.4, Math.round((t.tender.ceiling / LOCAL_MARKET.krPerMwSeason + Number(v)) * 10) / 10)); act({ type: 'tender', town: a, mw: t.tender.mw, ceiling: c * LOCAL_MARKET.krPerMwSeason }); return; }
   };
   $('panel').addEventListener('pointerdown', onPane); $('townpanel').addEventListener('pointerdown', onPane);
-  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="reinforce"], [data-dso^="tariff"]')) { arm(''); if (snap) api.panels(snap, sel); } });
+  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="reinforce"], [data-dso^="tariff"], [data-dso^="rush"], [data-dso^="hydro"]')) { arm(''); if (snap) api.panels(snap, sel); } });
 
   // ------------------------------------------------------------------ decision cards
   const deck = document.createElement('div'); deck.id = 'd-cards'; $('map').appendChild(deck);
@@ -104,12 +104,12 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const [id, key] = b.dataset.card!.split(':'); o.send({ type: 'dso', action: { type: 'answer', id: Number(id), choice: key } });
   });
   deck.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-  const KIND_ICON: Record<string, string> = { request: 'bolt', storm: 'wind', cold: 'temp' };
+  const KIND_ICON: Record<string, string> = { request: 'bolt', storm: 'wind', cold: 'temp', flood: 'drop' };
   const paintDeck = (s: Snapshot): void => {
     const g = s.grid!; const c = g.cards[0];
     const html = !c || g.bankrupt || s.finished ? '' : (() => {
       const left = Math.max(0, Math.ceil((c.until - s.hour) / 24));
-      const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${oddsBar(x.odds)}` : x.cost ? money(x.cost) : x.key === 'flexible' ? 'connects now, half the fee' : x.key === 'queue' ? `penalty ${money(G.QUEUE_PENALTY.krPerMwYear)} per MW a year` : 'no cost';
+      const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${x.cost ? `${money(x.cost)} · ` : ''}${oddsBar(x.odds)}` : x.cost ? money(x.cost) : x.key === 'flexible' ? 'connects now, half the fee' : x.key === 'queue' ? `penalty ${money(G.QUEUE_PENALTY.krPerMwYear)} per MW a year` : 'no cost';
       return `<div class="dcard k-${c.kind}"><div class="dch">${icon(KIND_ICON[c.kind] ?? 'bolt')}<b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em>+${g.cards.length - 1} more</em>` : ''}</div>
         <p>${esc(c.text)}</p>
         <div class="dco">${c.options.map((x) => `<button data-card="${c.id}:${x.key}" ${x.block ? 'disabled' : ''} title="${esc(x.about)}"><b>${esc(x.label)}</b><small>${line(x)}</small></button>`).join('')}</div>
@@ -164,6 +164,11 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const chips = `${snapT.marketOpen ? `<i class="mk" title="Local flexibility bought for this winter">local market · ${snapT.needMw.toFixed(1)} MW</i>` : ''}${snapT.activeNow ? '<i class="hot">flexibility called now</i>' : ''}`;
     const p = t.project;
     const proj = p ? `<div class="proj"><div class="kv"><span>New transformer, ready January ${p.readyYear}</span><b>${money(p.cost)}</b></div><div class="pbar"><i style="width:${(p.spent / p.cost * 100).toFixed(0)}%"></i></div></div>` : '';
+    const rush = (() => {
+      if (!p) return '';
+      const key = `rush:${t.id}`; const on = armed === key;
+      return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${p.rushBlock ? 'disabled' : ''} title="${esc(`Overtime and air freight: the transformer is ready a year sooner, in January ${p.readyYear - 1}. The extra ${money(p.rushCost)} is a cost, not grid value.`)}"><b>${on ? `${money(p.rushCost)}? Again` : 'Rush it'}</b><small>${p.rushBlock ? esc(p.rushBlock) : `${money(p.rushCost)} · ready ${p.readyYear - 1}`}</small></button>`;
+    })();
     const order = (() => {
       if (p) return '';
       const key = `reinforce:${t.id}`; const on = armed === key; const ready = s.year + 1 + G.REINFORCE.leadYears;
@@ -175,7 +180,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.peakTariffFrom || g.bankrupt ? 'disabled' : ''} title="${esc(`Charge households and firms more for power at the peak hour. The peak grows ${pct(G.PEAK_TARIFF.cut)} slower from January ${from}. Meters and billing cost ${money(t.peakTariffCost)} once.`)}"><b>${on ? `${money(t.peakTariffCost)}? Again` : 'Peak tariff'}</b><small>${t.peakTariffFrom ? `In use from ${t.peakTariffFrom}` : `${money(t.peakTariffCost)} · −${pct(G.PEAK_TARIFF.cut)} peak`}</small></button>`;
     })();
     const transformer = `<div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${t.demandMw.toFixed(0)} of ${t.limitMw.toFixed(0)} MW now</b></div>
-      ${capBar(t)}<div class="fine tline"><span>Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)}</span><span class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}" title="Wanted peak in three years against today's limit">${s.year + 3}: ${pct(t.outlook3)}</span></div>${proj}<div class="acts2${p ? ' one' : ''}">${order}${tariff}</div></div>`;
+      ${capBar(t)}<div class="fine tline"><span>Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)}</span><span class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}" title="Wanted peak in three years against today's limit">${s.year + 3}: ${pct(t.outlook3)}</span></div>${proj}<div class="acts2">${p ? rush : order}${tariff}</div></div>`;
     const list = t.requests.slice(0, 3);
     const queue = `<div class="card"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b>${mw(t.queueMw, 1)}</b></div>
       ${t.organicWaitMw > 0.05 ? `<div class="kv"><span>Homes and small firms</span><b>${mw(t.organicWaitMw, 1)}</b></div>` : ''}
@@ -191,7 +196,16 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       <div class="trow"><span title="The highest price you accept, per MW and season">Ceiling</span><span class="stepper"><button class="mini" data-dso="tceil:${t.id}:-0.1" ${t.tender.ceiling <= LOCAL_MARKET.krPerMwSeason * 0.4 + 1 ? 'disabled' : ''} aria-label="Lower">−</button><b>${money(t.tender.ceiling)}</b><button class="mini" data-dso="tceil:${t.id}:0.1" ${t.tender.ceiling >= LOCAL_MARKET.krPerMwSeason - 1 ? 'disabled' : ''} aria-label="Higher">+</button></span></div>
       <div class="fine">${over > 0.05 ? `Peak over the limit this year: about ${mw(over, 1)}. ` : ''}${tr ? `Last tender: ${won.toFixed(1)} of ${tr.needMw.toFixed(1)} MW won${won ? ` at ${money(paid)} a MW` : ''}.` : 'No tender here yet.'}</div></div>`
       : `<div class="card"><div class="ctitle"><span>${icon('handshake')}Local flexibility</span><b>not yet</b></div><div class="fine">Local markets open around ${REFORMS.local.baseYear}${s.year >= G.PILOT.fromYear ? ', or now with a pilot' : ''}. <button class="link" data-dso="open:regulator">Regulator</button></div></div>`;
-    return `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2>${steps}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Households and firms on the wires here">${Math.round(t.customers / 1000)}k customers</i>${chips}</span></div>${transformer}${queue}${flex}`;
+    const h = t.hydro;
+    const hydro = h ? (() => {
+      const key = `hydro:${t.id}`; const on = armed === key; const cost = h.mw * h.krPerMw;
+      const level = h.water < G.HYDRO_SUPPORT.dryBelow ? 'low' : h.water >= HYDRO.flood.wet ? 'brimming' : 'normal';
+      const state = h.now > 0 ? `${mw(h.now)} held off now` : h.booked && h.booked.year === s.year ? `${mw(h.booked.mw)} from November` : `reservoir ${level}`;
+      return `<div class="card hyd"><div class="ctitle"><span>${icon('drop')}Fjällkraft hydro</span><b>${state}</b></div>
+        <div class="hrow"><span class="fine">Their station near the dam runs at the evening peak, November to March. Booked MW count as room in January.${h.raised ? ' Substation raised above the floods.' : ''}</span>
+        <button class="order${on ? ' risk' : ''}" data-dso="${key}" ${h.block ? 'disabled' : ''} title="${esc(`Book ${h.mw} MW for the coming winter at ${money(h.krPerMw)} a MW, paid now as flexibility. The price follows the melt: dear after a dry one, when the water is worth more held back.`)}"><b>${on ? `${money(cost)}? Again` : `Book ${h.mw} MW`}</b><small>${h.block ? esc(h.block) : `${money(cost)} · this winter`}</small></button></div></div>`;
+    })() : '';
+    return `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2>${steps}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Households and firms on the wires here">${Math.round(t.customers / 1000)}k customers</i>${chips}</span></div>${transformer}${queue}${flex}${hydro}`;
   }
 
   // ------------------------------------------------------------------ sheets
