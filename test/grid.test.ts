@@ -20,7 +20,7 @@ test('grid seam: the operator decides tenders, their ceiling and reinforcements'
   const local = (s: Simulation) => s.tenders.filter((t) => t.market === 'local');
   assert.ok(local(base).length > 0, 'the scripted grid company tenders by 2026');
 
-  const silent: GridOperator = { orderReinforcement: () => undefined, tenderNeed: () => 0, tenderCeiling: () => 0 };
+  const silent: GridOperator = { ...scriptedGrid, orderReinforcement: () => undefined, tenderNeed: () => 0, tenderCeiling: () => 0 };
   const quiet = newGame(2, careful); quiet.grid = silent; runTo(quiet, 2026);
   assert.equal(local(quiet).length, 0, 'no need, no local tender');
   for (const t of quiet.towns) assert.equal(t.limitMw, t.spec.limitMw, `${t.spec.id} keeps its transformer`);

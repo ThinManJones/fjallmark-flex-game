@@ -6,6 +6,7 @@ import { boardGoals, perkText, type Goal, type Perk } from './goals.ts';
 import { prospect, type Care, type SiteAsset } from './prospects.ts';
 import { closeBonus, dress, salesEdge, visitsLeft } from './staff.ts';
 import { scriptedGrid, type GridOperator, type Role } from './grid.ts';
+import type { UtilityState } from './dso.ts';
 const SITE_ASSETS: SiteAsset[] = ['industry', 'freezer', 'heatpump', 'ev'];
 import type { AssetType, Effect, Incident, IncidentKind, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
 
@@ -216,6 +217,8 @@ export class Simulation {
   mapSeed = 0;
   /** Which side the player plays. Saves from before roles lack it and are FSP games. */
   role: Role = 'fsp';
+  /** The player's grid company in a DSO game (dso.ts); absent in FSP games. */
+  declare utility?: UtilityState;
   /** Who decides about the wires (see grid.ts). Not enumerable: it holds functions, and a saved game is rebuilt with the one its role needs. */
   declare grid: GridOperator;
   constructor(opts: { seed: number; companies: CompanyInit[]; varyReforms?: boolean; /** Newcomers that may replace fallen rivals from 2019 on. */ entrants?: EntrantSpec[]; role?: Role; grid?: GridOperator }) {
@@ -993,6 +996,7 @@ export class Simulation {
     this.fastReserve();
     this.winterReserve();
     this.localMarkets();
+    this.grid.hour?.(this);
 
     if (this.hourOfDay === 23) {
       this.dayEnd();
@@ -1352,6 +1356,7 @@ export class Simulation {
     if (this.month === 0 && this.year > D.START_YEAR) this.reviewCredit();
     if (this.month === 0) for (const id of D.RESEARCH_IDS) if (D.standardFrom(id) === this.year) this.say('world', `${D.RESEARCH[id].name} is now standard equipment: every company has it.`);
     if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. Capacity is up 30%.`); }
+    this.grid.monthStart?.(this);
     lateMonth(this, this.entrantPool, this.late, this.monthIndex, (text) => this.say('world', text));
     for (const c of this.companies) if (this.active(c) && c.bot) for (const a of c.bot(this, c)) this.act(c, a);
     for (const c of this.companies) if (this.active(c) && !c.bot) this.boardReview(c);
@@ -1478,7 +1483,7 @@ export class Simulation {
     const sum = { FM3: 0, FM4: 0 }; const design = { FM3: 0, FM4: 0 };
     for (const t of this.towns) {
       // The DSO stops connecting new load once the design peak passes the transformer limit by a margin (connection queue).
-      const grown = Math.min(t.spec.peakMw * Math.pow(1 + t.spec.growth, years), t.limitMw * D.DSO.connectionCapOverLimit);
+      const grown = Math.min(t.spec.peakMw * Math.pow(1 + t.spec.growth, years), this.grid.connectable(this, t));
       t.demandMw = grown * tf * PROFILE[this.hourOfDay] * weekend * (1 + 0.02 * this.rng.normal());
       sum[t.spec.zone] += t.demandMw; design[t.spec.zone] += grown;
       const loading = t.demandMw / t.limitMw;
@@ -1632,6 +1637,7 @@ export class Simulation {
       const offers = this.companies.filter((c) => this.active(c)).map((c) => ({ c, mw: this.localCapacity(c, t).mw, bid: c.bids.local[t.spec.id] }));
       const r = this.clear('local', t.spec.id, `Local flexibility tender in ${t.spec.name}`, t.needMw, this.grid.tenderCeiling(this, t), offers);
       t.alloc = r.alloc; t.paid = r.paid;
+      this.grid.flexPaid?.(this, t, Object.keys(r.alloc).reduce((n, id) => n + r.alloc[id] * (r.paid[id] ?? 0), 0));
     }
   }
   private localMarkets(): void {
@@ -1643,7 +1649,7 @@ export class Simulation {
         t.overloadHoursYear++; this.cur.overloadHours++;
         if (t.warnedYear !== this.year) { t.warnedYear = this.year; this.say('grid', `The transformer in ${t.spec.name} is overloaded at ${this.temp.toFixed(0)} °C.`); }
       }
-      if (!t.marketOpen) { if (overload > 0 && overload - this.callConditional(t, overload) > 0.05) { t.unservedHoursYear++; this.cur.unservedHours++; } continue; }
+      if (!t.marketOpen) { if (overload > 0) { const shed = overload - this.callConditional(t, overload); if (shed > 0.05) { t.unservedHoursYear++; this.cur.unservedHours++; this.grid.shed?.(this, t, shed); } } continue; }
       const parts = this.companies.filter((c) => this.active(c) && (t.alloc[c.id] ?? 0) > 0)
         .map((c) => { const cap = this.localCapacity(c, t); return { c, cap, alloc: Math.min(t.alloc[c.id], cap.mw) }; }).filter((p) => p.alloc > 0);
       const totalAlloc = parts.reduce((n, p) => n + p.alloc, 0);
@@ -1660,7 +1666,7 @@ export class Simulation {
           const miss = clamp((1 - p.cap.rel) * this.rng.next() * 2 * (this.has(p.c, 'forecasting') ? 0.5 : 1) * this.opsMiss(p.c), 0, 1); const bonus = this.opsBonus(p.c);
           const got = Math.min(want, t.budgetMwh[p.c.id] ?? 0) * (1 - miss);
           t.budgetMwh[p.c.id] = (t.budgetMwh[p.c.id] ?? 0) - got; delivered += got;
-          this.pay(p.c, 'local', got * price * p.cap.share * bonus);
+          this.pay(p.c, 'local', got * price * p.cap.share * bonus); this.grid.flexPaid?.(this, t, got * price);
           this.pay(p.c, 'penalties', -(want - got) * L.penaltyKrPerMwh);
           spread(p.c, p.cap.mw, got * price * p.cap.share * bonus - (want - got) * L.penaltyKrPerMwh);
           for (const a of D.ASSET_TYPES) if (p.c.holdings[t.spec.id][a] && p.c.assign[t.spec.id][a] === 'local') p.c.fatigue[a] += (this.has(p.c, 'forecasting') ? 0.5 : 1) * this.opsFatigue(p.c);
@@ -1668,7 +1674,7 @@ export class Simulation {
       }
       // The market goes first; conditional agreements cover what it could not.
       if (overload - delivered > 0.05) delivered += this.callConditional(t, overload - delivered);
-      if (overload - delivered > 0.05) { t.unservedHoursYear++; this.cur.unservedHours++; }
+      if (overload - delivered > 0.05) { t.unservedHoursYear++; this.cur.unservedHours++; this.grid.shed?.(this, t, overload - delivered); }
     }
   }
   /** The grid company's signal to conditional customers: unpaid curtailment, with a fine for every MWh that does not respond. Returns MW delivered. */
@@ -1808,6 +1814,7 @@ export class Simulation {
     this.cur.localMarkets = this.towns.filter((t) => t.marketOpen).length;
     this.stats.push(this.cur);
     for (const c of this.companies) { for (const k of Object.keys(c.ops.goodwill)) c.ops.goodwill[k] = Math.max(0, c.ops.goodwill[k] - D.OPS.request.goodwillDecayPerYear); c.cashAtYearEnd[this.year] = c.cash; for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) { const f = c.perf[t.id][a]; f.lastYear = f.thisYear; f.thisYear = 0; } }
+    this.grid.yearEnd?.(this);
     this.say('world', `${this.year} closes. Coldest hour ${this.cur.minTemp.toFixed(0)} °C, ${this.cur.overloadHours} transformer overload hours in the region.`);
     for (const t of this.towns) {
       const ready = t.reinforceYear ? undefined : this.grid.orderReinforcement(this, t);

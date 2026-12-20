@@ -1,6 +1,7 @@
 // Saving and restoring a running game. The simulation is plain data apart from its random generators,
 // the bots that run the rivals, and the town specs it points at; those are rebuilt from a fresh game.
-import { newGame } from './bots.ts';
+import { careful, newGame } from './bots.ts';
+import { playerGrid } from './dso.ts';
 import * as D from './data.ts';
 import { dress } from './staff.ts';
 import { Rng } from './rng.ts';
@@ -64,6 +65,8 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     }
     fresh.batteryModules = true;
   }
+  // In a grid company game the player runs the wires; the first FSP is the computer's.
+  if (fresh.role === 'dso') { fresh.grid = playerGrid; fresh.companies[0].bot = careful; }
   // The running year's statistics are the last entry of the list, the same object.
   const stats = target.stats as { year: number }[]; const cur = target.cur as { year: number } | undefined;
   if (stats?.length && cur && stats[stats.length - 1].year === cur.year) target.cur = stats[stats.length - 1];
