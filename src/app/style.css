@@ -11,7 +11,7 @@ html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper
 .speed { display: flex; gap: 2px; }
 button { font: inherit; color: var(--paper); background: #24332f; border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; cursor: pointer; }
 button:hover { border-color: var(--amber); }
-button.on { background: var(--amber); color: #1b1608; border-color: var(--amber); font-weight: 600; }
+button.on { background: var(--amber); color: #1b1608; border-color: var(--amber); }
 select { font: inherit; margin-top: 1px; color: var(--paper); background: #24332f; border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; width: 110px; padding: 2px 6px; }
 .spacer { flex: 1; }
 #feed { grid-area: feed; background: var(--ink-2); border-right: 1px solid var(--line); padding: 10px 12px; overflow: hidden; display: flex; flex-direction: column; }
