@@ -23,7 +23,7 @@ const TOPICS: Topic[] = [
     game: 'The grid companies around each town are your customers in the local flexibility market, and their transformers are what you relieve.' },
   { id: 'tso', group: 'The grid', title: 'System operator (TSO)', slug: 'transmission-system-operator',
     text: 'The transmission system operator runs the high-voltage backbone of the country and is responsible for keeping the whole system in balance. It buys reserves that can respond when frequency drifts or when a cold evening strains supply. It is the buyer in every balancing market.',
-    game: 'Riksnätet plays this role: it runs the winter peak reserve and the frequency containment reserve (FCR).' },
+    game: 'Riksnätet, the state grid company, plays this role: it runs the backbone on the map, the winter peak reserve and the frequency containment reserve (FCR). It makes no power itself: Fjällkraft\'s dam and reserve plants sell to it like everyone else.' },
   { id: 'transformer', group: 'The grid', title: 'Transformer loading', slug: 'distribution-transformer',
     text: 'A transformer steps voltage down on the way to customers and is rated for a certain power. Running above the rating heats it, shortens its life and in the end trips protection. Load is highest on cold weekday evenings, so a few hours a year decide whether a transformer is big enough.',
     game: 'The Grid loading lens on the map shows how hard each town\'s transformer has been working, and hours above its rating are counted as overload hours.' },

@@ -26,7 +26,7 @@ export function crisisLevel(monthIndex: number): number {
 /** What the world hears as the crisis moves. */
 export const CRISIS_NEWS: Record<number, string> = {
   [CRISIS.start]: 'Energy crisis looming: a dry summer has left the reservoirs low and gas on the continent costs three times last year. Prices in the south are the highest in a decade, and every reserve market is short.',
-  [CRISIS.peakFrom]: 'Energy crisis: wholesale power passes 3 kr per kWh on still evenings in the south. The government promises households support, the central bank raises its rate, and the system operator pays record prices for every megawatt that can hold the frequency. A failed delivery now costs dearly.',
+  [CRISIS.peakFrom]: 'Energy crisis: wholesale power passes 3 kr per kWh on still evenings in the south. The government promises households support, the central bank raises its rate, and Riksnätet, the national grid, pays record prices for every megawatt that can hold the frequency. A failed delivery now costs dearly.',
   [CRISIS.peakTo + 1]: 'A mild January and full gas stores on the continent: the energy crisis eases, and prices begin to fall back.',
   [CRISIS.end]: 'The energy crisis is over. Prices are back near their old level, and the country has learned what a flexible megawatt is worth.',
 };
