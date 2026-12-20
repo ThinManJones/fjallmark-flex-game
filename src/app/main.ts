@@ -4,6 +4,7 @@ import { MAP_SEED, carried, rememberMap, switchMap, type Carry } from './mapChoi
 import { randomMapNumber } from '../sim/world.ts';
 // The terrain picture is fetched or painted from the first moment, while the rest of the page starts up.
 import { loadTerrain } from './terrainLoad.ts';
+import { paintMapThumb } from './introMap.ts';
 import { salesEdge } from '../sim/staff.ts';
 loadTerrain();
 import { initTooltips } from './tooltip.ts'; initTooltips(); // every hover hint as a game plaque, never the browser's own
@@ -588,28 +589,39 @@ const NAME_IDEAS = ['Nordflex', 'Älvkraft Flex', 'Fjällflex', `${TOWNS[3].name
 let mapReady = false;
 /** Who runs the company in the run being started (from the title card). */
 let founder: Founder | undefined;
+/** What a difficulty changes, as four small plaques: green where it is kinder than the game as designed, red where it is harsher. */
+function terms(d: Difficulty): string {
+  const e = DIFFICULTY[d]; const base = DIFFICULTY.medium;
+  const pct = (m: number) => (m === 1 ? 'Standard' : `${m > 1 ? '+' : '−'}${Math.round(Math.abs(m - 1) * 100)}%`);
+  const tone = (better: boolean, same: boolean) => (same ? '' : better ? ' up' : ' down');
+  const credit = e.credit === 0 ? 'Standard' : `${e.credit > 0 ? '+' : '−'}${money(Math.abs(e.credit))}`;
+  const cell = (k: string, v: string, t: string) => `<div class="term${t}"><small>${k}</small><b>${v}</b></div>`;
+  return cell('Cash', money(e.cash), tone(e.cash > base.cash, e.cash === base.cash)) + cell('Credit', credit, tone(e.credit > 0, e.credit === 0))
+    + cell('Wages', pct(e.wages), tone(e.wages < 1, e.wages === 1)) + cell('Income', pct(e.income), tone(e.income > 1, e.income === 1));
+}
 /** Title card: shown while the map is painted and before every new run. The player names the company, and time stands still until Start. */
 function intro(): void {
   document.getElementById('intro')?.remove();
   const el = document.createElement('div'); el.id = 'intro'; const again = !!snap && mapReady && started; const saved = again ? undefined : storedSave();
-  const step = (ic: string, h: string, p: string) => `<li>${icon(ic)}<div><b>${h}</b><span>${p}</span></div></li>`;
+  const step = (ic: string, h: string, p: string) => `<div class="istep" title="${h}: ${p}"><span class="medal sm">${icon(ic)}</span><b>${h}</b></div>`;
   const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   const fp = founderPicker();
   // Two columns: the story and the game settings on the left, the company and its founder on the right.
   el.innerHTML = `<div class="sheet wide${saved ? ' returning' : ''}"><div class="ihead"><div class="mark">${icon('brand')}</div><small>A flexibility tycoon</small><h1>Fjällmark</h1></div>
     <div class="icols"><div class="ileft">
     <p>It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, with <span id="intro-cash">${money(DIFFICULTY[difficulty].cash)}</span> in the bank and until ${END_YEAR} to make it the most valuable in the region.</p>
-    <ul>${step('town', 'Find where the grid is strained', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</ul>
-    <div class="setup"><div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="medals">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="pickm${d === difficulty ? ' on' : ''}"><span class="medal">${medalSvg(MEDAL_ICONS[d])}</span><b>${DIFFICULTY[d].label}</b></button>`).join('')}</div><em id="intro-level">${DIFFICULTY[difficulty].about}</em></div>
-    <div class="level mapsel" role="radiogroup" aria-label="Map"><span>Map</span><div class="medals"><button type="button" role="radio" data-map="std" aria-checked="${!MAP_SEED}" class="pickm${MAP_SEED ? '' : ' on'}"><span class="medal">${medalSvg(MEDAL_ICONS.std)}</span><b>Fjällmark</b></button><button type="button" role="radio" data-map="rnd" aria-checked="${!!MAP_SEED}" class="pickm${MAP_SEED ? ' on' : ''}"><span class="medal">${medalSvg(MEDAL_ICONS.rnd)}</span><b>Random</b></button></div>
-      <em id="intro-map">${MAP_SEED ? `No. ${MAP_SEED} · <button type="button" class="link" id="intro-reroll">draw another</button>` : 'The same country every time.'}</em></div></div>
+    <div class="isteps">${step('town', 'Find strained towns', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</div>
+    <div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="medals">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="pickm${d === difficulty ? ' on' : ''}" title="${DIFFICULTY[d].label}: ${DIFFICULTY[d].about}"><span class="medal">${medalSvg(MEDAL_ICONS[d])}</span><b>${DIFFICULTY[d].label}</b></button>`).join('')}</div>
+      <div class="terms" id="intro-terms">${terms(difficulty)}</div></div>
+    <div class="level mapsel" role="radiogroup" aria-label="Map"><span>Map</span><div class="mrow"><div class="mpick"><button type="button" role="radio" data-map="std" aria-checked="${!MAP_SEED}" class="pickm${MAP_SEED ? '' : ' on'}"><span class="medal">${medalSvg(MEDAL_ICONS.std)}</span><b>Fjällmark</b></button><button type="button" role="radio" data-map="rnd" aria-checked="${!!MAP_SEED}" class="pickm${MAP_SEED ? ' on' : ''}"><span class="medal">${medalSvg(MEDAL_ICONS.rnd)}</span><b>Random</b></button></div>
+      <div class="mthumb"><canvas id="intro-thumb" aria-label="The map"></canvas><em id="intro-map">${MAP_SEED ? `Map no. ${MAP_SEED} · <button type="button" class="link" id="intro-reroll">draw another</button>` : 'The same country every time'}</em></div></div></div>
     </div><div class="iright">
     ${saved ? `<button id="intro-continue" class="continue"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${money(saved.meta.cash)} in the bank · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button><small class="saved-at">Saved ${savedAgo(saved.at)}. Or start a new company:</small>` : ''}
     <label class="name"><span>Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
     ${fp.html}
     ${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map of Fjällmark…</span></div>'}
     <button id="intro-go" class="${saved ? 'second' : ''}">Start the company</button>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div></div></div>`;
-  document.body.appendChild(el); fp.mount(el);
+  document.body.appendChild(el); fp.mount(el); paintMapThumb(el.querySelector<HTMLCanvasElement>('#intro-thumb')!);
   const input = el.querySelector<HTMLInputElement>('#intro-name')!;
   let replaceArmed = false;
   const go = (): void => {
@@ -621,7 +633,7 @@ function intro(): void {
     toast(`${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   let level: Difficulty = carried.level && carried.level in DIFFICULTY ? (carried.level as Difficulty) : difficulty;
-  el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-level')!.textContent = DIFFICULTY[level].about; const ic = el.querySelector<HTMLElement>('#intro-cash')!; ic.textContent = money(DIFFICULTY[level].cash); ic.classList.remove('bump'); void ic.offsetWidth; ic.classList.add('bump'); }));
+  el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-terms')!.innerHTML = terms(level); const ic = el.querySelector<HTMLElement>('#intro-cash')!; ic.textContent = money(DIFFICULTY[level].cash); ic.classList.remove('bump'); void ic.offsetWidth; ic.classList.add('bump'); }));
   el.querySelector('#intro-go')!.addEventListener('click', go);
   // A page holds one map: another map reloads the page, after saving the run in progress.
   const toMap = (n: number, extra: Carry = {}): void => { el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true)); const em = el.querySelector('#intro-map'); if (em) em.textContent = n ? 'Drawing a new map…' : 'Unrolling the map of Fjällmark…'; reloadTo(n, { name: input.value, level, ...extra }); };

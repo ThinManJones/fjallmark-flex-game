@@ -558,3 +558,24 @@ button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper);
 #team .hunts .hb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 4px; min-height: 52px; }
 #team .hunts .hb b { font-size: 13px; font-weight: 600; } #team .hunts .hb small { font-size: 11.5px; color: var(--muted); }
 #team .hunts .hb .rb.mini { position: static; width: 20px; height: 20px; }
+/* Title card, left column: three steps, difficulty with its terms, and the map with a painted picture. */
+#intro .pickm:hover:not(:disabled), #intro .pickm.on:hover:not(:disabled) { background: none; border: 0; }
+#intro .ileft { display: flex; flex-direction: column; gap: 14px; } #intro .ileft p { margin: 0; }
+#intro .ileft .level { width: 100%; margin: 0; } #intro .ileft .level em { min-height: 0; margin-top: 7px; text-align: left; }
+#intro .isteps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--card-line); border-bottom: 1px solid var(--card-line); }
+#intro .istep { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; cursor: default; } #intro .istep .medal { color: var(--amber); } #intro .istep .medal .ico { width: 17px; height: 17px; margin: 0; }
+#intro .istep b { font-size: 13.5px; font-weight: 600; color: var(--paper); line-height: 1.25; }
+#intro .terms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+#intro .term { padding: 5px 8px 6px; background: #0f1716; border: 1px solid var(--card-line); border-radius: 6px; text-align: center; }
+#intro .term small { display: block; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+#intro .term b { display: block; margin-top: 1px; font: 600 15px 'Fraunces', Georgia, serif; color: var(--paper); font-variant-numeric: tabular-nums; }
+#intro .term.up { border-color: #3f6a4a; } #intro .term.up b { color: #9ed39a; } #intro .term.down { border-color: #7a3e31; } #intro .term.down b { color: #f0a694; }
+#intro .mrow { display: flex; align-items: flex-start; gap: 14px; } #intro .mpick { display: flex; flex-direction: column; gap: 10px; flex: none; padding-top: 4px; }
+#intro .mthumb { flex: 1; min-width: 0; } #intro .mthumb em { margin-top: 6px; text-align: center; }
+#intro .mthumb canvas { display: block; width: 100%; aspect-ratio: 1780 / 1180; border-radius: 6px; background: radial-gradient(ellipse at 50% 45%, #2c4759, #16252a); border: 2px solid #6d5a2c; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #ffffff14, 0 6px 16px #0009; opacity: .55; transition: opacity .4s; }
+#intro .mthumb canvas.ready { opacity: 1; }
+#intro .isteps { padding: 9px 0; } #intro .istep { flex-direction: row; justify-content: center; gap: 8px; text-align: left; } #intro .istep .medal { flex: none; } #intro .istep .medal .ico { width: 18px; height: 18px; }
+#intro .mrow { align-items: center; } #intro .mthumb { flex: none; width: auto; display: flex; flex-direction: column; align-items: center; margin-left: auto; margin-right: auto; } #intro .mthumb canvas { width: auto; height: 136px; }
+#intro .mpick { flex-direction: column; }
+#intro .sheet.wide { padding: 22px 32px 22px; } #intro .sheet.wide .ihead { margin-bottom: 12px; }
+#intro .ileft { justify-content: space-between; }
