@@ -54,6 +54,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
       goals: goalViews(s, me), goalsDone: me.goalsDone?.length ?? 0, goalPerks: goalPerks(me), techLeader: me.techLeader, research: me.research, perf: me.perf, batteryResale: D.batteryResale(s.year), releaseFeeShare: D.RELEASE_FEE_SHARE, ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
     tenders: s.tenders, hydro: s.hydroView(me), winterCeiling: D.WINTER_RESERVE.krPerMwSeason, winterNeedMw: D.WINTER_RESERVE.mwBoughtByZone, research: s.researchView(me),
     result, events,
+    role: s.role,
     ending: me.acquiredBy ? { kind: 'sold', buyer: me.acquiredBy, price: me.soldFor } : s.finished ? { kind: 'finished' } : undefined,
   };
 }

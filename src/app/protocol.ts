@@ -2,6 +2,7 @@ import type { AssetType, Candidate, Difficulty, Founder, Incident, MarketingKind
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation, ReformView, ProspectView, PlotView, HydroView } from '../sim/sim.ts';
 import type { GoalView } from '../sim/goals.ts';
+import type { Role } from '../sim/grid.ts';
 export type { ReformView } from '../sim/sim.ts';
 export type { ProspectView as ProspectSnap } from '../sim/sim.ts';
 export type { Care } from '../sim/prospects.ts';
@@ -54,6 +55,8 @@ export interface TownSnap { /** The town's named customers, one per site, as the
 export interface CompanySnap { id: string; name: string; cash: number; mw: number; sites: number; batteries: number; staff: number; bankrupt: boolean; active: boolean; income12: number; /** Cash plus what contracts, batteries and orders would fetch, kr: the league table ranks by it. */ value: number; /** What the contracts, batteries and orders alone would fetch, kr. */ assetValue: number; startYear: number;
   /** Short of cash: the player can buy this rival for takeoverPrice (kr). */ distressed: boolean; /** All the buyer pays: owners' price plus debt taken on. */ takeoverPrice: number; ownersPrice: number; /** Sites and batteries on order, not yet working. */ orders: number; /** Name of the company that bought it; it no longer trades. */ acquiredBy?: string }
 export interface Snapshot {
+  /** Which side the player plays: the flexibility provider or the grid company. */
+  role: Role;
   /** The game stopped by itself because an event needs the player's decision. */
   autoPaused?: boolean;
   /** Set once the run is over for the player: the timeline ended, or the company was sold to a rival. (Bankruptcy has its own post-mortem.) */
