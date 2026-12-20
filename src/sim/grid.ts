@@ -17,6 +17,19 @@ export interface GridOperator {
   tenderNeed(sim: Simulation, t: TownState): number;
   /** The local tender's ceiling price in this town, kr per MW and season. */
   tenderCeiling(sim: Simulation, t: TownState): number;
+  /** The most peak load the town may have connected, MW. Load that wants to grow past it waits in the queue. */
+  connectable(sim: Simulation, t: TownState): number;
+  // The grid company's own books. The scripted grid company keeps none; the player's does (dso.ts).
+  /** Every hour, after the markets have run. */
+  hour?(sim: Simulation): void;
+  /** On the first of each month, after that month's tenders. */
+  monthStart?(sim: Simulation): void;
+  /** At the close of each year, before the towns' yearly counters are reset. */
+  yearEnd?(sim: Simulation): void;
+  /** Load that had to be cut in a town this hour, MW. */
+  shed?(sim: Simulation, t: TownState, mw: number): void;
+  /** Paid to flexibility providers in a town: a season's availability when the tender clears, or an hour's activation, kr. */
+  flexPaid?(sim: Simulation, t: TownState, kr: number): void;
 }
 
 /** The grid company of the FSP game: it reinforces a town after a winter with too many hours it could not serve,
@@ -25,4 +38,5 @@ export const scriptedGrid: GridOperator = {
   orderReinforcement: (sim, t) => (t.unservedHoursYear > D.DSO.reinforceAfterUnservedHours ? sim.year + 1 + D.DSO.reinforceLeadYears : undefined),
   tenderNeed: (sim, t) => (sim.reformOpen('local') && t.seasonMaxLoading > D.LOCAL_MARKET.openAboveLoading ? Math.max(1, (t.seasonMaxLoading - D.LOCAL_MARKET.openAboveLoading) * t.limitMw * 1.2) : 0),
   tenderCeiling: () => D.LOCAL_MARKET.krPerMwSeason,
+  connectable: (_sim, t) => t.limitMw * D.DSO.connectionCapOverLimit,
 };
