@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dsoAct, equity, newGridGame, playerGrid, queueMw } from '../src/sim/dso.ts';
+import { dsoAct, dsoLeague, equity, newGridGame, playerGrid, queueMw } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -48,4 +48,26 @@ test('dso: building everywhere at once on debt goes bankrupt; standing still lea
   assert.ok(r.utility!.bankrupt, 'the lenders stop it');
   const idle = newGridGame(1); until(idle, 2024);
   assert.ok(queueMw(idle, idle.utility!) > 20, 'customers wait when nobody builds or buys flexibility');
+});
+
+test('dso: paper requests never connect; real ones do and add load', () => {
+  const sim = newGridGame(5); until(sim, 2027);
+  const reqs = sim.utility!.requests;
+  assert.ok(reqs.length > 20);
+  assert.ok(reqs.every((q) => q.real || q.status !== 'connected'), 'paper never connects');
+  assert.ok(reqs.some((q) => !q.real && q.status === 'withdrawn'), 'paper withdraws');
+  assert.ok(reqs.some((q) => q.real && q.status === 'connected'), 'real customers get connected');
+});
+
+test('dso: a pilot opens local markets early; the league ranks you among five peers, bankrupt last', () => {
+  const sim = newGridGame(4); until(sim, 2016, 1);
+  assert.ok(!sim.reformOpen('local'));
+  assert.ok(dsoAct(sim, { type: 'pilot' })); assert.ok(sim.reformOpen('local')); assert.ok(!dsoAct(sim, { type: 'pilot' }));
+  until(sim, 2027);
+  const league = dsoLeague(sim);
+  assert.equal(league.length, 6); assert.equal(league.filter((r) => r.you).length, 1);
+  const r = newGridGame(1); until(r, 2012, 1);
+  for (const t of r.towns) dsoAct(r, { type: 'reinforce', town: t.spec.id });
+  until(r, 2027);
+  const l2 = dsoLeague(r); assert.ok(l2[l2.length - 1].you && l2[l2.length - 1].total === 0);
 });
