@@ -30,7 +30,7 @@ export function saveGame(sim: Simulation, difficulty: D.Difficulty = 'medium'): 
     else if (k === 'towns') state[k] = (v as Simulation['towns']).map(({ spec, ...t }) => ({ ...t, specId: spec.id }));
     else state[k] = v;
   }
-  const file: SaveFile = { version: SAVE_VERSION, meta: { name: me.name, difficulty, date: `${MONTHS[sim.month]} ${sim.year}`, year: sim.year, cash: me.cash, ...(sim.mapSeed ? { mapSeed: sim.mapSeed } : {}) }, state };
+  const file: SaveFile = { version: SAVE_VERSION, meta: { name: sim.utility?.name ?? me.name, difficulty, date: `${MONTHS[sim.month]} ${sim.year}`, year: sim.year, cash: sim.utility ? -sim.utility.debt : me.cash, ...(sim.mapSeed ? { mapSeed: sim.mapSeed } : {}), ...(sim.role === 'dso' ? { role: 'dso' as const } : {}) }, state };
   return JSON.stringify(file, replacer);
 }
 

@@ -47,7 +47,7 @@ export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { u
           <span class="tshare" title="Yours ${mine.toFixed(1)} MW · rivals ${rival.toFixed(1)} MW · unsigned ${t.freeMw.toFixed(1)} MW"><i class="me" style="width:${w(mine)}"></i><i class="rv" style="width:${w(rival)}"></i><i class="fr" style="width:${w(t.freeMw)}"></i></span>
           <span class="tm"><span>${badge}${mine > 0.05 ? `<b>${mine.toFixed(1)} MW</b> yours` : 'none yours'}${pend ? ` · ${pend} pending` : ''}</span><span>${t.freeMw.toFixed(1)} free</span></span></button>`;
       }).join('');
-      if (html !== last) { last = html; const top = list.scrollTop; list.innerHTML = html; list.scrollTop = top; }
+      if (html !== last || list.dataset.h) { delete list.dataset.h; last = html; const top = list.scrollTop; list.innerHTML = html; list.scrollTop = top; }
       for (const b of el.querySelectorAll<HTMLElement>('[data-sort]')) b.classList.toggle('on', b.dataset.sort === sort);
       const cap = el.querySelector<HTMLElement>('#sort-cap'); const lab = SORTS.find(([k]) => k === sort); if (cap && lab) cap.textContent = ({ value: 'By value', free: 'Most free', mine: 'Yours first', name: 'A to Z' } as Record<string, string>)[lab[0]] ?? lab[1];
     },
