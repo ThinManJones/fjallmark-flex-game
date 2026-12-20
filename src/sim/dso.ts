@@ -42,6 +42,8 @@ export interface DsoYear {
   queueMw: number;
   /** Wanted peak load in all towns at the start of the year, MW. */
   wantedMw: number;
+  /** Highest total load of the year, MW (what the subscription to Riksnätet is measured against). */
+  peakMw?: number;
 }
 
 export interface UtilityState {
@@ -241,7 +243,7 @@ export const playerGrid: GridOperator = {
       const r = rngOf(u); if (u.flexPush > 0 && r.next() < G.FLEX_LOBBY.counterChance) u.flexPush = Math.max(0, u.flexPush - G.FLEX_LOBBY.step); keepRng(u, r);
       u.flexReward = Math.min(G.FLEX_LOBBY.max, u.flexPush);
     }
-    u.books.push(y);
+    y.peakMw = u.peakMw; u.books.push(y);
     u.minutes = 0; u.peakMw = 0;
     const next = sim.year + 1;
     u.cur = newYear(sim, next);
@@ -316,15 +318,99 @@ export interface LeagueRow { name: string; you: boolean; value: number; bill: nu
  * multiple of the stake at the start), the average bill, minutes without power and the share of wanted load left waiting. */
 export function dsoLeague(sim: Simulation): LeagueRow[] {
   const u = sim.utility!; const P = G.PEERS; const b = u.books; const n = b.length || 1;
+  // Owners' value grows over the run, so part way through it the other companies are where they would be by then.
+  const done = Math.max(1 / 15, Math.min(1, b.length / (D.END_YEAR + 1 - D.START_YEAR)));
+  const PV = [1 + (P.value[0] - 1) * done, P.value[1] * done];
   const pts = (x: number, [mean, sd]: number[], lowerIsBetter: boolean): number => Math.round(Math.min(50, Math.max(0, 25 + P.pointsPerSpread * ((lowerIsBetter ? mean - x : x - mean) / sd))));
   const row = (name: string, you: boolean, value: number, bill: number, saidi: number, queue: number): LeagueRow => {
-    const points = { value: pts(value, P.value, false), bill: pts(bill, P.bill, true), saidi: pts(saidi, P.saidi, true), queue: pts(queue, P.queue, true) };
+    const points = { value: pts(value, PV, false), bill: pts(bill, P.bill, true), saidi: pts(saidi, P.saidi, true), queue: pts(queue, P.queue, true) };
     return { name, you, value, bill, saidi, queue, points, total: points.value + points.bill + points.saidi + points.queue };
   };
   const s = dsoScore(u);
   const mine = u.bankrupt ? { ...row(u.name, true, 0, s.billPerCustomer, s.saidi, 1), points: { value: 0, bill: 0, saidi: 0, queue: 0 }, total: 0 } : row(u.name, true, (s.equity + s.dividends) / u.startEquity, s.billPerCustomer, s.saidi, b.reduce((q, y) => q + (y.wantedMw ? y.queueMw / y.wantedMw : 0), 0) / n);
   const r = new Rng(sim.seed * 7727 + 3);
   const draw = ([mean, sd]: number[]): number => mean + sd * r.normal();
-  const peers = P.names.map((name) => row(name, false, draw(P.value), draw(P.bill), Math.max(40, draw(P.saidi)), Math.max(0, draw(P.queue))));
+  const peers = P.names.map((name) => row(name, false, 1 + (draw(P.value) - 1) * done, draw(P.bill), Math.max(40, draw(P.saidi)), Math.max(0, draw(P.queue))));
   return [mine, ...peers].sort((a, b2) => b2.total - a.total);
+}
+
+const REQUEST_KINDS: { min: number; name: string }[] = [
+  { min: 12, name: 'Data centre' }, { min: 12, name: 'Battery factory' }, { min: 12, name: 'Hydrogen plant' }, { min: 12, name: 'Steel works electrifies' },
+  { min: 6, name: 'Truck charging hub' }, { min: 6, name: 'Bus depot' }, { min: 6, name: 'District heating boiler' }, { min: 6, name: 'Paper mill electrifies' },
+  { min: 0, name: 'Cold store' }, { min: 0, name: 'Fish farm' }, { min: 0, name: 'Heat pump plant' }, { min: 0, name: 'Ferry charger' }, { min: 0, name: 'Greenhouses' },
+];
+/** A name for a big request, from its size and number: data only, so it never touches the game's luck. */
+export function requestKind(q: BigRequest): string {
+  const fit = REQUEST_KINDS.filter((k) => q.mw >= k.min && (k.min > 0 || q.mw < 6) && (k.min !== 6 || q.mw < 12));
+  return fit[(q.id * 7 + Math.round(q.mw * 10)) % fit.length].name;
+}
+
+export interface DsoTownView {
+  id: string; limitMw: number; demandMw: number;
+  /** Capacity promised (steady growth and big customers connected), what it really draws at the design peak this year, and what everyone asking would draw. MW. */
+  promisedMw: number; designMw: number; wantedMw: number;
+  /** How far the wanted peak will be past the limit in three years (1 = at the limit). */
+  outlook3: number;
+  /** What the January connection rule allows here: the limit times the connection share, plus secured flexibility. MW. */
+  roomMw: number; securedMw: number;
+  /** Waiting: steady growth not yet connected, and the big requests. */
+  queueMw: number; organicWaitMw: number;
+  requests: { id: number; name: string; mw: number; year: number }[];
+  /** Big customers connected here so far. */ connected: { id: number; name: string; mw: number; year: number }[];
+  tender: { mw: number; ceiling: number };
+  project?: { readyYear: number; cost: number; spent: number };
+  reinforceCost: number; customers: number; stress: number;
+  /** Why a new transformer cannot be ordered now ('' = it can). */
+  reinforceBlock: string;
+}
+export interface DsoView {
+  name: string; bankrupt: boolean;
+  debt: number; debtLimit: number; monthsOverLimit: number; rab: number; equity: number; startEquity: number; dividends: number;
+  crews: G.CrewLevel; tariffLevel: number; connectShare: number;
+  subscriptionMw: number; subscriptionNext: number; peakMw: number; lastPeakMw: number;
+  /** The yearly billing basis and the cap's parts at today's grid value. */
+  expected: number; wacc: number; interestRate: number;
+  /** What this year's billing basis is made of, kr per year: return on the grid, depreciation, running costs, Riksnätet passed through, last year's quality bonus, flexibility passed through and catching up on the last period. */
+  cap: { ret: number; dep: number; opex: number; sub: number; quality: number; flex: number; carry: number };
+  period: { start: number; end: number; billed: number; allowed: number; carry: number };
+  /** Approved flexibility costs pass through the cap from this year (the regulator's decision, known roughly in advance). */
+  flexPassYear: number; flexPasses: boolean; flexReward: number; flexPush: number; lobbyCost: number;
+  pilot: boolean; pilotBlock: string; localOpen: boolean;
+  cur: DsoYear; books: DsoYear[]; customers: number; queueMw: number;
+  towns: DsoTownView[]; league: LeagueRow[];
+}
+
+/** Everything the grid company player sees, as plain data for the screen. */
+export function dsoView(sim: Simulation): DsoView | undefined {
+  const u = sim.utility; if (!u) return undefined;
+  const last = u.books[u.books.length - 1];
+  const named = (q: BigRequest) => ({ id: q.id, name: requestKind(q), mw: q.mw, year: q.year });
+  const towns = sim.towns.map((t): DsoTownView => {
+    const id = t.spec.id; const p = u.projects.find((x) => x.town === id);
+    const ready = sim.year + 1 + G.REINFORCE.leadYears;
+    return {
+      id, limitMw: t.limitMw, demandMw: t.demandMw, promisedMw: promisedMw(u, id), designMw: designPeak(sim, u, t), wantedMw: wantedMw(t, sim.year, u),
+      outlook3: townOutlook(sim, u, t, 3), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), securedMw: u.secured[id] ?? 0,
+      queueMw: townQueue(sim, u, t), organicWaitMw: Math.max(0, organicMw(t, sim.year) - (u.organic[id] ?? 0)),
+      requests: waiting(u, id).sort((a, b) => a.year - b.year).map(named), connected: connectedReqs(u, id).map(named),
+      tender: u.tender[id] ?? { mw: 0, ceiling: D.LOCAL_MARKET.krPerMwSeason },
+      ...(p ? { project: { readyYear: p.readyYear, cost: p.cost, spent: p.spent } } : {}),
+      reinforceCost: G.reinforceCost(t.limitMw), customers: townCustomers(sim, t), stress: t.stress,
+      reinforceBlock: u.bankrupt ? 'Bankrupt' : t.reinforceYear ? `New transformer due ${t.reinforceYear}` : ready > D.END_YEAR + 1 ? 'Would not be ready before the end' : '',
+    };
+  });
+  const end = (G.PERIODS.find((y) => y > u.period.start) ?? D.END_YEAR + 1) - 1;
+  return {
+    name: u.name, bankrupt: u.bankrupt, debt: u.debt, debtLimit: debtLimit(u), monthsOverLimit: u.monthsOverLimit, rab: u.rab, equity: equity(u), startEquity: u.startEquity,
+    dividends: u.books.reduce((n, y) => n + y.dividend, 0) + u.cur.dividend,
+    crews: u.crews, tariffLevel: u.tariffLevel, connectShare: u.connectShare,
+    subscriptionMw: u.subscriptionMw, subscriptionNext: u.subscriptionNext, peakMw: u.peakMw, lastPeakMw: last?.peakMw ?? 0,
+    expected: u.expected, wacc: G.WACC[G.periodOf(sim.year)], interestRate: G.interestRate(sim.year),
+    cap: { ret: G.WACC[G.periodOf(sim.year)] * u.rab, dep: u.rab / G.GRID.lifeYears, opex: opexAllowance(sim, u), sub: u.subscriptionMw * 1000 * G.SUBSCRIPTION.krPerKwYear, quality: last?.quality ?? 0, flex: last && flexPasses(sim, u) ? last.flex : 0, carry: u.period.carry / 4 },
+    period: { ...u.period, end },
+    flexPassYear: Math.floor(u.flexPassFrom / 12), flexPasses: flexPasses(sim, u), flexReward: u.flexReward, flexPush: u.flexPush, lobbyCost: lobbyFlexCost(u),
+    pilot: u.pilot, pilotBlock: u.pilot ? 'Pilot running' : sim.reformOpen('local') ? 'Local markets are open' : sim.year < G.PILOT.fromYear ? `From ${G.PILOT.fromYear}` : u.bankrupt ? 'Bankrupt' : '',
+    localOpen: sim.reformOpen('local'),
+    cur: u.cur, books: u.books, customers: customers(sim), queueMw: queueMw(sim, u), towns, league: dsoLeague(sim),
+  };
 }

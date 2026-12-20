@@ -5,13 +5,16 @@ import { goalPerks, goalViews } from '../sim/goals.ts';
 import type { Action, Simulation } from '../sim/sim.ts';
 import type { MarketingSnap, SaveMessage, Snapshot, ToWorker } from './protocol.ts';
 import { loadGame, saveGame } from '../sim/save.ts';
+import { dsoAct, dsoView, newGridGame } from '../sim/dso.ts';
 
 let sim: Simulation | undefined; let seenIncident = 0; let seenOffer = 0; let seenOutcome = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
 /** Save state: the difficulty the run was started at, the month last saved, and whether the run has ended (its save is then dropped). */
 let difficulty: D.Difficulty = 'medium'; let savedMonth = -1; let ended = false; let keep = false;
+/** The clock stops: the timeline ended, the player's company was sold, or the grid company went bankrupt. */
+function over(s: Simulation): boolean { return s.finished || (s.utility ? s.utility.bankrupt : !!s.companies[0].acquiredBy); }
 function autosave(force = false): void {
-  if (!sim || !manual || !keep) return; const me = sim.companies[0];
-  if (sim.finished || me.bankrupt || me.acquiredBy) { if (!ended) { ended = true; postMessage({ save: null } satisfies SaveMessage); } return; }
+  if (!sim || !manual || !keep) return;
+  if (over(sim) || (!sim.utility && sim.companies[0].bankrupt)) { if (!ended) { ended = true; postMessage({ save: null } satisfies SaveMessage); } return; }
   const k = sim.year * 12 + sim.month; if (!force && k === savedMonth) return; savedMonth = k;
   postMessage({ save: saveGame(sim, difficulty) } satisfies SaveMessage);
 }
@@ -54,15 +57,16 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
       goals: goalViews(s, me), goalsDone: me.goalsDone?.length ?? 0, goalPerks: goalPerks(me), techLeader: me.techLeader, research: me.research, perf: me.perf, batteryResale: D.batteryResale(s.year), releaseFeeShare: D.RELEASE_FEE_SHARE, ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
     tenders: s.tenders, hydro: s.hydroView(me), winterCeiling: D.WINTER_RESERVE.krPerMwSeason, winterNeedMw: D.WINTER_RESERVE.mwBoughtByZone, research: s.researchView(me),
     result, events,
-    role: s.role,
-    ending: me.acquiredBy ? { kind: 'sold', buyer: me.acquiredBy, price: me.soldFor } : s.finished ? { kind: 'finished' } : undefined,
+    role: s.role, ...(s.utility ? { grid: dsoView(s) } : {}),
+    ending: s.utility ? (s.finished ? { kind: 'finished' } : undefined) : me.acquiredBy ? { kind: 'sold', buyer: me.acquiredBy, price: me.soldFor } : s.finished ? { kind: 'finished' } : undefined,
   };
 }
 
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
-  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; difficulty = m.difficulty ?? 'medium'; sim = newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, difficulty, m.mapSeed ?? 0, PLAYER_BOTS[m.strategy] ? undefined : m.founder); sent = 0; ended = false; savedMonth = -1; keep = !!m.keep; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
+  if (m.type === 'start') { manual = !PLAYER_BOTS[m.strategy]; difficulty = m.difficulty ?? 'medium'; sim = m.role === 'dso' ? newGridGame(m.seed, { name: m.name || undefined, mapSeed: m.mapSeed ?? 0 }) : newGame(m.seed, PLAYER_BOTS[m.strategy]?.bot, m.name || undefined, difficulty, m.mapSeed ?? 0, PLAYER_BOTS[m.strategy] ? undefined : m.founder); sent = 0; ended = false; savedMonth = -1; keep = !!m.keep; carry = 0; seenIncident = 0; seenOffer = 0; seenOutcome = 0; sim.step(); postMessage(snapshot(sim)); }
   else if (m.type === 'act') { if (sim && !sim.finished) { const ok = sim.act(sim.companies[0], m.action); seenOutcome = sim.companies[0].outcome?.id ?? seenOutcome; postMessage(snapshot(sim, { ok, action: m.action })); if (ok && speed <= 0) autosave(true); } }
+  else if (m.type === 'dso') { if (sim && !over(sim)) { const ok = dsoAct(sim, m.action); const snap = snapshot(sim); snap.dsoResult = { ok, action: m.action }; postMessage(snap); if (ok && speed <= 0) autosave(true); } }
   else if (m.type === 'load') {
     try {
       const r = loadGame(m.data); sim = r.sim; difficulty = r.meta.difficulty; manual = true; ended = false; keep = true; speed = 0; carry = 0;
@@ -80,19 +84,21 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
 
 setInterval(() => {
   const now = performance.now(); const dt = Math.min(0.25, (now - last) / 1000); last = now;
-  if (!sim || sim.finished || sim.companies[0].acquiredBy || speed <= 0) return;
+  if (!sim || over(sim) || speed <= 0) return;
   carry += speed * dt;
   const n = Math.min(Math.floor(carry), 1500); carry -= Math.floor(carry);
   if (n <= 0) return;
   // A new event that needs a decision stops the clock, so it cannot rush past at Month speed.
   let stopped = false;
-  for (let i = 0; i < n && !sim.finished && !sim.companies[0].acquiredBy; i++) {
+  for (let i = 0; i < n && !over(sim); i++) {
     sim.step();
     const inc = sim.companies[0].incidents; const newest = inc.length ? inc[inc.length - 1].id : 0;
     // A rival's offer to one of the player's customers stops the clock too.
     const offer = sim.companies[0].negotiations.reduce((m, x) => Math.max(m, x.id), 0);
     // So does a decision that the deadline took for the player.
     const out = sim.companies[0].outcome?.id ?? 0;
+    // The grid company stops at the two moments that need it: January (new requests, last year's books) and October (local tenders go out 1 November).
+    if (sim.utility && manual && sim.hourOfDay === 0 && sim.dayOfYear === MONTH_START[sim.month] && (sim.month === 9 ? sim.reformOpen('local') : sim.month === 0 && sim.year > D.START_YEAR)) { stopped = true; speed = 0; carry = 0; break; }
     if (manual && (newest > seenIncident || offer > seenOffer || out !== seenOutcome)) { seenIncident = Math.max(seenIncident, newest); seenOffer = Math.max(seenOffer, offer); seenOutcome = out; stopped = true; speed = 0; carry = 0; break; }
   }
   const snap = snapshot(sim); if (stopped) snap.autoPaused = true; postMessage(snap);

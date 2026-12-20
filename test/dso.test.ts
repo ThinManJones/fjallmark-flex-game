@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dsoAct, dsoLeague, equity, newGridGame, playerGrid, queueMw } from '../src/sim/dso.ts';
+import { dsoAct, dsoLeague, dsoView, equity, newGridGame, playerGrid, queueMw, requestKind } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -70,4 +70,17 @@ test('dso: a pilot opens local markets early; the league ranks you among five pe
   for (const t of r.towns) dsoAct(r, { type: 'reinforce', town: t.spec.id });
   until(r, 2027);
   const l2 = dsoLeague(r); assert.ok(l2[l2.length - 1].you && l2[l2.length - 1].total === 0);
+});
+
+test('dso: the player view covers every town, and the league is fair part way through a run', () => {
+  const sim = newGridGame(4); until(sim, 2016);
+  const v = dsoView(sim)!;
+  assert.equal(v.towns.length, 10); assert.equal(v.league.length, 6);
+  assert.ok(Math.abs(v.queueMw - v.towns.reduce((n, t) => n + t.queueMw, 0)) < 1e-6);
+  assert.ok(v.cap.ret > 0 && v.cap.opex > 0 && v.period.end === 2019);
+  // Four years in, the other companies have grown their value by about four fifteenths of a full run.
+  const peers = v.league.filter((r) => !r.you);
+  assert.ok(peers.every((r) => r.value < 1 + (G.PEERS.value[0] - 1) * 0.6), peers.map((r) => r.value).join());
+  for (const q of sim.utility!.requests) assert.ok(requestKind(q).length > 3);
+  assert.equal(dsoView(newGridGame(4, {}))!.towns.length, 10);
 });

@@ -3,6 +3,7 @@ export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/dat
 import type { Action, Ledger, Pending, Negotiation, ReformView, ProspectView, PlotView, HydroView } from '../sim/sim.ts';
 import type { GoalView } from '../sim/goals.ts';
 import type { Role } from '../sim/grid.ts';
+import type { DsoAction, DsoView } from '../sim/dso.ts';
 export type { ReformView } from '../sim/sim.ts';
 export type { ProspectView as ProspectSnap } from '../sim/sim.ts';
 export type { Care } from '../sim/prospects.ts';
@@ -57,6 +58,10 @@ export interface CompanySnap { id: string; name: string; cash: number; mw: numbe
 export interface Snapshot {
   /** Which side the player plays: the flexibility provider or the grid company. */
   role: Role;
+  /** The grid company as its player sees it (grid company games only). */
+  grid?: DsoView;
+  /** Set when this snapshot answers a grid company decision. */
+  dsoResult?: { ok: boolean; action: DsoAction };
   /** The game stopped by itself because an event needs the player's decision. */
   autoPaused?: boolean;
   /** Set once the run is over for the player: the timeline ended, or the company was sold to a rival. (Bankruptcy has its own post-mortem.) */
@@ -82,6 +87,6 @@ export interface Snapshot {
   result?: { ok: boolean; action: Action };
   events: { date: string; kind: string; text: string }[];
 }
-export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; /** Who runs the company, and their perk. */ founder?: Founder; difficulty?: Difficulty; /** Random map number; 0 or absent for the standard map. */ mapSeed?: number; /** The player started this run (not the game behind the title card), so it is saved. */ keep?: boolean } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** Restore a game from a save string; the worker answers with a snapshot, or with a SaveMessage whose error is set. */ { type: 'load'; data: string } | /** Ask for a save of the game now (the page is being hidden). */ { type: 'save' } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
+export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; /** Who runs the company, and their perk. */ founder?: Founder; difficulty?: Difficulty; /** Random map number; 0 or absent for the standard map. */ mapSeed?: number; /** The player started this run (not the game behind the title card), so it is saved. */ keep?: boolean; /** Which side to play; absent: the flexibility company. */ role?: Role } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** A decision of the grid company (grid company games only). */ { type: 'dso'; action: DsoAction } | /** Restore a game from a save string; the worker answers with a snapshot, or with a SaveMessage whose error is set. */ { type: 'load'; data: string } | /** Ask for a save of the game now (the page is being hidden). */ { type: 'save' } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
 /** Sent by the worker instead of a snapshot: a save of the running game to keep (null: forget the stored one, the run has ended). */
 export interface SaveMessage { save: string | null; error?: string }

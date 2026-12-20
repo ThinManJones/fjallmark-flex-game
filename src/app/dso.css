@@ -1,0 +1,70 @@
+/* The grid company game: what it hides of the flexibility company, and its own panes and sheets. */
+
+/* Each role sees its own top bar. */
+body:not(.role-dso) #topbar .dso { display: none; }
+body.role-dso #topbar .stat.cash, body.role-dso #topbar .stat.mw, body.role-dso #topbar .nav > button:not(.dso) { display: none; }
+body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #gohere, body.role-dso #floaters, body.role-dso #advisor, body.role-dso #dambadge, body.role-dso #menu #advisor-toggle, body.role-dso #menu #reports-btn, body.role-dso #menu #scores-btn, body.role-dso #guide-card, body.role-dso #guide-ring, body.role-dso #menu #guide-restart, body.role-dso #report, body.role-dso #summary { display: none !important; }
+#topbar .stat.dso b { display: inline-block; min-width: 84px; }
+
+/* The switch in the game menu. */
+#menu #dso-switch .sw { margin-left: auto; width: 28px; height: 16px; border-radius: 9px; background: #0d1514; box-shadow: inset 0 0 0 1px var(--card-line); position: relative; flex: none; }
+#menu #dso-switch .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: #6d7d75; transition: left .15s, background .15s; }
+#menu #dso-switch.on .sw { box-shadow: inset 0 0 0 1px var(--gold-dim); } #menu #dso-switch.on .sw::after { left: 15px; background: var(--amber); }
+#menu #dso-switch.on { background: none; color: var(--paper); }
+
+/* Title card. */
+#intro .p-dso, #intro .sheet:not(.dso) .dsobrief, #intro .sheet:not(.dso) .dsteps { display: none; }
+#intro .sheet.dso .p-fsp, #intro .sheet.dso .isteps:not(.dsteps), #intro .sheet.dso .ileft > .level:not(.mapsel), #intro .sheet.dso .founder { display: none; }
+#intro .sheet.dso .p-dso { display: block; }
+#intro .iright .rolesel { width: 100%; margin: 0 0 14px; }
+#intro .rolesel .medals { justify-content: flex-start; gap: 22px; }
+#intro .rolesel .pickm b { font-size: 13px; }
+#intro .dsobrief { display: grid; gap: 10px; margin: 0 0 16px; padding: 12px 14px; background: #0f1716; border: 1px solid var(--card-line); border-radius: 8px; }
+#intro .dsobrief b { display: block; font-size: 14px; font-weight: 600; color: var(--paper); } #intro .dsobrief span { display: block; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+/* Capacity bar: connected load, wanted load behind it, a notch at the transformer limit. */
+.capbar { position: relative; display: block; height: 8px; border-radius: 4px; background: #0d1514; box-shadow: inset 0 0 0 1px #2a3b37; }
+.capbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.capbar i.want { background: repeating-linear-gradient(135deg, #e2a94b55 0 3px, #e2a94b22 3px 6px); }
+.capbar i.prom { background: var(--green); } .capbar i.prom.warn { background: var(--amber); } .capbar i.prom.over { background: var(--red); }
+.capbar u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--paper); border-radius: 1px; }
+.side .card .capbar { margin: 4px 0 2px; }
+
+/* Company pane and town pane. */
+.side .qrow { display: grid; grid-template-columns: 92px 1fr 64px; align-items: center; gap: 8px; margin-top: 5px; font-size: 13.5px; } .side .qrow > span:first-child { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .side .qrow b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.side .trow, .modal .trow { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 6px; font-size: 14px; } .side .trow > span:first-child, .modal .trow > span:first-child { color: var(--muted); }
+.side .trow .stepper b, .modal .trow .stepper b { min-width: 72px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.modal .trow .stepper b { min-width: 112px; }
+.side .card .kv { font-size: 13.5px; } .side .card .kv small { color: #7f8f87; font-size: 12px; margin-left: 4px; }
+.side .proj { margin-top: 8px; } .side .proj .kv span { color: var(--paper); }
+.side button.order, .modal .dacts button { display: flex; flex-direction: column; align-items: center; gap: 1px; height: 46px; padding: 4px 10px; }
+.side button.order { margin-top: 9px; }
+.side button.order b, .modal .dacts button b { font-weight: 600; font-size: 14px; } .side button.order small, .modal .dacts button small { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.side button.order.risk, .modal .dacts button.risk { border-color: var(--amber); color: var(--amber); }
+.side button.order:disabled small, .modal .dacts button:disabled small { color: #a6b2ab; }
+.town-row.d .tv b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); } .town-row.d .tv b.neg { color: #e89a86; } .town-row.d .tv b.warnc { color: var(--amber); }
+.town-row.d .capbar { grid-column: 1 / -1; height: 4px; } .town-row.d .capbar u { top: -2px; bottom: -2px; }
+
+/* Sheets. */
+#d-net .sheet { width: min(940px, 96vw); } #d-co .sheet { width: min(900px, 96vw); } #d-reg .sheet { width: min(960px, 96vw); } #d-books .sheet { width: min(900px, 96vw); } #d-league .sheet { width: min(900px, 96vw); }
+.modal .sheet .lede { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 12px; max-width: 80ch; }
+.modal .sheet h3 { margin: 4px 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--amber); font-weight: 600; }
+.modal .fine { display: block; font-size: 13px; line-height: 1.45; }
+table.dtab { font-size: 14px; } table.dtab td { padding: 5px 0 5px 12px; } table.dtab th { padding: 4px 0 6px 12px; } table.dtab td.cb { width: 34%; } table.dtab.league th:nth-child(2), table.dtab.league td:nth-child(2) { text-align: left; } table.dtab .capbar { height: 8px; }
+table.dtab button.tlink { background: none; border: 0; padding: 0; color: var(--paper); font-weight: 600; cursor: pointer; } table.dtab button.tlink:hover { color: var(--amber); }
+table.dtab td.neg { color: #e89a86; } table.dtab td.pos { color: #9fd3a8; } table.dtab td.warnc { color: var(--amber); }
+table.dtab tr.now td { color: var(--muted); font-style: italic; } table.dtab tr.now small { font-size: 12px; }
+table.dtab.league td { vertical-align: middle; } table.dtab.league td span { display: block; } table.dtab.league td.tot { font: 400 20px 'Fraunces', Georgia, serif; color: var(--amber); }
+table.dtab.league tr.you td { color: var(--paper); background: #e2a94b14; } table.dtab.league tr.you td:nth-child(2) { color: var(--amber); font-weight: 600; }
+table.dtab .lp { display: block; height: 4px; margin: 3px 0 0 auto; width: 72px; border-radius: 2px; background: linear-gradient(90deg, var(--amber) calc(var(--p) * 100%), #2a3b37 0); }
+.modal .dgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 26px; }
+.modal .dgrid section { min-width: 0; } .modal .dgrid .kv { font-size: 14px; padding: 3px 0; } .modal .dgrid .kv.tot { border-top: 1px solid var(--card-line); margin-top: 4px; padding-top: 6px; } .modal .dgrid .kv.tot span { color: var(--paper); }
+.modal .dgrid .medals { display: flex; gap: 18px; } .modal .dgrid .pickm { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); } .modal .dgrid .pickm.on { color: var(--paper); } .modal .dgrid .pickm b { font-weight: 500; font-size: 13px; }
+.modal .dacts { display: grid; gap: 8px; margin-top: 10px; }
+.modal .pers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 16px; }
+.modal .pers .per { padding: 7px 10px; border: 1px solid var(--card-line); border-radius: 6px; background: #0f1716; } .modal .pers .per b { display: block; font-size: 14px; font-weight: 600; } .modal .pers .per small { font-size: 12px; color: var(--muted); }
+.modal .pers .per.now { border-color: var(--amber); background: #e2a94b14; } .modal .pers .per.now b { color: var(--amber); } .modal .pers .per.past { opacity: .7; }
+.modal .dfoot { margin-top: 14px; max-width: 420px; }
+.modal .foot { display: flex; justify-content: center; margin-top: 16px; } .modal .foot button.go { min-width: 200px; height: 40px; font-weight: 600; background: var(--amber); color: #1b1608; border-color: var(--amber); }
+#d-end .sheet { width: min(520px, 94vw); }
+.town-row.d { padding: 6px 9px 7px; }
