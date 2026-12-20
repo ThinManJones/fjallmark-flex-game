@@ -468,11 +468,11 @@ export interface Member { id: number; role: Role; level: Level; trait: Trait; /*
 export interface Candidate extends Omit<Member, 'sinceHour' | 'askedHour' | 'sour' | 'hired'> { /** One-off cost of hiring, kr. */ fee: number; /** Came with a company that was taken over, and waits until this hour. */ from?: string; untilHour?: number }
 /** The founder's background, picked on the title card (hand-run company only). Each is worth about the same: a small, steady edge. */
 export type Perk = 'seller' | 'trader' | 'frugal' | 'engineer';
-export const PERKS: Record<Perk, { label: string; about: string; close?: number; market?: number; wages?: number; goodwill?: number; dam?: number }> = {
-  seller: { label: 'Born seller', about: 'Your own visits win a yes more often (+8%).', close: 0.08 },
-  trader: { label: 'Old trader', about: 'Reserves, local markets and trading pay you 6% more.', market: 0.06 },
+export const PERKS: Record<Perk, { label: string; about: string; close?: number; /** Extra founder visits a month. */ signs?: number; /** Multiplier on signing fees. */ fees?: number; /** Extra share of tariff-savings income. */ tariff?: number; market?: number; wages?: number; goodwill?: number; dam?: number }> = {
+  seller: { label: 'Born seller', about: 'Your own visits win a yes more often, you make one extra visit a month, and customers sign for a quarter less in fees.', close: 0.1, signs: 1, fees: 0.75 },
+  trader: { label: 'Old trader', about: 'Reserves, local markets and trading pay you 5% more.', market: 0.05 },
   frugal: { label: 'Frugal', about: 'Every wage costs you 10% less.', wages: 0.9 },
-  engineer: { label: 'Grid engineer', about: 'The grid companies know you (15% goodwill in every town) and so does the dam chief.', goodwill: 0.15, dam: 30 },
+  engineer: { label: 'Grid engineer', about: 'Your tariff-savings service earns 10% more, and the grid companies and the dam chief start out knowing you.', tariff: 0.1, goodwill: 0.25, dam: 30 },
 };
 export const PERK_IDS = Object.keys(PERKS) as Perk[];
 /** Who runs the hand-run company: shown on the title card, in the town view and to rivals. */

@@ -13,9 +13,12 @@ const game = (perk?: D.Perk) => {
 test('founder perks: each gives its small edge, and a company without a founder is unchanged', () => {
   const plain = game(); const care = prospect('T04', 'industry', 0).care;
   const base = plain.sim.pitchOdds(plain.me, 'T04', 'industry', 0, care);
-  const sell = game('seller'); assert.ok(Math.abs(sell.sim.pitchOdds(sell.me, 'T04', 'industry', 0, care) - Math.min(D.PITCH.maxYes, base + 0.08)) < 1e-9, 'a born seller closes more often on their own visits');
+  const sell = game('seller'); assert.ok(Math.abs(sell.sim.pitchOdds(sell.me, 'T04', 'industry', 0, care) - Math.min(D.PITCH.maxYes, base + 0.1)) < 1e-9, 'a born seller closes more often on their own visits');
   const frugal = game('frugal'); assert.equal(frugal.me.wageFactor, plain.me.wageFactor * 0.9);
-  const trader = game('trader'); assert.ok(Math.abs(trader.sim.marketBonus(trader.me) - plain.sim.marketBonus(plain.me) - 0.06) < 1e-9);
-  const eng = game('engineer'); assert.equal(eng.me.ops.goodwill.T04, 0.15); assert.equal(eng.me.hydro?.goodwill, 30);
+  const trader = game('trader'); assert.ok(Math.abs(trader.sim.marketBonus(trader.me) - plain.sim.marketBonus(plain.me) - 0.05) < 1e-9); assert.equal(sell.sim.signCap(sell.me), plain.sim.signCap(plain.me) + 1, 'and one extra visit a month');
+  const eng = game('engineer'); assert.equal(eng.me.ops.goodwill.T04, 0.25); assert.equal(eng.me.hydro?.goodwill, 30);
+  assert.ok(Math.abs(sell.sim.feeFactor(sell.me) - plain.sim.feeFactor(plain.me) * 0.75) < 1e-9, 'a born seller pays a quarter less in signing fees');
+  const pay = (g: ReturnType<typeof game>) => { const before = g.me.cash; (g.sim as any).pay(g.me, 'tariff', 100_000); return g.me.cash - before; };
+  assert.ok(Math.abs(pay(eng) - pay(game()) * 1.1) < 1e-6, 'a grid engineer earns 10% more from tariff savings');
   assert.equal(plain.me.founder, undefined); assert.equal(plain.me.hydro, undefined);
 });

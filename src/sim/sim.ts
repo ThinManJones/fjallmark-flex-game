@@ -302,7 +302,7 @@ export class Simulation {
   /** How much portfolio the team can look after, in all-rounders. */
   opsCap(c: Company): number { return c.staff + c.team.reduce((n, m) => n + m.ops, 0); }
   /** Contracts the team can sign in a month. */
-  signCap(c: Company): number { return c.staff * D.FINANCE.recruitsPerStaffPerMonth + c.team.reduce((n, m) => n + m.signs, 0) + (c.perks?.signs ?? 0); }
+  signCap(c: Company): number { return c.staff * D.FINANCE.recruitsPerStaffPerMonth + c.team.reduce((n, m) => n + m.signs, 0) + (c.perks?.signs ?? 0) + (c.founder ? D.PERKS[c.founder.perk].signs ?? 0 : 0); }
   /** Extra income from tenders, reserves and trading thanks to market experts. */
   marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0) + (c.founder ? D.PERKS[c.founder.perk].market ?? 0 : 0); }
   /** What a signing fee or a lobbying round costs, as a share of the list price. */
@@ -411,7 +411,7 @@ export class Simulation {
   projects(c: Company): Project[] { return [c.research.active, c.research.also].filter((p): p is Project => !!p); }
   researchCostFor(c: Company, id: ResearchId): number { return Math.round((D.researchCost(id, this.year) * this.researchFactor(c)) / 1000) * 1000; }
   researchMonthsFor(c: Company, id: ResearchId): number { return Math.max(1, Math.round(D.RESEARCH[id].months * this.researchFactor(c) * 2) / 2); }
-  feeFactor(c: Company): number { return c.ease.fees * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
+  feeFactor(c: Company): number { return c.ease.fees * (c.founder ? D.PERKS[c.founder.perk].fees ?? 1 : 1) * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
   private salesOdds(c: Company): number { return salesEdge(c.team, D.TEAM.salesOdds, D.TEAM.salesOddsMax); }
   /** Visits the founders and all-rounders (and the board's perks) have left this month: what is not a sales person's own. */
   foundersLeft(c: Company): number {
@@ -997,7 +997,7 @@ export class Simulation {
 
   // A ledger from a save made before a key existed lacks it: start that key at zero.
   private book(c: Company, key: LedgerKey, amount: number): void { const l = (c.ledger[this.year] ??= emptyLedger()); l[key] = (l[key] ?? 0) + amount; }
-  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && (c.team.length || c.techLeader || c.founder?.perk === 'trader') && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
+  private pay(c: Company, key: LedgerKey, amount: number): void { if (amount > 0 && c.ease.income !== 1 && INCOME_KEYS.has(key)) amount *= c.ease.income; if (amount > 0 && key === 'tariff' && c.founder) amount *= 1 + (D.PERKS[c.founder.perk].tariff ?? 0); if (amount > 0 && (c.team.length || c.techLeader || c.founder?.perk === 'trader') && (key === 'winter' || key === 'fast' || key === 'local' || key === 'arbitrage')) amount *= 1 + this.marketBonus(c); c.cash += amount; this.book(c, key, amount); if (key === 'winter' || key === 'local') c.seasonIncome[key] += amount; }
   private attr(c: Company, townId: string, asset: AssetType, amount: number): void { c.perf[townId][asset].thisYear += amount; }
   private reliability(c: Company, asset: AssetType): number {
     const base = D.ASSETS[asset].reliability[this.has(c, 'metering') ? 1 : 0];
