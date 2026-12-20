@@ -587,3 +587,5 @@ button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper);
 #topbar #research-btn.busy { width: 150px; justify-content: flex-start; } #topbar #research-btn.busy .rlabel { flex: 1; min-width: 0; display: flex; }
 #topbar #research-btn.busy #r-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #intro button#intro-go { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; }
+/* Joined button rows overlap their borders by a pixel: the hovered one comes to the front so its gold rim shows on all four sides. */
+#topbar .speed button, .seg button { position: relative; } #topbar .speed button:hover, .seg button:hover { z-index: 2; }
