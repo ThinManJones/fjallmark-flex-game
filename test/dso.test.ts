@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dsoAct, dsoLeague, dsoView, equity, newGridGame, organicMw, playerGrid, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
+import { dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, hydroNow, organicMw, playerGrid, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -134,7 +134,7 @@ test('dso: a peak tariff cuts the town peak from next year; waiting load is fine
   assert.equal(u.debt - debt, G.PEAK_TARIFF.krPerMwLimit * t.limitMw);
   assert.equal(organicMw(t, 2013, u), organicMw(t, 2013));
   assert.ok(Math.abs(organicMw(t, 2014, u) - organicMw(t, 2014) * (1 - G.PEAK_TARIFF.cut)) < 1e-9);
-  until(sim, 2016);
+  until(sim, 2019);
   for (const y of u.books.slice(1)) assert.ok(Math.abs((y.penalty ?? 0) - y.queueMw * G.QUEUE_PENALTY.krPerMwYear) < 1, `${y.year} penalty`);
   assert.ok(u.books.some((y) => (y.penalty ?? 0) > 0), 'standing still costs money');
 });
@@ -153,4 +153,39 @@ test('dso: storms and cold snaps ask for a decision; a save from before cards pl
   assert.deepEqual(b.utility!.cards, []); assert.deepEqual(b.utility!.peakTariff, {});
   until(b, 2015); assert.equal(b.utility!.books.length, 3);
   upgradeUtility(b.utility!);
+});
+
+test('dso: Fjällkraft hydro near the dam is priced by the melt, counts as room and holds load off in winter', () => {
+  const sim = newGridGame(3); const u = sim.utility!; until(sim, 2014, 6);
+  const near = damTowns(sim); assert.equal(near.length, G.HYDRO_SUPPORT.towns);
+  const far = sim.towns.find((t) => !near.includes(t.spec.id))!.spec.id;
+  assert.ok(!dsoAct(sim, { type: 'hydro', town: far }), 'only towns near the dam');
+  const view = dsoView(sim)!; const tv = view.towns.find((t) => t.id === near[0])!;
+  assert.ok(tv.hydro && tv.hydro.mw > 0 && !tv.hydro.block); assert.ok(!view.towns.find((t) => t.id === far)!.hydro);
+  const w = sim.waterOf(2014); const H = G.HYDRO_SUPPORT;
+  assert.equal(tv.hydro.krPerMw, Math.round((H.wetKrPerMw + (H.dryKrPerMw - H.wetKrPerMw) * (1 - w)) / 1000) * 1000);
+  const flex = u.cur.flex;
+  assert.ok(dsoAct(sim, { type: 'hydro', town: near[0] })); assert.ok(!dsoAct(sim, { type: 'hydro', town: near[0] }), 'once a winter');
+  assert.equal(u.cur.flex - flex, tv.hydro.mw * tv.hydro.krPerMw);
+  assert.equal(hydroNow(sim, u, near[0]), 0, 'not before November');
+  until(sim, 2014, 11); assert.equal(hydroNow(sim, u, near[0]), tv.hydro.mw); assert.ok((u.secured[near[0]] ?? 0) >= tv.hydro.mw, 'room next January');
+  until(sim, 2015, 2); assert.equal(hydroNow(sim, u, near[0]), tv.hydro.mw, 'through March');
+  until(sim, 2015, 3); assert.equal(hydroNow(sim, u, near[0]), 0);
+});
+
+test('dso: a wet melt brings a flood card near the dam; raising the switchgear keeps a town safe; a rush makes a transformer a year sooner', () => {
+  let sim: Simulation | undefined;
+  for (let seed = 1; seed < 30 && !sim; seed++) { const s = newGridGame(seed); for (let y = 2012; y <= 2018; y++) if (s.waterOf(y) >= 0.72) { until(s, y, 4); sim = s; break; } }
+  assert.ok(sim, 'a seed with a wet year'); const u = sim.utility!;
+  const c = u.cards.find((x) => x.kind === 'flood'); assert.ok(c, 'a flood card in May');
+  assert.ok(damTowns(sim).includes(c.town));
+  const wait = c.options.find((o) => o.key === 'wait')!; assert.ok(wait.odds! >= 0.4 && wait.odds! <= 0.75);
+  assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: 'raise' })); assert.ok(u.raised[c.town]);
+  const t = sim.towns.find((x) => x.spec.id === 'T05')!;
+  assert.ok(dsoAct(sim, { type: 'reinforce', town: 'T05' }));
+  const p = u.projects.find((x) => x.town === 'T05')!; const ready = p.readyYear;
+  assert.ok(dsoAct(sim, { type: 'rush', town: 'T05' })); assert.ok(!dsoAct(sim, { type: 'rush', town: 'T05' }), 'once');
+  assert.equal(p.readyYear, ready - 1); assert.equal(t.reinforceYear, ready - 1);
+  const rab = u.rab; until(sim, ready - 1, 1);
+  assert.ok(u.rab >= rab + p.cost - 1, 'it joins the grid a year sooner, fully paid'); assert.ok(!u.projects.includes(p));
 });

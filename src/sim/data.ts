@@ -191,6 +191,11 @@ export const HYDRO = {
    * and the chief asks once a season for help soaking up the surplus (pay per MW of flexible loads and batteries, at least min;
    * goodwill up; the customers are called extra hours). */
   flood: { wet: 0.72, months: [4, 5] as number[], tradeBoost: 2, damBonus: 40_000, call: { from: 20, krPerMw: 12_000, min: 20_000, goodwill: 10, fatigue: 8 } },
+  /** Dry winter: after a melt below `below`, the reservoir is short all winter. From December to February the chief asks once a
+   * winter for help saving water: hold flexible loads (industry, freezers, heat pumps, chargers) back at the morning and evening
+   * peaks so the turbines can run less. Batteries do not count: they only move energy, the dam still has to make it. Pay per MW
+   * of those loads (at least min), goodwill up, and the customers are called extra hours. */
+  dry: { below: 0.35, months: [11, 0, 1] as number[], call: { from: 20, krPerMw: 10_000, min: 25_000, goodwill: 10, fatigue: 8 } },
   chief: 'Ingrid Wallén',
 };
 export const MARKETING_EFFECT = { loyalOffers: 0.35, loyalTalk: 0.25, brandFees: 0.7, brandTests: 0.5, partnerGoodwill: 0.35, doorsSigns: 4 };

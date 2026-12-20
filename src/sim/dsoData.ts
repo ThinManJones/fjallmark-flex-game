@@ -118,3 +118,13 @@ export const COLD = { spotKrPerMwh: 9_000, days: 3, hotFailChance: 0.2, failHour
 export const PEAK_TARIFF = { krPerMwLimit: 150_000, cut: 0.08 };
 /** The regulator's penalty for slow connections, per MW waiting at the start of a year. */
 export const QUEUE_PENALTY = { krPerMwYear: 600_000 };
+/** Fjällkraft's small hydro stations near the dam can run at the evening peak and hold load off the towns closest to the dam.
+ * After the spring melt (June to October) the grid company may book this for the coming winter (November to March), paid up
+ * front as flexibility. How much is on offer and its price follow the water: cheap after a wet melt, dear and half as much after
+ * a dry one (the water is worth more held back). Booked MW count as room for new connections next January. */
+export const HYDRO_SUPPORT = { towns: 3, shareOfLimit: 0.2, dryBelow: 0.35, dryShare: 0.5, wetKrPerMw: 150_000, dryKrPerMw: 450_000, fromMonth: 5, lastMonth: 9 };
+/** Spring flood: after a wet melt the river rises toward a substation near the dam in May. Sandbags make a flood unlikely;
+ * raising the switchgear keeps that town safe for good; waiting risks a day in the dark and a big repair. */
+export const FLOOD = { days: 10, sandbagsKr: 2_000_000, sandbagChance: 0.1, raiseKr: 10_000_000, chance: [0.25, 0.6] as [number, number], hours: 24, repairKr: 20_000_000 };
+/** Rushing a transformer on order: overtime and air freight, an extra share of its price that the regulator does not count as grid. Once per project, a year sooner. */
+export const RUSH = { share: 0.1 };

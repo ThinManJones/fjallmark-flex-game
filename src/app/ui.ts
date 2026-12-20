@@ -30,6 +30,7 @@ export const ICONS: Record<string, string> = {
   lensPotential: '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="2 3"/>',
   lensValue: '<path d="M12 21s-7-5.5-7-11a7 7 0 0114 0c0 5.5-7 11-7 11z"/><path d="M12 7v6M9.5 9h4a1.5 1.5 0 010 3h-3"/>',
   lensContracts: '<path d="M5 21V4M5 5h11l-2 3.5 2 3.500H5"/>',
+  drop: '<path d="M12 3c3.6 4.6 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.4-6.4 6-11z"/><path d="M8.2 15.2c1.3.9 2.5.9 3.8 0s2.5-.9 3.8 0"/>',
   temp: '<path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z"/><path d="M12 11v5"/>',
   wind: '<path d="M3 9h10a3 3 0 10-3-3M3 14h15a3 3 0 11-3 3M3 19h6"/>',
   bolt: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',

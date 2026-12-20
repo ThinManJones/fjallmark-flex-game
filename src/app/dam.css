@@ -96,3 +96,6 @@
 #dam .medal .dot { position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; transform: rotate(45deg); background: radial-gradient(circle at 35% 35%, #fff9, #8fc9e6 45%, #0008 120%); box-shadow: 0 0 6px #8fc9e6; }
 /* The title row is as tall as the medallions, so the chief's bubble never runs under them. */
 #dam .sheet > h2 { min-height: 40px; display: flex; align-items: center; margin-bottom: 12px; padding-right: 120px; }
+/* Dry winter: the same strip as the flood, in frost and low water. */
+#dam .yflood.dry .wave { background: radial-gradient(circle at 50% 140%, #c9b48f 0 28%, #6e7f86 29% 40%, #1b2a33 41%); border-color: #b9c6cc; }
+#dam .yflood.dry.on { box-shadow: 0 0 14px #b9c6cc44; }
