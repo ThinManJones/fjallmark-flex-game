@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
+import { dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -222,6 +222,17 @@ test('dso: everyday matters do what they say', () => {
     }
   }
   assert.equal(done.size, 8, [...done].join());
+});
+
+test('dso: easy starts with more loan room and a kinder regulator, hard with less; the level is saved', () => {
+  const [easy, medium, hard] = (['easy', 'medium', 'hard'] as const).map((level) => { const sim = newGridGame(3, { level }); until(sim, 2014); return sim; });
+  const room = (s: Simulation) => debtLimit(s.utility!) - s.utility!.debt;
+  assert.ok(room(easy) > room(medium) && room(medium) > room(hard) && room(hard) > 0);
+  const v = (s: Simulation) => dsoView(s)!; assert.ok(v(easy).wacc > v(medium).wacc && v(medium).wacc > v(hard).wacc);
+  const plain = newGridGame(3); until(plain, 2014); assert.deepEqual(plain.utility, medium.utility, 'medium is the default');
+  for (const [s, k] of [[easy, 0.5], [hard, 1.5]] as const) for (const y of s.utility!.books) assert.ok(Math.abs((y.penalty ?? 0) - y.queueMw * G.QUEUE_PENALTY.krPerMwYear * k) < 1);
+  const { sim: b, meta } = loadGame(saveGame(hard, 'hard')); assert.equal(meta.difficulty, 'hard'); assert.equal(dsoView(b)!.level, 'hard');
+  assert.ok(dsoLeague(easy).filter((r) => !r.you).every((r, i) => r.value > dsoLeague(hard).filter((x) => !x.you).find((x) => x.name === r.name)!.value));
 });
 
 test('dso: storms never reach a town with buried lines', () => {

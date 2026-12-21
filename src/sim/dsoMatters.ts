@@ -5,6 +5,7 @@ export interface MatterTown {
   name: string; limitMw: number; customers: number;
   /** A neighbouring grid company's name. */ neighbour: string;
   /** MW on offer (spare connections), and kr for a new transformer here. */ mw: number; transformerKr: number;
+  /** What repairs and crews cost here, against medium difficulty. */ price: number;
 }
 /** What an answer does: nothing, unless it names an effect. With odds, `fail` is what happens when they go against you. */
 export interface MatterOption {
@@ -26,6 +27,9 @@ export interface MatterSpec {
 
 const M = 1e6;
 const thousand = (n: number): string => (n < 1500 ? 'a thousand' : `${Math.round(n / 1000)} thousand`);
+/** A repair price at this difficulty, kr, and as text. */
+const at = (t: MatterTown, mkr: number): number => mkr * M * t.price;
+const say = (t: MatterTown, mkr: number): string => `${Number((mkr * t.price).toFixed(1))} Mkr`;
 const ANY = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 export const MATTERS: Record<string, MatterSpec> = {
@@ -33,22 +37,22 @@ export const MATTERS: Record<string, MatterSpec> = {
     months: [3, 4, 5, 6, 7, 8], every: 3, icon: 'wrench', fallback: 'slow',
     title: (t) => `Cable cut, ${t.name}`,
     text: (t) => `An excavator has gone straight through a main cable in ${t.name}. ${thousand(t.customers * 0.15).replace(/^./, (c) => c.toUpperCase())} customers are without power.`,
-    options: () => [
-      { key: 'rush', label: 'Repair through the night', cost: 2 * M, out: { share: 0.15, hours: 3 }, about: 'Two crews and a hired cable splicer. Everyone has power again in about 3 hours.', done: 'The cable is spliced in 3 hours.' },
-      { key: 'slow', label: 'Repair by daylight', cost: 0.4 * M, out: { share: 0.15, hours: 11 }, about: 'The usual crew starts in the morning. The power is back after about 11 hours, and the minutes count in the regulator\'s yearly reckoning.', done: 'The cable is spliced after 11 hours.' },
+    options: (t) => [
+      { key: 'rush', label: 'Repair through the night', cost: at(t, 2), out: { share: 0.15, hours: 3 }, about: 'Two crews and a hired cable splicer. Everyone has power again in about 3 hours.', done: 'The cable is spliced in 3 hours.' },
+      { key: 'slow', label: 'Repair by daylight', cost: at(t, 0.4), out: { share: 0.15, hours: 11 }, about: 'The usual crew starts in the morning. The power is back after about 11 hours, and the minutes count in the regulator\'s yearly reckoning.', done: 'The cable is spliced after 11 hours.' },
     ],
   },
   switchgear: {
     months: ANY, every: 3, icon: 'gear', fallback: 'wait',
     title: (t) => `Worn switchgear, ${t.name}`,
     text: (t) => `Inspectors have found cracked insulation in the substation in ${t.name}. If it gives way, more than half the town goes dark.`,
-    options: () => {
-      const fail = { share: 0.6, hours: 10, repairKr: 8 * M };
+    options: (t) => {
+      const fail = { share: 0.6, hours: 10, repairKr: at(t, 8) };
       const news = 'The switchgear fails. More than half the town is dark for 10 hours.';
       return [
-        { key: 'fix', label: 'Replace it', cost: 5 * M, about: 'New switchgear. The problem is gone.', done: 'New switchgear is in place.' },
-        { key: 'patch', label: 'Patch it', cost: 1.5 * M, odds: 0.85, about: 'Fresh insulation over the cracks. If it fails anyway, the town is dark for 10 hours and the repair costs 8 Mkr.', done: 'The patched switchgear holds.', fail: { ...fail, news } },
-        { key: 'wait', label: 'Leave it', cost: 0, odds: 0.55, about: 'It has held for thirty years. If it fails, the town is dark for 10 hours and the repair costs 8 Mkr.', done: 'The old switchgear holds.', fail: { ...fail, news } },
+        { key: 'fix', label: 'Replace it', cost: at(t, 5), about: 'New switchgear. The problem is gone.', done: 'New switchgear is in place.' },
+        { key: 'patch', label: 'Patch it', cost: at(t, 1.5), odds: 0.85, about: `Fresh insulation over the cracks. If it fails anyway, the town is dark for 10 hours and the repair costs ${say(t, 8)}.`, done: 'The patched switchgear holds.', fail: { ...fail, news } },
+        { key: 'wait', label: 'Leave it', cost: 0, odds: 0.55, about: `It has held for thirty years. If it fails, the town is dark for 10 hours and the repair costs ${say(t, 8)}.`, done: 'The old switchgear holds.', fail: { ...fail, news } },
       ];
     },
   },
@@ -56,18 +60,18 @@ export const MATTERS: Record<string, MatterSpec> = {
     months: [6, 7, 8], every: 3, icon: 'wind', fallback: 'wait',
     title: (t) => `Leaning spruces, ${t.name}`,
     text: (t) => `After weeks of rain the forest outside ${t.name} is leaning over your lines. The autumn winds are not far off.`,
-    options: () => [
-      { key: 'fell', label: 'Clear the lines', cost: 3 * M, about: 'Widen the line corridor before the autumn. Nothing will fall on it this year.', done: 'The line corridor is cleared.' },
-      { key: 'wait', label: 'Leave the forest', cost: 0, odds: 0.6, about: 'If the trees come down, two in five homes are dark for 8 hours and the repair costs 3 Mkr.', done: 'The spruces are still standing.', fail: { share: 0.4, hours: 8, repairKr: 3 * M, news: 'The spruces come down over the lines. Two in five homes are dark for 8 hours.' } },
+    options: (t) => [
+      { key: 'fell', label: 'Clear the lines', cost: at(t, 3), about: 'Widen the line corridor before the autumn. Nothing will fall on it this year.', done: 'The line corridor is cleared.' },
+      { key: 'wait', label: 'Leave the forest', cost: 0, odds: 0.6, about: `If the trees come down, two in five homes are dark for 8 hours and the repair costs ${say(t, 3)}.`, done: 'The spruces are still standing.', fail: { share: 0.4, hours: 8, repairKr: at(t, 3), news: 'The spruces come down over the lines. Two in five homes are dark for 8 hours.' } },
     ],
   },
   race: {
     months: [0, 1, 2], every: 4, icon: 'news', fallback: 'wait',
     title: (t) => `Ski race, ${t.name}`,
     text: (t) => `The big ski race in ${t.name} is on live television this weekend. If the floodlights go out, the whole country sees it.`,
-    options: () => [
-      { key: 'generators', label: 'Hire backup power', cost: 1.2 * M, about: 'Mobile generators by the finish line. The race goes ahead whatever happens.', done: 'The race goes off without a flicker.' },
-      { key: 'wait', label: 'Trust the grid', cost: 0, odds: 0.8, about: 'If the overload trips the grid, the town is dark for 2 hours and the organisers want 4 Mkr.', done: 'The race goes off without a flicker.', fail: { share: 1, hours: 2, repairKr: 4 * M, news: 'The floodlights go out on live television. The town is dark for 2 hours and the organisers want 4 Mkr.' } },
+    options: (t) => [
+      { key: 'generators', label: 'Hire backup power', cost: at(t, 1.2), about: 'Mobile generators by the finish line. The race goes ahead whatever happens.', done: 'The race goes off without a flicker.' },
+      { key: 'wait', label: 'Trust the grid', cost: 0, odds: 0.8, about: `If the overload trips the grid, the town is dark for 2 hours and the organisers want ${say(t, 4)}.`, done: 'The race goes off without a flicker.', fail: { share: 1, hours: 2, repairKr: at(t, 4), news: `The floodlights go out on live television. The town is dark for 2 hours and the organisers want ${say(t, 4)}.` } },
     ],
   },
   bury: {
@@ -93,7 +97,7 @@ export const MATTERS: Record<string, MatterSpec> = {
     title: () => 'Neighbours in trouble',
     text: (t) => `A storm has hit ${t.neighbour}, and they ask to borrow half your crews for a week. The weather is unsettled at home too, most of all around ${t.name}.`,
     options: (t) => [
-      { key: 'lend', label: 'Lend the crews', cost: 0, pays: 3 * M, odds: 0.75, about: `${t.neighbour} pays 3 Mkr. If the wind turns, ${t.name} waits 10 hours for the crews to come back.`, done: `The crews come home from ${t.neighbour} with thanks and 3 Mkr.`, fail: { share: 0.3, hours: 10, repairKr: 1.5 * M, news: 'The wind turns while the crews are away. Almost a third of the town is dark for 10 hours.' } },
+      { key: 'lend', label: 'Lend the crews', cost: 0, pays: 3 * M, odds: 0.75, about: `${t.neighbour} pays 3 Mkr. If the wind turns, ${t.name} waits 10 hours for the crews to come back.`, done: `The crews come home from ${t.neighbour} with thanks and 3 Mkr.`, fail: { share: 0.3, hours: 10, repairKr: at(t, 1.5), news: 'The wind turns while the crews are away. Almost a third of the town is dark for 10 hours.' } },
       { key: 'no', label: 'Keep them home', cost: 0, about: 'The crews stay where they are.', done: '' },
     ],
   },

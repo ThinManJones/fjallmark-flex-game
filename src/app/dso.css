@@ -14,7 +14,7 @@ body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #gohere, body.rol
 
 /* Title card. */
 #intro .p-dso, #intro .sheet:not(.dso) .dsobrief, #intro .sheet:not(.dso) .dsteps { display: none; }
-#intro .sheet.dso .p-fsp, #intro .sheet.dso .isteps:not(.dsteps), #intro .sheet.dso .ileft > .level:not(.mapsel), #intro .sheet.dso .founder { display: none; }
+#intro .sheet.dso .p-fsp, #intro .sheet.dso .isteps:not(.dsteps), #intro .sheet.dso .founder { display: none; }
 #intro .sheet.dso .p-dso { display: block; }
 #intro .iright .rolesel { width: 100%; margin: 0 0 14px; }
 #intro .rolesel .medals { justify-content: flex-start; gap: 22px; }

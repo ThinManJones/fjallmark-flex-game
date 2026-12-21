@@ -1,6 +1,6 @@
 // The grid company game on screen: top bar figures, the company pane, the town pane, the town list and the sheets.
 // Everything here reads Snapshot.grid (sim/dso.ts dsoView) and sends { type: 'dso' } decisions back to the worker.
-import { END_YEAR, HYDRO, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
+import { DIFFICULTY, END_YEAR, HYDRO, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
 import * as G from '../sim/dsoData.ts';
 import { MATTERS } from '../sim/dsoMatters.ts';
 import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
@@ -263,7 +263,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     if (!g.ranked) return `<h2>${icon('rivals')}League table</h2><p class="lede">The regulator compares six grid companies once a year: value created, the average bill, minutes without power and the queue. The first table comes in January ${START_YEAR + 1}.</p>`;
     const cell = (v: string, p: number) => `<td><span>${v}</span><i class="lp" style="--p:${p / 50}" title="${p} of 50 points"></i></td>`;
     const r = (x: LeagueRow, i: number) => `<tr class="${x.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td>${cell(signed(x.value), x.points.value)}${cell(`${Math.round(x.bill).toLocaleString('en')} kr`, x.points.bill)}${cell(String(Math.round(x.saidi)), x.points.saidi)}${cell(pct(x.queue), x.points.queue)}<td class="tot">${x.total}</td></tr>`;
-    return `<h2>${icon('rivals')}${final ? 'Final standings' : 'League table'}</h2><p class="lede">${final ? `The regulator's verdict on ${START_YEAR}–${END_YEAR}.` : 'The regulator compares grid companies every year.'} Each column gives up to 50 points: 25 is the average company.</p>
+    return `<h2>${icon('rivals')}${final ? 'Final standings' : 'League table'}</h2><p class="lede">${final ? `The regulator's verdict on ${START_YEAR}–${END_YEAR}, difficulty ${DIFFICULTY[g.level].label.toLowerCase()}.` : 'The regulator compares grid companies every year.'} Each column gives up to 50 points: 25 is the average company.</p>
       <table class="dtab league"><tr><th></th><th>Grid company</th><th title="What the company is worth to its owners now, against ${START_YEAR}">Value created</th><th title="Average bill per customer and year">Bill</th><th title="Minutes without power per customer and year">Minutes off</th><th title="Share of wanted load left waiting">Queue</th><th>Points</th></tr>
       ${g.league.map(r).join('')}</table>${final ? '<div class="foot"><button class="go" data-do="restart">New game</button></div>' : ''}`;
   }
