@@ -2,6 +2,7 @@
 // Everything here reads Snapshot.grid (sim/dso.ts dsoView) and sends { type: 'dso' } decisions back to the worker.
 import { END_YEAR, HYDRO, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
 import * as G from '../sim/dsoData.ts';
+import { MATTERS } from '../sim/dsoMatters.ts';
 import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
 import type { DsoAction } from '../sim/dso.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
@@ -113,9 +114,9 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const g = s.grid!; const c = g.cards[0];
     const html = !c || g.bankrupt || s.finished ? '' : (() => {
       const left = Math.max(0, Math.ceil((c.until - s.hour) / 24));
-      const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${x.cost ? `${money(x.cost)} ` : ''}${oddsBar(x.odds)}` : esc(x.note ?? (x.cost ? money(x.cost) : 'no cost'));
+      const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${x.cost ? `${money(x.cost)} ` : x.note ? `${esc(x.note)} ` : ''}${oddsBar(x.odds)}` : esc(x.note ?? (x.cost ? money(x.cost) : 'no cost'));
       const other = c.options.find((x) => x.key === c.fallback);
-      return `<div class="dcard k-${c.kind}"><div class="dch"><span class="medal">${icon(KIND_ICON[c.kind] ?? 'bolt')}</span><b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em title="More decisions waiting behind this one">+${g.cards.length - 1} more</em>` : ''}</div>
+      return `<div class="dcard k-${c.kind}"><div class="dch"><span class="medal">${icon(c.matter ? MATTERS[c.matter].icon : KIND_ICON[c.kind] ?? 'bolt')}</span><b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em title="More decisions waiting behind this one">+${g.cards.length - 1} more</em>` : ''}</div>
         <p>${esc(c.text)}</p>
         <div class="dco">${c.options.map((x) => `<button data-card="${c.id}:${x.key}" ${x.block ? 'disabled' : ''} title="${esc(x.about)}"><b>${esc(x.label)}</b><small>${line(x)}</small></button>`).join('')}</div>
         <div class="dcf"><span>${left <= 1 ? 'Decide today' : `${left} days to decide`}${other ? `, or: ${esc(other.label.charAt(0).toLowerCase() + other.label.slice(1))}` : ''}</span>${sel === c.town ? '' : `<button class="link" data-show="${c.town}">Show ${esc(townName(c.town))}</button>`}</div></div>`;
@@ -166,7 +167,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   function townPane(s: Snapshot, g: DsoView, t: DsoTownView, steps: string): string {
     const spec = TOWNS.find((x) => x.id === t.id)!; const snapT = s.towns.find((x) => x.id === t.id)!;
     const load = t.demandMw / t.limitMw;
-    const chips = `${snapT.marketOpen ? `<i class="mk" title="Local flexibility bought for this winter">local market · ${snapT.needMw.toFixed(1)} MW</i>` : ''}${snapT.activeNow ? '<i class="hot">flexibility called now</i>' : ''}`;
+    const chips = `${snapT.marketOpen ? `<i class="mk" title="Local flexibility bought for this winter">local market · ${snapT.needMw.toFixed(1)} MW</i>` : ''}${snapT.activeNow ? '<i class="hot">flexibility called now</i>' : ''}${t.buried ? '<i title="The lines here are underground. Storms cannot reach them">buried lines</i>' : ''}`;
     const p = t.project;
     const proj = p ? `<div class="proj"><div class="kv"><span>New transformer, ready January ${p.readyYear}</span><b>${money(p.cost)}</b></div><div class="pbar"><i style="width:${(p.spent / p.cost * 100).toFixed(0)}%"></i></div></div>` : '';
     const rush = (() => {
@@ -292,8 +293,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       if (s.autoPaused && s.hour !== pausedAt && dsoStop(s)) {
         pausedAt = s.hour;
         if (s.month === 0) {
-          const y = g.books[g.books.length - 1]; const fresh = g.towns.reduce((n, t) => n + t.requests.filter((q) => q.year === s.year).length, 0);
-          o.toast(`${s.year} begins. ${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}${fresh ? ` ${fresh} big request${fresh === 1 ? '' : 's'} waiting.` : ''}`, false, 8000);
+          const y = g.books[g.books.length - 1]; const queued = g.towns.reduce((n, t) => n + t.requests.length, 0);
+          o.toast(`${s.year} begins. ${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}${queued ? ` ${queued} big customer${queued === 1 ? '' : 's'} waiting.` : ''}`, false, 8000);
         } else o.toast(g.localOpen ? 'Winter is coming. Set the local tenders before 1 November, and book hydro near the dam.' : 'Winter is coming. This is the last month to book hydro near the dam.', false, 8000);
       } else if (!s.dsoResult) { const bad = s.events.find((e) => e.own && e.kind === 'loss'); if (bad) o.toast(bad.text, true, 7000); }
       if (s.dsoResult) said(s, s.dsoResult);
