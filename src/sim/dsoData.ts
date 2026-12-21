@@ -80,6 +80,10 @@ export const REQUESTS = {
   /** Years a connected big customer takes to reach its full load. */
   rampYears: 2,
   feeKrPerMw: 1_500_000,
+  /** Months they ask in (0 = January): February to October, so they meet an open desk. */
+  months: [1, 9] as [number, number],
+  /** The first one asks in March of the first year, is real, and does not fit: this many MW too much for the town. */
+  first: { month: 2, overMw: [1, 4] as [number, number], minMw: 8 },
 };
 
 /** A pilot opens local flexibility markets in the whole region early. The platform costs money up front, and an
@@ -95,7 +99,7 @@ export const PEERS = {
   names: ['Västkustens Nät', 'Norrdalens Elnät', 'Sjöbygdens Energi', 'Kustbandets Nät', 'Älvdalsnätet'],
   /** Mean and spread of value created for the owners over the whole run (kr), average bill per customer (kr/yr),
    * minutes without power per customer and year, share of wanted load left waiting. */
-  value: [1_150_000_000, 120_000_000], bill: [2_390, 40], saidi: [115, 20], queue: [0.06, 0.025],
+  value: [1_200_000_000, 120_000_000], bill: [2_390, 40], saidi: [115, 20], queue: [0.035, 0.015],
   /** Points per dimension: 25 for the peer average plus this many for each spread better, within 0 to 50. */
   pointsPerSpread: 10,
 };
@@ -104,7 +108,12 @@ export const PEERS = {
 export const FLEX_COVERED_FROM = 2021;
 
 /** Decisions put to the player as cards; a card left unanswered takes its fallback when time runs out. */
-export const CARDS = { requestDays: 20, stormDays: 2, coldDays: 1 };
+export const CARDS = { requestDays: 20, stormDays: 2, coldDays: 1, matterDays: 10 };
+/** Everyday matters (dsoMatters.ts): days from the start to the first, and from one to the next, before and after `lateFrom`. */
+export const MATTER_PACE = { firstDays: [95, 125] as [number, number], gapDays: [85, 150] as [number, number], lateGapDays: [140, 230] as [number, number], lateFrom: 2017,
+  /** Spare connections offered, MW. */ spareMw: [2, 5] as [number, number] };
+/** The first autumn always brings one real storm: the day of the year it comes at the latest (12 November), and its hours without power. */
+export const FIRST_STORM = { dayOfYear: 315, hours: [13, 20] as [number, number], towns: 3 };
 /** Connecting a big customer now on a flexible agreement: it pays part of the usual fee, does not count against the room
  * in January, and is cut first on overloaded evenings, for a small compensation per MWh instead of an outage. */
 export const FLEX_AGREEMENT = { feeShare: 0.5, cutKrPerMwh: 3_000, maxShareOfLimit: 0.25 };

@@ -2,6 +2,7 @@
 // sim.utility (plain data, saved with the game); its decisions reach the world through playerGrid, a GridOperator.
 import * as D from './data.ts';
 import * as G from './dsoData.ts';
+import { MATTERS, type MatterOption, type MatterTown } from './dsoMatters.ts';
 import { careful, newGame } from './bots.ts';
 import { Rng } from './rng.ts';
 import type { GridOperator } from './grid.ts';
@@ -34,9 +35,11 @@ export interface BigRequest { id: number; year: number; town: string; mw: number
 
 /** A decision put to the player. Unanswered by `until` (an hour), it takes its fallback. */
 export interface DsoCard {
-  id: number; kind: 'request' | 'storm' | 'cold' | 'flood'; town: string; hour: number; until: number; title: string; text: string;
+  id: number; kind: 'request' | 'storm' | 'cold' | 'flood' | 'matter'; town: string; hour: number; until: number; title: string; text: string;
   options: { key: string; label: string; cost: number; about: string; /** Shown under the label instead of the price. */ note?: string; block?: string; odds?: number }[];
   fallback: string; reqId?: number;
+  /** An everyday matter: which one, and the MW it is about. */
+  matter?: string; mw?: number;
   /** A storm's toll, so extra crews can take part of it back. */
   storm?: { minutes: number; compensation: number; towns: number; hours: number; customers: number };
 }
@@ -97,6 +100,12 @@ export interface UtilityState {
   raised: Record<string, boolean>;
   /** Towns whose peak tariff has already taken its share off the load connected there. */
   shaved: Record<string, boolean>;
+  /** Towns whose lines are underground, out of reach of storms, and MW of connections bought back per town. */
+  buried: Record<string, boolean>; released: Record<string, number>;
+  /** Months in which big customers ask this year; the year each everyday matter last came up, and the hour the next is due. */
+  arrivals: number[]; matters: Record<string, number>; nextMatter: number;
+  /** An autumn storm has already asked for a decision in the first year. */
+  firstStorm?: boolean;
   /** Reward on top of covered flexibility costs (0.1 = the cap covers 110%), won by lobbying, and lobbying attempts so far. */
   flexReward: number; lobbied: number;
   /** State of the grid company's own random stream (storms), so the rest of the world keeps its luck. */
@@ -109,7 +118,7 @@ const between = (r: Rng, [a, b]: [number, number]): number => a + (b - a) * r.ne
 const monthIndex = (s: Simulation): number => s.year * 12 + s.month;
 
 /** Steady growth: the peak a town would have this year from households and small firms alone, MW. */
-export const organicMw = (t: TownState, year: number, u?: UtilityState): number => t.spec.peakMw * Math.pow(1 + t.spec.growth, year - D.START_YEAR) * ((u?.peakTariff?.[t.spec.id] ?? 9999) <= year ? 1 - G.PEAK_TARIFF.cut : 1);
+export const organicMw = (t: TownState, year: number, u?: UtilityState): number => t.spec.peakMw * Math.pow(1 + t.spec.growth, year - D.START_YEAR) * ((u?.peakTariff?.[t.spec.id] ?? 9999) <= year ? 1 - G.PEAK_TARIFF.cut : 1) - (u?.released?.[t.spec.id] ?? 0);
 const waiting = (u: UtilityState, town?: string): BigRequest[] => u.requests.filter((q) => q.status === 'waiting' && (!town || q.town === town));
 const connectedReqs = (u: UtilityState, town: string): BigRequest[] => u.requests.filter((q) => q.status === 'connected' && q.town === town);
 /** The peak a town would have this year if everyone who asked were connected, MW (paper requests included: nobody can tell them apart yet). */
@@ -122,8 +131,8 @@ export const flexibleMw = (u: UtilityState, town: string): number => connectedRe
 export const promisedMw = (u: UtilityState, town: string): number => (u.organic[town] ?? 0) + connectedReqs(u, town).reduce((n, q) => n + q.mw, 0);
 export function townCustomers(sim: Simulation, t: TownState, _year = sim.year): number {
   const u = sim.utility; const id = t.spec.id;
-  // A peak tariff lowers the peak, not the number of homes behind it.
-  const homes = u ? (u.organic[id] ?? 0) / (u.shaved[id] ? 1 - G.PEAK_TARIFF.cut : 1) : t.spec.peakMw;
+  // A peak tariff or a connection bought back lowers the peak, not the number of homes behind it.
+  const homes = u ? ((u.organic[id] ?? 0) + (u.released[id] ?? 0)) / (u.shaved[id] ? 1 - G.PEAK_TARIFF.cut : 1) : t.spec.peakMw;
   return Math.round((homes + (u ? promisedMw(u, id) - (u.organic[id] ?? 0) : 0)) * G.GRID.customersPerMw);
 }
 const news = (sim: Simulation, kind: 'grid' | 'loss' | 'market', text: string): void => { sim.events.push({ hour: sim.hour, date: sim.dateLabel(), kind, text, own: true }); };
@@ -137,12 +146,12 @@ function connect(sim: Simulation, u: UtilityState): void {
   const fee = (mw: number): void => { const kr = mw * G.REQUESTS.feeKrPerMw; u.debt -= kr; u.cur.fees += kr; };
   for (const t of sim.towns) {
     const id = t.spec.id; const room = t.limitMw * u.connectShare + (u.secured[id] ?? 0);
-    if ((u.peakTariff[id] ?? 9999) <= sim.year && !u.shaved[id]) { u.organic[id] = (u.organic[id] ?? 0) * (1 - G.PEAK_TARIFF.cut); u.shaved[id] = true; }
+    if ((u.peakTariff[id] ?? 9999) <= sim.year && !u.shaved[id]) { const back = u.released[id] ?? 0; u.organic[id] = ((u.organic[id] ?? 0) + back) * (1 - G.PEAK_TARIFF.cut) - back; u.shaved[id] = true; }
     const before = u.organic[id] ?? 0;
     u.organic[id] = Math.max(before, Math.min(organicMw(t, sim.year, u), room - connectedReqs(u, id).filter((q) => !q.flexible).reduce((n, q) => n + q.mw, 0)));
     fee(u.organic[id] - before);
     for (const q of waiting(u, id).sort((a, b) => a.year - b.year)) {
-      if (!q.real && sim.year - q.year >= q.patience) { q.status = 'withdrawn'; continue; }
+      if (!q.real && sim.year - q.year > q.patience) { q.status = 'withdrawn'; continue; }
       if (firmMw(u, id) + q.mw > room) continue;
       if (!q.real) { q.status = 'withdrawn'; continue; }
       q.status = 'connected'; q.connectedYear = sim.year; fee(q.mw);
@@ -153,18 +162,31 @@ export const queueMw = (sim: Simulation, u: UtilityState): number => sim.towns.r
 /** Load waiting in one town, MW, and how far its wanted peak will be past its transformer limit in some years (1 = at the limit). */
 export const townQueue = (sim: Simulation, u: UtilityState, t: TownState): number => Math.max(0, organicMw(t, sim.year, u) - (u.organic[t.spec.id] ?? 0)) + waiting(u, t.spec.id).reduce((n, q) => n + q.mw, 0);
 export const townOutlook = (sim: Simulation, u: UtilityState, t: TownState, years: number): number => wantedMw(t, sim.year + years, u) / t.limitMw;
-/** New big requests each January, from the company's own random stream. */
-function newRequests(sim: Simulation, u: UtilityState): void {
-  const r = rngOf(u); const R = G.REQUESTS;
-  for (let i = 0; i < R.perYear(sim.year); i++) {
-    const weights = sim.towns.map((t) => t.spec.peakMw * (1 + 20 * t.spec.growth)); let x = r.next() * weights.reduce((a, b) => a + b, 0);
-    const t = sim.towns[weights.findIndex((w) => (x -= w) < 0)] ?? sim.towns[0];
-    const mw = Math.round(between(r, R.mw) * 10) / 10;
-    const real = r.next() < R.realShare; const patience = Math.round(between(r, R.patience));
-    const q: BigRequest = { id: u.requests.length + 1, year: sim.year, town: t.spec.id, mw, real, patience, status: 'waiting' };
-    u.requests.push(q);
+/** Draws the months of this year's big requests, from the company's own random stream. The first year has one, and it is scripted. */
+function planRequests(sim: Simulation, u: UtilityState): void {
+  const R = G.REQUESTS; if (sim.year === D.START_YEAR) { u.arrivals = [R.first.month]; return; }
+  const r = rngOf(u); const left = Array.from({ length: R.months[1] - R.months[0] + 1 }, (_, i) => R.months[0] + i);
+  u.arrivals = Array.from({ length: R.perYear(sim.year) }, () => left.splice(Math.floor(r.next() * left.length), 1)[0]).sort((a, b) => a - b); keepRng(u, r);
+}
+/** A big customer asks for a connection. If it fits, it simply waits for January; if not, the player has to choose. */
+function newRequest(sim: Simulation, u: UtilityState): void {
+  const r = rngOf(u); const R = G.REQUESTS; const first = sim.year === D.START_YEAR;
+  const next = (t: TownState): number => Math.max(u.organic[t.spec.id] ?? 0, organicMw(t, sim.year + 1, u)) + [...waiting(u, t.spec.id), ...connectedReqs(u, t.spec.id).filter((q) => !q.flexible)].reduce((n, q) => n + q.mw, 0);
+  let t: TownState; let mw: number; let real = true; let patience = R.patience[1];
+  if (first) {
+    t = [...sim.towns].sort((a, b) => next(b) / b.limitMw - next(a) / a.limitMw)[0];
+    mw = Math.max(R.first.minMw, t.limitMw - next(t) + between(r, R.first.overMw));
+  } else {
+    const weights = sim.towns.map((x) => x.spec.peakMw * (1 + 20 * x.spec.growth)); let x = r.next() * weights.reduce((a, b) => a + b, 0);
+    t = sim.towns[weights.findIndex((w) => (x -= w) < 0)] ?? sim.towns[0];
+    mw = between(r, R.mw); real = r.next() < R.realShare; patience = Math.round(between(r, R.patience));
   }
   keepRng(u, r);
+  const q: BigRequest = { id: u.requests.length + 1, year: sim.year, town: t.spec.id, mw: Math.round(mw * 10) / 10, real, patience, status: 'waiting' };
+  const room = t.limitMw * u.connectShare + (u.secured[t.spec.id] ?? 0);
+  const fits = next(t) + q.mw <= room; u.requests.push(q);
+  if (fits) news(sim, 'grid', `${requestKind(q)}, ${t.spec.name}: asks for ${q.mw.toFixed(1)} MW. There is room, so it connects in January.`);
+  else requestCard(sim, u, q, t);
 }
 
 const HOURS_DAY = 24;
@@ -176,6 +198,7 @@ const canBuild = (sim: Simulation, t: TownState, faster = 0): string => (t.reinf
 
 /** Why an option on a card cannot be picked right now ('' = it can): things may have changed since the card came up. */
 function optionBlock(sim: Simulation, u: UtilityState, c: DsoCard, key: string): string {
+  if (c.matter === 'bargain' && key === 'buy') return canBuild(sim, sim.towns.find((x) => x.spec.id === c.town)!, G.COFUND.fasterYears);
   if (c.kind !== 'request') return '';
   const t = sim.towns.find((x) => x.spec.id === c.town)!; const q = u.requests.find((x) => x.id === c.reqId);
   if (key === 'flexible' && q && G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw - flexibleMw(u, c.town) < q.mw) return 'Too many on such terms here';
@@ -192,7 +215,7 @@ function requestCard(sim: Simulation, u: UtilityState, q: BigRequest, t: TownSta
     title: `${name}, ${t.spec.name}`,
     text: `It wants ${q.mw.toFixed(1)} MW. The transformer in ${t.spec.name} is ${Math.round(t.limitMw)} MW and ${Math.round(wantedMw(t, sim.year, u) - q.mw)} MW is wanted already. Some requests are only on paper, and those never sign.`,
     options: [
-      { key: 'queue', label: 'Put it in the queue', cost: 0, note: `${mkr(q.mw * G.QUEUE_PENALTY.krPerMwYear)} penalty a year`, about: 'It is connected in the first January with room for it. Until then the regulator fines you each December.' },
+      { key: 'queue', label: 'Put it in the queue', cost: 0, note: `${mkr(q.mw * G.QUEUE_PENALTY.krPerMwYear)} penalty a year`, about: 'It is connected in the first January with room for it. For every year it starts in the queue, the regulator fines you in December.' },
       { key: 'flexible', label: 'Flexible agreement', cost: 0, note: `pays you ${mkr(fee * G.FLEX_AGREEMENT.feeShare)} now`, about: `Connect it now. It pays half the usual fee, and is the first to be cut on overloaded evenings, for ${G.FLEX_AGREEMENT.cutKrPerMwh.toLocaleString('en')} kr per MWh. At most a quarter of a transformer may be on such terms.` },
       { key: 'cofund', label: 'Share a transformer', cost: cofund, about: `The customer pays ${Math.round(G.COFUND.share * 100)}% of a new transformer for ${t.spec.name} and you pay the rest while it is built. It is ready in January ${sim.year + 1 + G.REINFORCE.leadYears - G.COFUND.fasterYears}, a year sooner than usual. A customer that is only on paper withdraws.` },
     ],
@@ -244,6 +267,45 @@ function floodCard(sim: Simulation, u: UtilityState): void {
   });
 }
 
+/** The town as an everyday matter sees it, and the options it gives. */
+function matterTown(sim: Simulation, t: TownState, mw: number): MatterTown {
+  return { name: t.spec.name, limitMw: t.limitMw, customers: townCustomers(sim, t), neighbour: G.PEERS.names[(sim.seed + sim.year) % G.PEERS.names.length], mw, transformerKr: G.reinforceCost(t.limitMw) };
+}
+/** Brings up an everyday matter that fits the month and has not come up for a while. False if none does. */
+function matterCard(sim: Simulation, u: UtilityState): boolean {
+  const r = rngOf(u); const tight = [...sim.towns].sort((a, b) => townOutlook(sim, u, b, 3) - townOutlook(sim, u, a, 3));
+  const towns = (key: string): TownState[] => (key === 'bury' ? sim.towns.filter((t) => !u.buried[t.spec.id]) : key === 'trees' ? sim.towns.filter((t) => !u.buried[t.spec.id])
+    : key === 'spare' ? tight.slice(0, 5) : key === 'bargain' ? tight.filter((t) => !canBuild(sim, t, G.COFUND.fasterYears) && townOutlook(sim, u, t, 3) > 0.92).slice(0, 2) : sim.towns);
+  const keys = Object.keys(MATTERS).filter((k) => MATTERS[k].months.includes(sim.month) && sim.year - (u.matters[k] ?? -99) >= MATTERS[k].every && towns(k).length);
+  if (!keys.length) return false;
+  // The ones that have waited longest come first, with luck between them.
+  const oldest = Math.min(...keys.map((k) => u.matters[k] ?? 0)); const pick = keys.filter((k) => (u.matters[k] ?? 0) <= oldest + 1);
+  const key = pick[Math.floor(r.next() * pick.length)]; const list = towns(key); const t = list[Math.floor(r.next() * list.length)];
+  const mw = Math.round(between(r, G.MATTER_PACE.spareMw) * 10) / 10; keepRng(u, r);
+  const spec = MATTERS[key]; const m = matterTown(sim, t, mw); u.matters[key] = sim.year;
+  addCard(sim, u, {
+    kind: 'matter', matter: key, mw, town: t.spec.id, until: sim.hour + G.CARDS.matterDays * HOURS_DAY, fallback: spec.fallback, title: spec.title(m), text: spec.text(m),
+    options: spec.options(m).map(({ key: k, label, cost, about, odds, pays }) => ({ key: k, label, cost, about, ...(odds !== undefined ? { odds } : {}), ...(pays ? { note: `pays you ${mkr(pays)}` } : {}) })),
+  });
+  return true;
+}
+function answerMatter(sim: Simulation, u: UtilityState, c: DsoCard, t: TownState, choice: string): void {
+  const o: MatterOption = MATTERS[c.matter!].options(matterTown(sim, t, c.mw ?? 0)).find((x) => x.key === choice)!; const id = t.spec.id;
+  const dark = (x: { share: number; hours: number }): void => { u.minutes += townCustomers(sim, t) * x.share * x.hours * 60; };
+  if (o.effect === 'transformer') {
+    const ready = sim.year + 1 + G.REINFORCE.leadYears - G.COFUND.fasterYears; t.reinforceYear = ready;
+    u.projects.push({ town: id, orderedYear: sim.year, readyYear: ready, cost: o.cost, spent: 0 });
+  } else if (o.cost) spend(u, o.effect ? 'capex' : 'storms', o.cost);
+  if (o.pays) { u.debt -= o.pays; u.cur.fees += o.pays; }
+  if (o.effect === 'bury') u.buried[id] = true;
+  if (o.effect === 'release') { u.released[id] = (u.released[id] ?? 0) + (c.mw ?? 0); u.organic[id] = Math.max(0, (u.organic[id] ?? 0) - (c.mw ?? 0)); }
+  if (o.out) dark(o.out);
+  let ok = true;
+  if (o.odds !== undefined && o.fail) { const r = rngOf(u); ok = r.next() < o.odds; keepRng(u, r); }
+  if (!ok) { dark(o.fail!); spend(u, 'storms', o.fail!.repairKr); }
+  const text = ok ? o.done : o.fail!.news; if (text) news(sim, ok ? 'grid' : 'loss', c.matter === 'lend' && ok ? text : `${t.spec.name}: ${text}`);
+}
+
 /** Carries out the player's answer to a card (or the fallback when time runs out). */
 function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): boolean {
   const o = c.options.find((x) => x.key === choice); if (!o || optionBlock(sim, u, c, choice)) return false;
@@ -253,11 +315,9 @@ function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): b
   if (c.kind === 'request') {
     const q = u.requests.find((x) => x.id === c.reqId); if (!q || q.status !== 'waiting' || choice === 'queue') return true;
     const name = requestKind(q);
-    // It leaves the queue, so it is not fined for in December.
-    const leave = (): void => { u.cur.queueMw = Math.max(0, u.cur.queueMw - q.mw); };
-    if (!q.real) { q.status = 'withdrawn'; leave(); u.cur.wantedMw -= q.mw; news(sim, 'grid', `${name}, ${town}: it withdraws. The project was only on paper.`); return true; }
+    if (!q.real) { q.status = 'withdrawn'; news(sim, 'grid', `${name}, ${town}: it withdraws. The project was only on paper.`); return true; }
     if (choice === 'flexible') {
-      q.status = 'connected'; q.connectedYear = sim.year; q.flexible = true; leave();
+      q.status = 'connected'; q.connectedYear = sim.year; q.flexible = true;
       const kr = q.mw * G.REQUESTS.feeKrPerMw * G.FLEX_AGREEMENT.feeShare; u.debt -= kr; u.cur.fees += kr;
       news(sim, 'grid', `${name}, ${town}: connected on a flexible agreement, ${q.mw.toFixed(1)} MW.`);
     }
@@ -268,6 +328,7 @@ function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): b
     }
     return true;
   }
+  if (c.kind === 'matter') { answerMatter(sim, u, c, t, choice); return true; }
   if (c.kind === 'storm' && c.storm && choice === 'crews') {
     const st = c.storm; spend(u, 'storms', o.cost);
     u.minutes = Math.max(0, u.minutes - st.minutes * G.STORM_CREWS.cut);
@@ -305,6 +366,7 @@ function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): b
 /** Brings a grid company saved before decision cards up to date. */
 export function upgradeUtility(u: UtilityState): void {
   u.cards ??= []; u.cardSeq ??= 0; u.townMode ??= {}; u.coldQuiet ??= {}; u.peakTariff ??= {}; u.hydro ??= {}; u.raised ??= {}; u.shaved ??= {};
+  u.buried ??= {}; u.released ??= {}; u.arrivals ??= []; u.matters ??= {}; u.nextMatter ??= 0;
 }
 /** The towns closest to Fjällkraft's dam, where its small hydro stations can help and the spring floods reach. */
 export const damTowns = (sim: Simulation): string[] => [...sim.towns].sort((a, b) => Math.hypot(a.spec.x - D.GEO.dam.x, a.spec.y - D.GEO.dam.y) - Math.hypot(b.spec.x - D.GEO.dam.x, b.spec.y - D.GEO.dam.y)).slice(0, G.HYDRO_SUPPORT.towns).map((t) => t.spec.id);
@@ -346,13 +408,14 @@ function newYear(sim: Simulation, year = sim.year): DsoYear {
 export function newUtility(sim: Simulation, name = 'Fjällmark Elnät'): UtilityState {
   const rab = sim.towns.reduce((n, t) => n + t.limitMw * G.GRID.assetKrPerMw, 0);
   const u: UtilityState = {
-    name, debt: rab * G.GRID.startDebtShare, rab, monthsOverLimit: 0, bankrupt: false, crews: 'normal', connectShare: G.GRID.connectShare, requests: [], pilot: false, flexReward: 0, lobbied: 0, cards: [], cardSeq: 0, townMode: {}, coldQuiet: {}, peakTariff: {}, hydro: {}, raised: {}, shaved: {}, startEquity: rab * (1 - G.GRID.startDebtShare),
+    name, debt: rab * G.GRID.startDebtShare, rab, monthsOverLimit: 0, bankrupt: false, crews: 'normal', connectShare: G.GRID.connectShare, requests: [], pilot: false, flexReward: 0, lobbied: 0, cards: [], cardSeq: 0, townMode: {}, coldQuiet: {}, peakTariff: {}, hydro: {}, raised: {}, shaved: {}, buried: {}, released: {}, arrivals: [G.REQUESTS.first.month], matters: {}, nextMatter: 0, startEquity: rab * (1 - G.GRID.startDebtShare),
     organic: Object.fromEntries(sim.towns.map((t) => [t.spec.id, Math.min(t.spec.peakMw, t.limitMw * D.DSO.connectionCapOverLimit)])), secured: {},
     projects: [], tender: {}, expected: 0,
     cur: undefined as unknown as DsoYear, books: [], minutes: 0, peakMw: 0, rng: (sim.seed * 2246822519 + 97) >>> 0,
   };
   u.cur = newYear(sim);
   u.expected = baseCap(sim, u);
+  const r = rngOf(u); u.nextMatter = Math.round(between(r, G.MATTER_PACE.firstDays)) * HOURS_DAY; keepRng(u, r);
   return u;
 }
 
@@ -370,7 +433,13 @@ export const playerGrid: GridOperator = {
 
   hour(sim) {
     const u = u$(sim); if (u.bankrupt) return;
-    if (sim.hourOfDay === 0) storms(sim, u);
+    if (sim.hourOfDay === 0) {
+      storms(sim, u);
+      // One thing at a time: a matter waits while another card is open, and until something fits the season.
+      if (sim.hour >= u.nextMatter && !u.cards.length && !(sim.year === D.END_YEAR && sim.month === 11) && matterCard(sim, u)) {
+        const r = rngOf(u); u.nextMatter = sim.hour + Math.round(between(r, sim.year < G.MATTER_PACE.lateFrom ? G.MATTER_PACE.gapDays : G.MATTER_PACE.lateGapDays)) * HOURS_DAY; keepRng(u, r);
+      }
+    }
     for (const c of u.cards) if (c.until <= sim.hour) answer(sim, u, c, c.fallback);
     const total = sim.towns.reduce((n, t) => n + t.demandMw, 0);
     if (total > u.peakMw) u.peakMw = total;
@@ -397,11 +466,11 @@ export const playerGrid: GridOperator = {
     if (sim.month === 0) {
       for (const p of u.projects) if (p.readyYear === sim.year) { if (p.spent < p.cost) { spend(u, 'capex', p.cost - p.spent); p.spent = p.cost; } u.rab += p.cost; }
       u.projects = u.projects.filter((p) => p.readyYear > sim.year);
-      if (sim.year > D.START_YEAR) newRequests(sim, u);
+      planRequests(sim, u);
       connect(sim, u);
-      for (const q of u.requests) if (q.year === sim.year && q.status === 'waiting') requestCard(sim, u, q, sim.towns.find((t) => t.spec.id === q.town)!);
       u.cur.queueMw = queueMw(sim, u); u.cur.wantedMw = sim.towns.reduce((n, t) => n + wantedMw(t, sim.year, u), 0); u.cur.customers = customers(sim);
     }
+    for (const m of u.arrivals) if (m === sim.month) newRequest(sim, u);
     if (sim.month === 10) for (const t of sim.towns) u.secured[t.spec.id] = (t.marketOpen ? Object.values(t.alloc).reduce((n, mw) => n + mw, 0) : 0) + hydroNow(sim, u, t.spec.id);
     if (sim.month === D.HYDRO.flood.months[0] && sim.waterOf(sim.year) >= D.HYDRO.flood.wet) floodCard(sim, u);
     const billed = u.expected / 12;
@@ -440,16 +509,21 @@ const flexCover = (year: number, u: UtilityState): number => (flexCovered(year) 
 
 function storms(sim: Simulation, u: UtilityState): void {
   const S = G.STORMS; const r = rngOf(u);
-  if (r.next() < S.dailyChance[sim.month]) {
-    const k = Math.round(between(r, S.towns)); const hit = [...sim.towns].sort(() => r.next() - 0.5).slice(0, k);
-    const hours = (S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage;
+  // The first autumn always has one storm worth deciding on.
+  const F = G.FIRST_STORM; const due = sim.year === D.START_YEAR && sim.dayOfYear === F.dayOfYear && !u.firstStorm;
+  if (r.next() < S.dailyChance[sim.month] || due) {
+    const k = due ? F.towns : Math.round(between(r, S.towns)); const struck = [...sim.towns].sort(() => r.next() - 0.5).slice(0, k);
+    const hit = struck.filter((t) => !u.buried[t.spec.id]);
+    const hours = (due ? between(r, F.hours) : S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage;
+    if (!hit.length) { keepRng(u, r); news(sim, 'grid', `Storm over ${struck.map((t) => t.spec.name).join(', ')}. The lines are underground, and nobody notices.`); return; }
     let out = 0; let minutes = 0;
     for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share); out += c; minutes += c * hours * 60; }
     u.minutes += minutes;
-    spend(u, 'storms', S.repairKrPerTown * k);
+    spend(u, 'storms', S.repairKrPerTown * hit.length);
     const comp = hours > S.compensateAfterHours ? out * S.compensationKr : 0;
     if (comp) spend(u, 'compensation', comp);
-    if (hours >= G.STORM_CREWS.minHours) stormCard(sim, u, { minutes, compensation: comp, towns: k, hours, customers: out }, hit.map((t) => t.spec.name));
+    if (hours >= G.STORM_CREWS.minHours && sim.month >= 8) u.firstStorm = true;
+    if (hours >= G.STORM_CREWS.minHours) stormCard(sim, u, { minutes, compensation: comp, towns: hit.length, hours, customers: out }, hit.map((t) => t.spec.name));
     news(sim, 'grid', `Storm: ${hit.map((t) => t.spec.name).join(', ')}. ${Math.round(out / 1000)} thousand customers out for up to ${Math.round(hours)} hours.`);
   }
   keepRng(u, r);
@@ -576,6 +650,7 @@ export interface DsoTownView {
   /** Fjällkraft's hydro support, for towns near the dam: what is offered now, what is booked, and why it cannot be booked now. */
   hydro?: { mw: number; krPerMw: number; water: number; booked?: { year: number; mw: number }; now: number; block: string; raised: boolean; /** The spring flood is on. */ spilling: boolean };
   reinforceCost: number; customers: number; stress: number;
+  /** The lines here are underground: storms cannot reach them. */ buried: boolean;
   /** MW connected on flexible agreements; the peak tariff (year it works from, and its price). */
   flexibleMw: number; peakTariffFrom?: number; peakTariffCost: number; peakTariffBlock: string;
   /** Why a new transformer cannot be ordered now ('' = it can). */
@@ -625,7 +700,7 @@ export function dsoView(sim: Simulation): DsoView | undefined {
       tender: u.tender[id] ?? { mw: 0, ceiling: D.LOCAL_MARKET.krPerMwSeason },
       ...(p ? { project: { readyYear: p.readyYear, cost: p.cost, spent: p.spent, rushCost: p.cost * G.RUSH.share, rushBlock: u.bankrupt ? 'Bankrupt' : p.rushed ? 'Rushed already' : p.readyYear <= sim.year + 1 ? 'Due next January' : '' } } : {}),
       ...(near.includes(id) ? { hydro: { ...hydroOffer(sim, t), ...(u.hydro[id] ? { booked: u.hydro[id] } : {}), now: hydroNow(sim, u, id), block: hydroBlock(sim, u, t), raised: !!u.raised[id], spilling: sim.floodNow() } } : {}),
-      reinforceCost: G.reinforceCost(t.limitMw), customers: townCustomers(sim, t), stress: t.stress,
+      reinforceCost: G.reinforceCost(t.limitMw), customers: townCustomers(sim, t), stress: t.stress, buried: !!u.buried[id],
       flexibleMw: flexibleMw(u, id), peakTariffCost: G.PEAK_TARIFF.krPerMwLimit * t.limitMw, peakTariffBlock: tariffBlock(sim, u, id), ...(u.peakTariff[id] ? { peakTariffFrom: u.peakTariff[id] } : {}),
       reinforceBlock: u.bankrupt ? 'Bankrupt' : canBuild(sim, t),
     };

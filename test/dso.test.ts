@@ -96,7 +96,9 @@ test('dso: a big request asks you; a flexible agreement connects a real one at o
   let real = 0, paper = 0;
   for (let seed = 1; seed <= 12 && !(real && paper); seed++) {
     const sim = newGridGame(seed); const u = sim.utility!;
-    const c = cardOf(sim, 'request'); assert.ok(c, `seed ${seed} has a big request`);
+    const first = cardOf(sim, 'request'); assert.ok(first, `seed ${seed} has a big request`);
+    // The first one is always real: put it in the queue on every other seed and take the next.
+    if (seed % 2) dsoAct(sim, { type: 'answer', id: first.id, choice: 'queue' }); const c = seed % 2 ? cardOf(sim, 'request') : first; if (!c) continue;
     assert.deepEqual(c.options.map((o) => o.key).sort(), ['cofund', 'flexible', 'queue']);
     if (dsoView(sim)!.cards.find((x) => x.id === c.id)!.options.find((o) => o.key === 'flexible')!.block) { assert.ok(!dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }), 'a blocked option cannot be picked'); continue; }
     const q = u.requests.find((x) => x.id === c.reqId)!; const fees = u.cur.fees;
@@ -148,7 +150,7 @@ test('dso: storms and cold snaps ask for a decision; a save from before cards pl
   if (cold) { assert.ok(dsoAct(sim, { type: 'answer', id: cold.id, choice: 'spot' })); assert.equal(u.townMode[cold.town]?.mode, 'spot'); }
   const old = newGridGame(6); until(old, 2013);
   const v = old.utility! as unknown as Record<string, unknown>;
-  for (const k of ['cards', 'cardSeq', 'townMode', 'coldQuiet', 'peakTariff']) delete v[k];
+  for (const k of ['cards', 'cardSeq', 'townMode', 'coldQuiet', 'peakTariff', 'buried', 'released', 'arrivals', 'matters', 'nextMatter']) delete v[k];
   const { sim: b } = loadGame(saveGame(old));
   assert.deepEqual(b.utility!.cards, []); assert.deepEqual(b.utility!.peakTariff, {});
   until(b, 2015); assert.equal(b.utility!.books.length, 3);
@@ -190,15 +192,43 @@ test('dso: a wet melt brings a flood card near the dam; raising the switchgear k
   assert.ok(u.rab >= rab + p.cost - 1, 'it joins the grid a year sooner, fully paid'); assert.ok(!u.projects.includes(p));
 });
 
-test('dso: a request that leaves the queue is not fined for it in December', () => {
-  let checked = 0;
-  for (let seed = 1; seed <= 14 && checked < 2; seed++) {
-    const sim = newGridGame(seed); const u = sim.utility!; const c = cardOf(sim, 'request')!; const q = u.requests.find((x) => x.id === c.reqId)!;
-    if (dsoView(sim)!.cards.find((x) => x.id === c.id)!.options.find((o) => o.key === 'flexible')!.block) continue;
-    const before = u.cur.queueMw; assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }));
-    assert.ok(Math.abs(before - u.cur.queueMw - q.mw) < 1e-6 || u.cur.queueMw === 0, `seed ${seed}: ${before} to ${u.cur.queueMw}, ${q.mw} MW left`); checked++;
+test('dso: the first year asks for decisions: a big customer in March that does not fit, everyday matters, a real storm in autumn', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const sim = newGridGame(seed); const u = sim.utility!; const seen = new Map<number, string>(); const autumn: number[] = [];
+    while (sim.year === 2012) { sim.step(); for (const c of u.cards) if (!seen.has(c.id)) { seen.set(c.id, c.kind); if (c.kind === 'storm' && sim.month >= 8) autumn.push(c.storm!.hours); } }
+    const kinds = [...seen.values()]; assert.ok(kinds.length >= 4, `seed ${seed}: ${kinds}`);
+    assert.equal(kinds.filter((k) => k === 'request').length, 1); assert.ok(kinds.filter((k) => k === 'matter').length >= 2); assert.ok(autumn.length, `seed ${seed}: an autumn storm`);
+    const q = u.requests[0]; const t = sim.towns.find((x) => x.spec.id === q.town)!;
+    assert.ok(q.real); assert.ok(q.mw + organicMw(t, 2013, u) > t.limitMw, 'it does not fit');
   }
-  assert.ok(checked, 'a flexible agreement was signed');
+});
+
+test('dso: everyday matters do what they say', () => {
+  const done = new Set<string>();
+  for (let seed = 1; seed <= 8 && done.size < 8; seed++) {
+    const sim = newGridGame(seed); const u = sim.utility!;
+    while (!sim.finished && done.size < 8) {
+      const c = cardOf(sim, 'matter'); if (!c) break;
+      const t = sim.towns.find((x) => x.spec.id === c.town)!; const o = c.options[0]; const debt = u.debt, fees = u.cur.fees, load = promisedMw(u, c.town), minutes = u.minutes;
+      assert.ok(c.options.some((x) => x.key === c.fallback && x.cost < 1e6), 'the fallback is cheap');
+      if (dsoView(sim)!.cards.find((x) => x.id === c.id)!.options[0].block) { assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: c.fallback })); continue; }
+      assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: o.key })); assert.ok(!u.cards.some((x) => x.id === c.id)); done.add(c.matter!);
+      if (c.matter === 'bargain') { const p = u.projects.find((x) => x.town === c.town)!; assert.equal(p.cost, o.cost); assert.equal(t.reinforceYear, p.readyYear); }
+      else if (c.matter === 'lend') assert.ok(u.cur.fees > fees);
+      else assert.ok(Math.abs(u.debt - debt - o.cost) < 1, `${c.matter} costs what it says`);
+      if (c.matter === 'spare') { assert.ok(Math.abs(load - promisedMw(u, c.town) - c.mw!) < 1e-6); assert.ok(organicMw(t, sim.year, u) < organicMw(t, sim.year)); }
+      if (c.matter === 'bury') assert.ok(dsoView(sim)!.towns.find((x) => x.id === c.town)!.buried);
+      if (c.matter === 'digger') assert.ok(u.minutes > minutes);
+    }
+  }
+  assert.equal(done.size, 8, [...done].join());
+});
+
+test('dso: storms never reach a town with buried lines', () => {
+  const sim = newGridGame(4); const u = sim.utility!; for (const t of sim.towns.slice(1)) u.buried[t.spec.id] = true;
+  const name = sim.towns[0].spec.name; const seen = new Set<number>();
+  while (sim.year < 2018) { sim.step(); for (const c of u.cards) if (c.kind === 'storm' && !seen.has(c.id)) { seen.add(c.id); assert.equal(c.title, `Storm over ${name}`); assert.equal(c.storm!.towns, 1); } }
+  assert.ok(sim.events.some((e) => /underground, and nobody notices/.test(e.text)));
 });
 
 test('dso: an open card never allows a second transformer in a town, or one that comes too late', () => {

@@ -51,10 +51,11 @@ export const PLAYERS: Record<string, DsoBot> = {
 /** How a player answers decision cards: the first option it likes that is open, else the card's fallback. */
 type Policy = (c: DsoCard, sim: Simulation) => string[];
 const open = (c: DsoCard, keys: string[]) => keys.filter((k) => c.options.some((o) => o.key === k && !o.block));
+const matter = (c: DsoCard, sim: Simulation): string[] => (c.matter === 'bury' ? (sim.year < 2018 ? ['bury'] : ['no']) : ['patch', 'fell', 'generators', 'buy', 'lend', 'rush']);
 export const POLICIES: Record<string, Policy> = {
-  copper: (c) => (c.kind === 'request' ? ['cofund'] : c.kind === 'flood' ? ['raise'] : []),
-  flex: (c) => (c.kind === 'request' ? ['flexible'] : c.kind === 'cold' ? ['spot'] : ['crews']),
-  mixed: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : c.kind === 'flood' ? ['sandbags'] : (c.storm?.hours ?? 0) > 12 ? ['crews'] : []),
+  copper: (c, sim) => (c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['cofund'] : c.kind === 'flood' ? ['raise'] : []),
+  flex: (c, sim) => (c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['flexible'] : c.kind === 'cold' ? ['spot'] : ['crews']),
+  mixed: (c, sim) => (c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : c.kind === 'flood' ? ['sandbags'] : (c.storm?.hours ?? 0) > 12 ? ['crews'] : []),
   hot: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['hot'] : []),
 };
 const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot', hydro: 'mixed', rusher: 'mixed' };
