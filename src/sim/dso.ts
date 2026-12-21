@@ -24,6 +24,8 @@ export type DsoAction =
   | { type: 'hydro'; town: string }
   /** Pay extra to get a transformer on order a year sooner. */
   | { type: 'rush'; town: string }
+  /** Offer a waiting big customer a flexible agreement, or make one that has one firm once there is room. */
+  | { type: 'offerFlex'; id: number } | { type: 'makeFirm'; id: number }
   /** Answer a decision card. */
   | { type: 'answer'; id: number; choice: string }
   /** Lobby the regulator to cover more than what flexibility costs (a reward on top, once flexibility is covered at all). */
@@ -205,12 +207,29 @@ function addCard(sim: Simulation, u: UtilityState, c: Omit<DsoCard, 'id' | 'hour
 /** A town can take a new transformer order: none on the way, and it would be ready before the end. */
 const canBuild = (sim: Simulation, t: TownState, faster = 0): string => (t.reinforceYear ? `New transformer due ${t.reinforceYear}` : sim.year + 1 + G.REINFORCE.leadYears - faster > D.END_YEAR ? 'Would not be ready before the end' : '');
 
+/** Why a big customer cannot be put on a flexible agreement now, or its agreement made firm ('' = it can). */
+const flexBlock = (u: UtilityState, t: TownState, mw: number): string => (u.bankrupt ? 'Bankrupt' : G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw - flexibleMw(u, t.spec.id) < mw ? 'Quarter limit reached' : '');
+const firmBlock = (u: UtilityState, t: TownState, mw: number): string => (u.bankrupt ? 'Bankrupt' : firmMw(u, t.spec.id) + mw > t.limitMw * u.connectShare + (u.secured[t.spec.id] ?? 0) ? 'No room yet' : '');
+/** The part of the connection fee paid when a flexible agreement is signed, and the rest when it is made firm, kr. */
+const flexFee = (mw: number): number => mw * G.REQUESTS.feeKrPerMw * G.FLEX_AGREEMENT.feeShare;
+const firmFee = (mw: number): number => mw * G.REQUESTS.feeKrPerMw * (1 - G.FLEX_AGREEMENT.feeShare);
+/** Connects a waiting customer on a flexible agreement. One that is only on paper withdraws instead. */
+function signFlexible(sim: Simulation, u: UtilityState, q: BigRequest, t: TownState): void {
+  const name = `${requestKind(q)}, ${t.spec.name}`;
+  // Whoever stood in the queue in January leaves it now, and is not fined for in December.
+  if (q.year < sim.year) u.cur.queueMw = Math.max(0, u.cur.queueMw - q.mw);
+  if (!q.real) { q.status = 'withdrawn'; if (q.year < sim.year) u.cur.wantedMw -= q.mw; news(sim, 'grid', `${name}: it withdraws. The project was only on paper.`); return; }
+  q.status = 'connected'; q.connectedYear = sim.year; q.flexible = true;
+  const kr = flexFee(q.mw); u.debt -= kr; u.cur.fees += kr;
+  news(sim, 'grid', `${name}: connected on a flexible agreement, ${q.mw.toFixed(1)} MW.`);
+}
+
 /** Why an option on a card cannot be picked right now ('' = it can): things may have changed since the card came up. */
 function optionBlock(sim: Simulation, u: UtilityState, c: DsoCard, key: string): string {
   if (c.matter === 'bargain' && key === 'buy') return canBuild(sim, sim.towns.find((x) => x.spec.id === c.town)!, G.COFUND.fasterYears);
   if (c.kind !== 'request') return '';
   const t = sim.towns.find((x) => x.spec.id === c.town)!; const q = u.requests.find((x) => x.id === c.reqId);
-  if (key === 'flexible' && q && G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw - flexibleMw(u, c.town) < q.mw) return 'Too many on such terms here';
+  if (key === 'flexible' && q) return flexBlock(u, t, q.mw);
   if (key === 'cofund') return canBuild(sim, t, G.COFUND.fasterYears);
   return '';
 }
@@ -324,12 +343,8 @@ function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): b
   if (c.kind === 'request') {
     const q = u.requests.find((x) => x.id === c.reqId); if (!q || q.status !== 'waiting' || choice === 'queue') return true;
     const name = requestKind(q);
+    if (choice === 'flexible') { signFlexible(sim, u, q, t); return true; }
     if (!q.real) { q.status = 'withdrawn'; news(sim, 'grid', `${name}, ${town}: it withdraws. The project was only on paper.`); return true; }
-    if (choice === 'flexible') {
-      q.status = 'connected'; q.connectedYear = sim.year; q.flexible = true;
-      const kr = q.mw * G.REQUESTS.feeKrPerMw * G.FLEX_AGREEMENT.feeShare; u.debt -= kr; u.cur.fees += kr;
-      news(sim, 'grid', `${name}, ${town}: connected on a flexible agreement, ${q.mw.toFixed(1)} MW.`);
-    }
     if (choice === 'cofund') {
       const ready = sim.year + 1 + G.REINFORCE.leadYears - G.COFUND.fasterYears; t.reinforceYear = ready;
       u.projects.push({ town: t.spec.id, orderedYear: sim.year, readyYear: ready, cost: o.cost, spent: 0 });
@@ -554,6 +569,17 @@ export function dsoAct(sim: Simulation, a: DsoAction): boolean {
   if (a.type === 'tender') { u.tender[a.town] = { mw: Math.max(0, a.mw), ceiling: a.ceiling ?? D.LOCAL_MARKET.krPerMwSeason }; return true; }
   if (a.type === 'crews') { u.crews = a.level; return true; }
   if (a.type === 'answer') { const c = u.cards.find((x) => x.id === a.id); return c ? answer(sim, u, c, a.choice) : false; }
+  if (a.type === 'offerFlex' || a.type === 'makeFirm') {
+    const q = u.requests.find((x) => x.id === a.id); const t = q && sim.towns.find((x) => x.spec.id === q.town); if (!q || !t) return false;
+    if (a.type === 'offerFlex') {
+      if (q.status !== 'waiting' || flexBlock(u, t, q.mw)) return false;
+      u.cards = u.cards.filter((c) => c.reqId !== q.id); signFlexible(sim, u, q, t); return true;
+    }
+    if (q.status !== 'connected' || !q.flexible || firmBlock(u, t, q.mw)) return false;
+    q.flexible = false; const kr = firmFee(q.mw); u.debt -= kr; u.cur.fees += kr;
+    news(sim, 'grid', `${requestKind(q)}, ${t.spec.name}: the connection is firm now, ${q.mw.toFixed(1)} MW.`);
+    return true;
+  }
   if (a.type === 'hydro') {
     const t = sim.towns.find((x) => x.spec.id === a.town); if (!t || !damTowns(sim).includes(a.town) || hydroBlock(sim, u, t)) return false;
     const o = hydroOffer(sim, t); if (o.mw <= 0) return false;
@@ -643,6 +669,8 @@ export function requestKind(q: BigRequest): string {
   return fit[(q.id * 7 + Math.round(q.mw * 10)) % fit.length].name;
 }
 
+/** A big customer on the screen: what its next step pays (a flexible agreement while it waits, a firm connection once it has one), and why it cannot be taken now. */
+export interface DsoCustomer { id: number; name: string; mw: number; year: number; flexible?: boolean; fee: number; block: string }
 export interface DsoTownView {
   id: string; limitMw: number; demandMw: number;
   /** Capacity promised (steady growth and big customers connected), what it really draws at the design peak this year, and what everyone asking would draw. MW. */
@@ -653,8 +681,9 @@ export interface DsoTownView {
   roomMw: number; securedMw: number;
   /** Waiting: steady growth not yet connected, and the big requests. */
   queueMw: number; organicWaitMw: number;
-  requests: { id: number; name: string; mw: number; year: number }[];
-  /** Big customers connected here so far. */ connected: { id: number; name: string; mw: number; year: number }[];
+  requests: DsoCustomer[];
+  /** Big customers connected here so far. */ connected: DsoCustomer[];
+  /** The most that may be on flexible agreements here, MW. */ flexLimitMw: number;
   tender: { mw: number; ceiling: number };
   project?: { readyYear: number; cost: number; spent: number; rushCost: number; rushBlock: string };
   /** Fjällkraft's hydro support, for towns near the dam: what is offered now, what is booked, and why it cannot be booked now. */
@@ -698,7 +727,10 @@ export function autumnPause(sim: Simulation): boolean {
 export function dsoView(sim: Simulation): DsoView | undefined {
   const u = sim.utility; if (!u) return undefined;
   const last = u.books[u.books.length - 1];
-  const named = (q: BigRequest) => ({ id: q.id, name: requestKind(q), mw: q.mw, year: q.year });
+  const named = (t: TownState) => (q: BigRequest): DsoCustomer => {
+    const wait = q.status === 'waiting'; const step = wait ? flexBlock(u, t, q.mw) : q.flexible ? firmBlock(u, t, q.mw) : '';
+    return { id: q.id, name: requestKind(q), mw: q.mw, year: wait ? q.year : q.connectedYear ?? q.year, ...(q.flexible ? { flexible: true } : {}), fee: wait ? flexFee(q.mw) : q.flexible ? firmFee(q.mw) : 0, block: step };
+  };
   const near = damTowns(sim);
   const towns = sim.towns.map((t): DsoTownView => {
     const id = t.spec.id; const p = u.projects.find((x) => x.town === id);
@@ -706,7 +738,7 @@ export function dsoView(sim: Simulation): DsoView | undefined {
       id, limitMw: t.limitMw, demandMw: t.demandMw, promisedMw: promisedMw(u, id), designMw: designPeak(sim, u, t), wantedMw: wantedMw(t, sim.year, u),
       outlook3: townOutlook(sim, u, t, 3), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), securedMw: u.secured[id] ?? 0,
       queueMw: townQueue(sim, u, t), organicWaitMw: Math.max(0, organicMw(t, sim.year, u) - (u.organic[id] ?? 0)),
-      requests: waiting(u, id).sort((a, b) => a.year - b.year).map(named), connected: connectedReqs(u, id).map(named),
+      requests: waiting(u, id).sort((a, b) => a.year - b.year).map(named(t)), connected: connectedReqs(u, id).map(named(t)), flexLimitMw: G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw,
       tender: u.tender[id] ?? { mw: 0, ceiling: D.LOCAL_MARKET.krPerMwSeason },
       ...(p ? { project: { readyYear: p.readyYear, cost: p.cost, spent: p.spent, rushCost: p.cost * G.RUSH.share, rushBlock: u.bankrupt ? 'Bankrupt' : p.rushed ? 'Rushed already' : p.readyYear <= sim.year + 1 ? 'Due next January' : '' } } : {}),
       ...(near.includes(id) ? { hydro: { ...hydroOffer(sim, t), ...(u.hydro[id] ? { booked: u.hydro[id] } : {}), now: hydroNow(sim, u, id), block: hydroBlock(sim, u, t), raised: !!u.raised[id], spilling: sim.floodNow() } } : {}),

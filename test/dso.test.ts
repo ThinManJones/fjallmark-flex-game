@@ -235,6 +235,20 @@ test('dso: easy starts with more loan room and a kinder regulator, hard with les
   assert.ok(dsoLeague(easy).filter((r) => !r.you).every((r, i) => r.value > dsoLeague(hard).filter((x) => !x.you).find((x) => x.name === r.name)!.value));
 });
 
+test('dso: a waiting customer can be offered a flexible agreement later, and it becomes firm once there is room', () => {
+  const sim = newGridGame(2); const u = sim.utility!; const c = cardOf(sim, 'request')!; const id = c.reqId!; const q = u.requests.find((x) => x.id === id)!; assert.ok(q.real);
+  assert.ok(!dsoAct(sim, { type: 'makeFirm', id }), 'not connected yet');
+  dsoAct(sim, { type: 'answer', id: c.id, choice: 'queue' }); until(sim, 2013, 2);
+  const fees = u.cur.fees; const queue = u.cur.queueMw; assert.equal(q.status, 'waiting'); assert.ok(queue >= q.mw);
+  assert.ok(dsoAct(sim, { type: 'offerFlex', id })); assert.ok(q.flexible); assert.ok(!dsoAct(sim, { type: 'offerFlex', id }), 'once');
+  assert.ok(Math.abs(queue - u.cur.queueMw - q.mw) < 1e-6, 'it leaves the queue');
+  assert.ok(!dsoAct(sim, { type: 'makeFirm', id }), 'no room yet'); assert.equal(dsoView(sim)!.towns.find((t) => t.id === q.town)!.connected[0].block, 'No room yet');
+  assert.ok(dsoAct(sim, { type: 'reinforce', town: q.town })); until(sim, 2017, 1);
+  assert.ok(dsoAct(sim, { type: 'makeFirm', id })); assert.ok(!q.flexible); assert.equal(q.status, 'connected');
+  const full = q.mw * G.REQUESTS.feeKrPerMw; assert.ok(u.books[1].fees >= fees + full * G.FLEX_AGREEMENT.feeShare - 1, 'half when it signs'); assert.ok(u.cur.fees >= full * (1 - G.FLEX_AGREEMENT.feeShare) - 1, 'the rest when it is firm');
+  const open = cardOf(sim, 'request')!; if (!dsoView(sim)!.cards.find((x) => x.id === open.id)!.options.find((o) => o.key === 'flexible')!.block) { assert.ok(dsoAct(sim, { type: 'offerFlex', id: open.reqId! })); assert.ok(!u.cards.some((x) => x.id === open.id), 'its card goes too'); }
+});
+
 test('dso: storms never reach a town with buried lines', () => {
   const sim = newGridGame(4); const u = sim.utility!; for (const t of sim.towns.slice(1)) u.buried[t.spec.id] = true;
   const name = sim.towns[0].spec.name; const seen = new Set<number>();

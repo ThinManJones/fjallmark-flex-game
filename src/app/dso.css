@@ -90,3 +90,9 @@ body.role-dso #lenses [data-l='value'], body:not(.role-dso) #lenses [data-l='que
 .side .acts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; } .side .acts2 button.order { margin-top: 0; width: 100%; }
 .side .card.hyd .hrow { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 4px; } .side .card.hyd .hrow .fine { margin: 0; } .side .card.hyd button.order { margin-top: 0; width: 100%; }
 @media (max-height: 745px) { .town-row.d { padding: 4px 9px 4px; gap: 1px 8px; } }
+
+/* Big customers: the button in the town pane, and the actions in the sheet. */
+#townpanel button.cust { width: 100%; margin-top: 8px; }
+#d-cust .sheet { width: 820px; }
+table.dtab.cust td, table.dtab.cust th { text-align: left; vertical-align: middle; } table.dtab.cust td { white-space: nowrap; } table.dtab.cust td:last-child { width: 190px; text-align: right; } table.dtab.cust button.order { width: 178px; }
+table.dtab.cust button.order { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 40px; padding: 2px 10px; } table.dtab.cust button.order b { font-size: 13.5px; font-weight: 600; } table.dtab.cust button.order small { font-size: 12px; color: var(--muted); } table.dtab.cust button.order:disabled small { color: #a6b2ab; }
