@@ -5,7 +5,7 @@ import { goalPerks, goalViews } from '../sim/goals.ts';
 import type { Action, Simulation } from '../sim/sim.ts';
 import type { MarketingSnap, SaveMessage, Snapshot, ToWorker } from './protocol.ts';
 import { loadGame, saveGame } from '../sim/save.ts';
-import { dsoAct, dsoView, newGridGame } from '../sim/dso.ts';
+import { autumnPause, dsoAct, dsoView, newGridGame } from '../sim/dso.ts';
 
 let sim: Simulation | undefined; let seenCard = 0; let seenIncident = 0; let seenOffer = 0; let seenOutcome = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
 /** Save state: the difficulty the run was started at, the month last saved, and whether the run has ended (its save is then dropped). */
@@ -45,7 +45,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
     }),
     companies: s.companies.map((c) => {
       const l = c.ledger[s.year] ?? c.ledger[s.year - 1];
-      const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0;
+      const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.conditional + l.arbitrage : 0;
       return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: s.headcount(c), bankrupt: c.bankrupt, active: s.active(c), income12, value: s.companyValue(c), assetValue: s.assetValue(c), startYear: c.startYear, distressed: c !== me && s.distressed(c), takeoverPrice: c !== me && s.active(c) ? s.takeoverCost(c) : 0, ownersPrice: c !== me && s.active(c) ? s.takeoverPrice(c) : 0, orders: c.pipeline.reduce((n, p) => n + p.count, 0), acquiredBy: c.acquiredBy };
     }),
     player: { manual, ...(me.founder ? { founder: me.founder } : {}), marketing: Object.fromEntries(D.TOWNS.map((t) => { const m = me.marketing?.[t.id]; return [t.id, { loyalUntil: m?.loyalUntil ?? 0, brandUntil: m?.brandUntil ?? 0, doors: s.doorsLeft(me, t.id), goodwill: me.ops.goodwill[t.id] ?? 0,
@@ -99,8 +99,8 @@ setInterval(() => {
     const out = sim.companies[0].outcome?.id ?? 0;
     // A new decision card for the grid company stops the clock too.
     if (sim.utility && manual && sim.utility.cardSeq > seenCard) { seenCard = sim.utility.cardSeq; stopped = true; speed = 0; carry = 0; break; }
-    // The grid company stops at the two moments that need it: January (new requests, last year's books) and October (local tenders go out 1 November).
-    if (sim.utility && manual && sim.hourOfDay === 0 && sim.dayOfYear === MONTH_START[sim.month] && (sim.month === 9 ? sim.reformOpen('local') : sim.month === 0 && sim.year > D.START_YEAR)) { stopped = true; speed = 0; carry = 0; break; }
+    // The grid company stops at the two moments that need it: January (new requests, last year's books) and October (last month to book hydro and set the November tenders).
+    if (sim.utility && manual && sim.hourOfDay === 0 && sim.dayOfYear === MONTH_START[sim.month] && (sim.month === 9 ? autumnPause(sim) : sim.month === 0 && sim.year > D.START_YEAR)) { stopped = true; speed = 0; carry = 0; break; }
     if (manual && (newest > seenIncident || offer > seenOffer || out !== seenOutcome)) { seenIncident = Math.max(seenIncident, newest); seenOffer = Math.max(seenOffer, offer); seenOutcome = out; stopped = true; speed = 0; carry = 0; break; }
   }
   const snap = snapshot(sim); if (stopped) snap.autoPaused = true; postMessage(snap);

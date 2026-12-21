@@ -158,6 +158,8 @@ const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const MONTH_START = MONTH_DAYS.map((_, i) => MONTH_DAYS.slice(0, i).reduce((a, b) => a + b, 0));
 const HOURS_PER_YEAR = 8760;
 const PROFILE = [0.72, 0.72, 0.72, 0.72, 0.72, 0.72, 0.85, 1, 1, 1, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 1, 1, 1, 1, 0.88, 0.88, 0.88, 0.78];
+const low = (x: string): string => x.charAt(0).toLowerCase() + x.slice(1);
+const cap = (x: string): string => x[0].toUpperCase() + x.slice(1);
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const WINTER_SEASON_HOURS = (31 + 31 + 28) * 24;
 const LOCAL_SEASON_HOURS = (30 + 31 + 31 + 28 + 31) * 24;
@@ -205,7 +207,7 @@ export class Simulation {
   towns: TownState[];
   stats: YearStats[] = [];
   /** Things worth telling the player, newest last. */
-  events: { hour: number; date: string; kind: 'market' | 'grid' | 'company' | 'world' | 'loss' | 'ops'; text: string }[] = [];
+  events: { hour: number; date: string; kind: 'market' | 'grid' | 'company' | 'world' | 'loss' | 'ops'; text: string; /** News about the grid company the player runs. */ own?: boolean }[] = [];
   private say(kind: 'market' | 'grid' | 'company' | 'world' | 'loss' | 'ops', text: string): void { this.events.push({ hour: this.hour, date: this.dateLabel(), kind, text }); }
   private cur!: YearStats; private fastSupplySum = 0;
 
@@ -820,7 +822,7 @@ export class Simulation {
     }
     if (a.type === 'negotiate') {
       const i = c.negotiations.findIndex((n) => n.id === a.id); if (i < 0) return false;
-      const n = c.negotiations[i]; const name = this.town(n.town).spec.name; const label = D.ASSETS[n.asset].label.replace(/ \(.*/, '').toLowerCase();
+      const n = c.negotiations[i]; const name = this.town(n.town).spec.name; const label = this.short(n.asset);
       if (a.choice === 'bonus') {
         const cost = n.keep ?? D.RETENTION.bonusShare * D.ASSETS[n.asset].recruitCost;
         if (c.cash - cost < -this.creditLimit(c)) return false;
@@ -838,14 +840,14 @@ export class Simulation {
       const cost = D.POACH.costShare * A.recruitCost * this.feeFactor(c);
       if (c.cash - cost < -this.creditLimit(c)) return false;
       c.recruitsThisMonth++;
-      const name = this.town(a.town).spec.name; const label = A.label.replace(/ \(.*/, '').toLowerCase();
+      const name = this.town(a.town).spec.name; const label = D.inText(A.label.replace(/ \(.*/, ''));
       if (!this.rng.chance(Math.min(0.95, D.POACH.successChance + this.salesOdds(c)))) {
         const lost = cost * D.POACH.failLossShare; c.cash -= lost; this.book(c, 'recruit', -lost);
         this.say('company', `${from.name} matched your offer and keeps its ${label} in ${name}.`); return true;
       }
       c.cash -= cost; this.book(c, 'recruit', -cost); from.holdings[a.town][a.asset]--; c.stats.customersWon++;
       c.pipeline.push({ town: a.town, asset: a.asset, count: 1, startHour: this.hour, readyHour: this.hour + D.POACH.switchMonths * 730, retested: true });
-      this.say('company', `${c.name} wins ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label} in ${name} from ${from.name}. The switch takes ${D.POACH.switchMonths} month.`); return true;
+      this.say('company', `${c.name} wins ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label} in ${name} from ${from.name}. The switch takes ${D.POACH.switchMonths} month.`); return true;
     }
     if (a.type === 'hydro') {
       if (c.bot) return false; const H = D.HYDRO; const t = this.hydroTies(c);
@@ -882,7 +884,7 @@ export class Simulation {
       c.cash -= cost; this.book(c, 'research', -cost);
       const project: Project = { id: a.id, startHour: this.hour, readyHour: this.hour + Math.round(months * 730), pace: this.researchFactor(c) };
       if (c.research.active) c.research.also = project; else c.research.active = project;
-      if (!c.bot) this.say('company', `${c.name} starts developing ${r.name.toLowerCase()}. It takes ${months} months.`);
+      if (!c.bot) this.say('company', `${c.name} starts developing ${D.inText(r.name)}. It takes ${months} months.`);
       return true;
     }
     const cap = this.signCap(c);
@@ -942,7 +944,7 @@ export class Simulation {
       if (n <= 0) return false;
       const fee = n * spec.recruitCost * D.RELEASE_FEE_SHARE;
       c.cash -= fee; this.book(c, 'recruit', -fee);
-      this.say('company', `${c.name} ends ${n === 1 ? 'a contract' : n + ' contracts'} (${spec.label.replace(/ \(.*/, '').toLowerCase()}) in ${this.town(a.town).spec.name}.`);
+      this.say('company', `${c.name} ends ${n === 1 ? 'a contract' : n + ' contracts'} (${D.inText(spec.label.replace(/ \(.*/, ''))}) in ${this.town(a.town).spec.name}.`);
       return true;
     }
     if (a.type === 'respond') return this.respond(c, a.id, a.choice, a.score);
@@ -1034,7 +1036,8 @@ export class Simulation {
       if (dayOfMonth === MONTH_DAYS[this.month] - 1) { this.monthEnd(); if (this.month === 11) this.yearEnd(); }
     }
     this.hour++;
-    if (this.hour % HOURS_PER_YEAR === 0) this.year = D.START_YEAR + this.hour / HOURS_PER_YEAR;
+    // The hour after New Year's Eve already belongs to 1 January: without this it would read 31 December of the new year.
+    if (this.hour % HOURS_PER_YEAR === 0) { this.year = D.START_YEAR + this.hour / HOURS_PER_YEAR; if (!this.finished) { this.month = 0; this.dayOfYear = 0; this.hourOfDay = 0; } }
   }
 
   // A ledger from a save made before a key existed lacks it: start that key at zero.
@@ -1056,8 +1059,8 @@ export class Simulation {
 
   // ---------- operations: events that ask the person running a company for a decision ----------
   private incidentSeq = 0;
-  private short(a: AssetType, n = 1): string { const l = D.ASSETS[a].label.replace(/ \(.*/, '').toLowerCase(); return n === 1 ? l : l.endsWith('s') ? l : l + 's'; }
-  private kkr(n: number): string { return `${Math.round(n / 1000)} kkr`; }
+  private short(a: AssetType, n = 1): string { const l = D.inText(D.ASSETS[a].label.replace(/ \(.*/, '')); return n === 1 || l.endsWith('s') ? l : l.endsWith('y') ? l.slice(0, -1) + 'ies' : l + 's'; }
+  private kkr(n: number): string { return Math.abs(n) >= 999_500 ? `${(n / 1e6).toFixed(1)} Mkr` : `${Math.round(n / 1000)} kkr`; }
   /** Opens an incident of one kind if the situation allows it. Public so tests and scripts can stage one. */
   raise(c: Company, kind: IncidentKind, townId?: string, variant?: string): Incident | undefined {
     const O = D.OPS; const base = { id: ++this.incidentSeq, kind, startHour: this.hour, deadlineHour: this.hour + O.deadlineHours }; this.easeNow = c.ease.events;
@@ -1087,7 +1090,7 @@ export class Simulation {
       c.holdings[g.t.id][g.a] -= count;
       c.pipeline.push({ town: g.t.id, asset: g.a, count, startHour: this.hour, readyHour: this.hour + F.waitDays * 24, repair: true });
       const what = count === 1 ? (have === 1 ? `your ${this.short(g.a)}` : `one of your ${have} ${this.short(g.a, 2)}`) : count === have ? `your ${count} ${this.short(g.a, 2)}` : `${count} of your ${have} ${this.short(g.a, 2)}`;
-      const fill = (x: string) => { const y = x.replace('{what}', what).replace(/\{town\}/g, g.t.name).replace('{mw}', String(Math.round(count * D.ASSETS[g.a].mw * 10) / 10)); return y[0].toUpperCase() + y.slice(1); };
+      const fill = (x: string) => { const y = x.replace('. {what}', `. ${cap(what)}`).replace('{what}', what).replace('{are}', count === 1 ? 'is' : 'are').replace(/\{town\}/g, g.t.name).replace('{mw}', String(Math.round(count * D.ASSETS[g.a].mw * 10) / 10)); return cap(y); };
       const third = F.third && (!F.third.needs || this.has(c, F.third.needs)) ? F.third : undefined;
       const crew = this.hasRole(c, 'operator'); const crewCost = Math.round((cost * D.TEAM.ownCrew.costShare) / 1000) * 1000; const crewDays = F.fixDays + D.TEAM.ownCrew.extraDays;
       const quotes = ['It went quiet twenty minutes ago. Nobody on site picks up.', 'We caught it on the morning check. It is not going to fix itself.', 'The customer called us before we called them. Not a good look.'];
@@ -1110,7 +1113,7 @@ export class Simulation {
       const scale = this.monthlyIncome(c); const have = g ? c.holdings[g.t.id][g.a] : this.sites(c);
       const rival = rivalCo?.name ?? 'A rival'; const boost = S.helper && this.hasRole(c, S.helper.role) ? S.helper.p : 0;
       const what = g ? (have === 1 ? `your ${this.short(g.a)}` : `your ${have} ${this.short(g.a, 2)}`) : 'your portfolio';
-      const fill = (x: string) => { const y = x.replace('{what}', what).replace(/\{town\}/g, g?.t.name ?? '').replace('{rival}', rival); return y[0].toUpperCase() + y.slice(1); };
+      const fill = (x: string) => { const y = x.replace('One of {what}', have === 1 ? cap(what) : `One of ${what}`).replace('{what}', what).replace(/\{town\}/g, g?.t.name ?? '').replace('{rival}', rival); return cap(y); };
       const plain = (x: string) => x.replace(/\{town\}/g, g?.t.name ?? '').replace('{rival}', rival);
       inc = { ...base, town: g?.t.id, asset: g?.a, count: have, dilemma: S.key, scale, ...(soft ? { soft } : {}), ...(boost ? { boost } : {}), tone: kind === 'chance' ? 'chance' : 'threat', ...(S.who ? { who: { icon: S.who.icon, label: plain(S.who.label) } } : {}), ...(S.quote ? { quote: plain(S.quote) } : {}),
         title: fill(S.title), text: fill(S.text) + (soft ? ' Your verified baselines back most of your figures.' : ''), options: S.options.map((o) => {
@@ -1175,21 +1178,21 @@ export class Simulation {
   private raiseQual(c: Company, p: Pending): void {
     const Q = D.QUALJOB; const t = this.town(p.town).spec; const a = p.asset;
     const who = p.slot !== undefined && a !== 'battery' ? prospect(p.town, a as SiteAsset, p.slot) : undefined;
-    const site = who?.name ?? (a === 'battery' ? `${t.name} grid battery` : `${p.count === 1 ? 'The new' : `${p.count} new`} ${this.short(a, p.count)} in ${t.name}`);
+    const site = who?.name ?? (a === 'battery' ? `${t.name} grid battery` : `${p.count === 1 ? 'the new' : `the ${p.count} new`} ${this.short(a, p.count)} in ${t.name}`); const at = who ? `${site} in ${t.name}` : cap(site); const is = p.count === 1 || who ? 'is' : 'are'; const its = is === 'is' ? 'its' : 'their';
     const contact = who?.contact.split(' ')[0] ?? (a === 'battery' ? 'Your engineer' : 'The site manager');
     const save = Math.round((Q.save[a] * p.count * c.ease.fees) / 1000) * 1000;
     const game = a === 'industry' ? 'meter' : a === 'battery' ? 'battery' : a === 'ev' ? 'charger' : 'activation';
     const fail = Math.round(D.QUALIFY.failChance[this.year < 2017 ? 0 : 1] * (this.has(c, 'onboarding') ? 0.5 : 1) * 100);
     const deadlineHour = this.hour + D.OPS.deadlineHours;
     const T = {
-      meter: { icon: 'wrench', quote: 'The old meter came off this morning. Your installer or your own hands, it is up to you.', title: `Meter to fit at ${site}`, text: `${site} in ${t.name} is ready for its meter and prequalification test. Fit the meter yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Book the meter installer', diy: 'Wire the meter yourselves' },
-      activation: { icon: 'freezer', quote: 'Riksnätet wants its activation test this week. Will you run it, or send the test firm?', title: `Activation test at ${site}`, text: `${site} in ${t.name} is ready for its prequalification test. Run the activation yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
+      meter: { icon: 'wrench', quote: 'The old meter came off this morning. Your installer or your own hands, it is up to you.', title: `Meter to fit at ${site}`, text: `${at} ${is} ready for ${its} meter and prequalification test. Fit the meter yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Book the meter installer', diy: 'Wire the meter yourselves' },
+      activation: { icon: 'freezer', quote: 'Riksnätet wants its activation test this week. Will you run it, or send the test firm?', title: `Activation test at ${site}`, text: `${at} ${is} ready for ${its} prequalification test. Run the activation yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
       battery: { icon: 'battery', quote: 'Riksnätet sends its frequency test signal on Thursday. We can drive the battery through it ourselves, or pay the test firm.', title: `Reserve test at ${site}`, text: `The ${mwText(p.count)} battery in ${t.name} is connected and needs its frequency reserve prequalification. Run the frequency test yourselves and keep up to ${this.kkr(save)} of the test firm's fee.`, firm: 'Send the test firm', diy: 'Run the frequency test yourselves' },
-      charger: { icon: 'ev', quote: 'The test is set for the busiest morning of the week. Every vehicle still has to leave charged.', title: `Activation test at ${site}`, text: `${site} in ${t.name} is ready for its activation test. Throttle the chargers yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
+      charger: { icon: 'ev', quote: 'The test is set for the busiest morning of the week. Every vehicle still has to leave charged.', title: `Activation test at ${site}`, text: `${at} ${is} ready for ${its} activation test. Throttle the chargers yourselves and keep up to ${this.kkr(save)} of the fee.`, firm: 'Send the test firm', diy: 'Run the test yourselves' },
     }[game];
     const firmFail = a === 'battery' ? 'The test firm knows these batteries: the test passes as usual.' : `The test goes as usual: about ${fail}% of tests fail and need a retest.`;
     const inc: Incident = { id: ++this.incidentSeq, kind: 'qual', startHour: this.hour, deadlineHour, town: p.town, asset: a, count: p.count, mw: D.ASSETS[a].mw * p.count, site, contact, game, signed: p.startHour, pay: save, tone: 'chance',
-      who: { icon: T.icon, label: who ? `${who.contact}, ${who.role}` : a === 'battery' ? `Commissioning engineer, ${t.name}` : `${site}` },
+      who: { icon: T.icon, label: who ? `${who.contact}, ${who.role}` : a === 'battery' ? `Commissioning engineer, ${t.name}` : cap(site) },
       quote: T.quote, title: T.title, text: T.text,
       options: [
         { key: 'installer', label: T.firm, detail: `Already paid for${a === 'battery' ? ' with the battery' : ' in the signing fee'}. ${firmFail}`, fallback: true },
@@ -1291,7 +1294,7 @@ export class Simulation {
   }
   /** Average gross income per month: last full year if there is one, otherwise this year so far. */
   monthlyIncome(c: Company): number {
-    const gross = (l?: Ledger) => (l ? l.winter + l.tariff + l.fast + l.local + l.arbitrage : 0);
+    const gross = (l?: Ledger) => (l ? l.winter + l.tariff + l.fast + l.local + l.conditional + l.arbitrage : 0);
     const last = c.ledger[this.year - 1]; if (last && gross(last) > 0) return Math.max(gross(last) / 12, gross(c.ledger[this.year]) / (this.month + 1));
     return gross(c.ledger[this.year]) / (this.month + 1);
   }
@@ -1312,7 +1315,7 @@ export class Simulation {
     if (e.gainSites) out.push(`${e.gainSites === 1 ? 'One new customer signs' : e.gainSites + ' new customers sign'} with no signing fee.`);
     if (e.goodwill) out.push(e.goodwill > 0 ? 'Grid companies think better of you, which lifts peak-shaving income for a few years.' : 'Grid companies think less of you.');
     if (e.hire) out.push(`A senior, loyal ${D.ROLES[e.hire].label.toLowerCase()} joins the team on a normal salary.`);
-    if (e.chance) { out.push(`If it goes well: ${this.describe(e.chance.lucky, scale, asset, have, true) || 'nothing more happens.'} If not: ${this.describe(e.chance.unlucky, scale, asset, have, true) || 'nothing comes of it.'}`); }
+    if (e.chance) { out.push(`If it goes well: ${low(this.describe(e.chance.lucky, scale, asset, have, true)) || 'nothing more happens.'} If not: ${low(this.describe(e.chance.unlucky, scale, asset, have, true)) || 'nothing comes of it.'}`); }
     return out.join(' ');
   }
   /** Carries out an effect on the group an incident struck (or the whole company) and returns what happened, in words. */
@@ -1330,7 +1333,7 @@ export class Simulation {
     }
     if (e.outDays) { const g = groups()[0]; if (g) { const have = c.holdings[g.town][g.asset]; const n = Math.min(have, e.outCount ?? Math.max(1, Math.round(have * (e.outShare ?? 1)))); park(g.town, g.asset, n, e.outDays); out.push(`${n} ${this.short(g.asset, n)} in ${this.town(g.town).spec.name} out of service for ${e.outDays} days.`); } }
     if (e.allOutDays) { for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) park(t.id, a, c.holdings[t.id][a], e.allOutDays, true); out.push(`The whole portfolio is out of service for ${e.allOutDays} days.`); }
-    if (e.staffLost) { const m = c.team.find((x) => x.role === 'operator') ?? c.team[0]; if (m) c.team = c.team.filter((x) => x !== m); else c.staff = Math.max(1, c.staff - e.staffLost); out.push(m ? `Your ${this.memberName(m)} leaves.` : 'An employee leaves.'); }
+    if (e.staffLost) { const m = c.team.find((x) => x.role === 'operator') ?? c.team[0]; if (m) c.team = c.team.filter((x) => x !== m); const alone = !m && c.staff <= D.FINANCE.founders; if (!m && !alone) c.staff = Math.max(D.FINANCE.founders, c.staff - e.staffLost); out.push(m ? `Your ${this.memberName(m)} leaves.` : alone ? 'The two founders stay on.' : 'An all-rounder leaves.'); }
     if (e.gainMonths) { const kr = this.gain(e, scale); this.pay(c, 'upkeep', kr); out.push(`You are paid ${this.kkr(kr)}.`); this.outTone = 'good'; }
     if (e.gainSites) {
       // The struck group if it has unsigned neighbours, otherwise the largest group that does.
@@ -1400,12 +1403,12 @@ export class Simulation {
     for (const g of met) {
       c.cash += g.reward; this.book(c, 'grants', g.reward);
       if (g.perk) { const p = (c.perks ??= {}); p.signs = (p.signs ?? 0) + (g.perk.signs ?? 0); p.interest = (p.interest ?? 0) + (g.perk.interest ?? 0); p.fees = Math.min(0.3, (p.fees ?? 0) + (g.perk.fees ?? 0)); }
-      this.say('company', `Goal reached: ${g.title}. The board pays a bonus of ${(g.reward / 1e6).toFixed(2)} Mkr${g.perk ? ` and grants ${perkText(g.perk)} from now on` : ''}.`);
+      this.say('company', `Goal reached: ${g.title}. The board pays a bonus of ${this.kkr(g.reward)}${g.perk ? ` and grants ${perkText(g.perk)} from now on` : ''}.`);
     }
     if (met.length) c.outcome = { id: ++this.incidentSeq, title: met.length === 1 ? `Goal reached: ${met[0].title}` : `${met.length} goals reached`, choice: 'From the board',
-      text: `${met.map((g) => `${g.title}: ${(g.reward / 1e6).toFixed(2)} Mkr${g.perk ? `, and ${perkText(g.perk)} for good` : ''}.`).join(' ')} The board is pleased, and has set ${added.length === 1 ? 'a new goal' : added.length ? 'new goals' : 'no new goal yet'}.`, tone: 'good' };
+      text: `${met.map((g) => `${g.title}: ${this.kkr(g.reward)}${g.perk ? `, and ${perkText(g.perk)} for good` : ''}.`).join(' ')} The board is pleased, and has set ${added.length === 1 ? 'a new goal' : added.length ? 'new goals' : 'no new goal yet'}.`, tone: 'good' };
     for (const g of missed) this.say('company', `The board notes that "${g.title}" was not reached in time. It may come back later.`);
-    for (const g of added) if (!met.length) this.say('company', `New goal from the board: ${g.title}, by ${g.deadline % 12 === 11 ? `the end of ${Math.floor(g.deadline / 12)}` : `${Math.floor(g.deadline / 12)}`}. Reward ${(g.reward / 1e6).toFixed(2)} Mkr.`);
+    for (const g of added) if (!met.length) this.say('company', `New goal from the board: ${g.title}, by ${g.deadline % 12 === 11 ? `the end of ${Math.floor(g.deadline / 12)}` : `${Math.floor(g.deadline / 12)}`}. Reward ${this.kkr(g.reward)}.`);
   }
   /** Market autopilot: plans a move for every free group to the product that looks best now. Like any change, it applies at the next month start. */
   private autopilot(c: Company, daily = false): void {
@@ -1415,7 +1418,7 @@ export class Simulation {
       const { best, gain } = this.placementNow(c, t.id, a); const planned = c.assignNext[t.id][a] ?? c.assign[t.id][a];
       // Each morning it ignores moves worth less than 2 kkr a year for the group, so close prices do not make it flip back and forth.
       if (daily && gain * c.holdings[t.id][a] < 2000) continue;
-      if (best !== planned && this.act(c, { type: 'assign', town: t.id, asset: a, product: best })) moved.push(`${this.short(a, 2)} in ${t.name} to ${D.PRODUCT_LABEL[best].toLowerCase()}`);
+      if (best !== planned && this.act(c, { type: 'assign', town: t.id, asset: a, product: best })) moved.push(`${this.short(a, 2)} in ${t.name} to ${D.inText(D.PRODUCT_LABEL[best])}`);
     }
     if (moved.length) this.say('company', `Autopilot moves ${moved.length === 1 ? moved[0] : moved.length + ' groups: ' + moved.slice(0, 3).join('; ') + (moved.length > 3 ? '; and more' : '')}.`);
   }
@@ -1427,7 +1430,7 @@ export class Simulation {
     const rival = this.companies.find((x) => x.id === n.rival); const A = D.ASSETS[n.asset];
     // The customer moves to the rival that made the offer, if it is still in business.
     if (rival && this.active(rival)) { rival.holdings[n.town][n.asset]++; rival.cash -= A.recruitCost; this.book(rival, 'recruit', -A.recruitCost); }
-    this.say('loss', `Your ${A.label.replace(/ \(.*/, '').toLowerCase()} in ${this.town(n.town).spec.name} moved to ${rival?.name ?? 'a rival'}: ${A.mw} MW lost. ${why}`);
+    this.say('loss', `Your ${D.inText(A.label.replace(/ \(.*/, ''))} in ${this.town(n.town).spec.name} moved to ${rival?.name ?? 'a rival'}: ${A.mw} MW lost. ${why}`);
   }
   /** Customers whose notice has run out leave. */
   private notices(): void {
@@ -1457,7 +1460,7 @@ export class Simulation {
       const still: Pending[] = [];
       for (const p of c.pipeline) {
         if (p.readyHour > this.hour) { still.push(p); continue; }
-        const name = this.town(p.town).spec.name; const label = D.ASSETS[p.asset].label.replace(/ \(.*/, '').toLowerCase();
+        const name = this.town(p.town).spec.name; const label = this.short(p.asset);
         if (p.repair) { c.holdings[p.town][p.asset] += p.count; if (!c.bot && !p.quiet) this.say('ops', `${p.count === 1 ? 'The' : 'The ' + p.count} ${label}${p.count === 1 ? '' : 's'} in ${name} ${p.count === 1 ? 'is' : 'are'} back in service.`); continue; }
         if (!c.bot && !p.qual && !p.retested && D.QUALJOB.chance[p.asset] !== undefined && this.hour > (c.ops.last.qual ?? -1e9)) {
           p.qual = true;
@@ -1785,7 +1788,7 @@ export class Simulation {
             const rival = this.courtingRival(c); if (!rival) break;
             c.negotiations.push({ id: ++this.negotiationSeq, town: t.id, asset: a, rival: rival.id, reason: tired ? 'fatigue' : 'offer', calledHours: Math.round(c.fatigue[a]), deadlineHour: this.hour + D.RETENTION.noticeMonths * 730,
               keep: Math.round((D.RETENTION.bonusShare * D.ASSETS[a].recruitCost * (1 + D.HEAT.keepCost * this.heat(t.id))) / 1000) * 1000, talk: Math.max(0.05, D.RETENTION.talkChance[tired ? 'fatigue' : 'offer'] - D.HEAT.talk * this.heat(t.id)) });
-            this.say('loss', `${rival.name} has offered your ${D.ASSETS[a].label.replace(/ \(.*/, '').toLowerCase()} in ${t.name} a better deal. ${tired ? `It was called ${Math.round(c.fatigue[a])} hours this month and is tempted.` : ''} You have a month to respond.`);
+            this.say('loss', `${rival.name} has offered your ${this.short(a)} in ${t.name} a better deal.${tired ? ` It was called ${Math.round(c.fatigue[a])} hours this month and is tempted.` : ''} You have a month to respond.`);
           }
         }
         c.holdings[t.id][a] = n;

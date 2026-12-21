@@ -1,9 +1,9 @@
 // Dispatches: the news of the region, kept behind a bell in the top bar. A badge counts what arrived since it was last opened.
-import { esc, icon } from './ui.ts';
+import { esc, icon, when } from './ui.ts';
 
-interface Item { date: string; kind: string; text: string }
+interface Item { date: string; kind: string; text: string; own?: boolean }
 type Filter = 'all' | 'company' | 'market' | 'grid' | 'world';
-const FILTERS: [Filter, string][] = [['all', 'All'], ['company', 'Company'], ['market', 'Markets'], ['grid', 'Grid'], ['world', 'World']];
+const FILTERS: [Filter, string, string][] = [['all', 'All news', 'bell'], ['company', 'Your company', 'company'], ['market', 'Markets', 'markets'], ['grid', 'Grid', 'bolt'], ['world', 'The region', 'policy']];
 const GROUP: Record<string, Filter> = { company: 'company', loss: 'company', ops: 'company', market: 'market', grid: 'grid', world: 'world' };
 const KIND_ICON: Record<string, string> = { company: 'company', loss: 'who', ops: 'gear', market: 'markets', grid: 'bolt', world: 'policy' };
 
@@ -15,8 +15,8 @@ export function createBell(btn: HTMLElement, drawer: HTMLElement): { add(events:
     if (!open) return;
     const shown = items.filter((i) => filter === 'all' || GROUP[i.kind] === filter);
     drawer.innerHTML = `<div class="bell-head"><h2>${icon('bell')}Dispatches</h2><button class="x" data-close aria-label="Close">${icon('x')}</button></div>
-      <div class="seg">${FILTERS.map(([k, l]) => `<button data-f="${k}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <ol>${shown.length ? shown.map((i, n) => `<li class="${i.kind}${filter === 'all' && n < seen ? ' new' : ''}"><span class="ki">${icon(KIND_ICON[i.kind] ?? 'bell')}</span><div><time>${i.date}</time>${esc(i.text)}</div></li>`).join('') : '<li class="none">Nothing here yet.</li>'}</ol>`;
+      <div class="bell-f">${FILTERS.map(([k, l, i]) => `<button data-f="${k}" class="medal${k === filter ? ' on' : ''}" title="${l}" aria-label="${l}">${icon(i)}</button>`).join('')}<b>${FILTERS.find(([k]) => k === filter)![1]}</b></div>
+      <ol>${shown.length ? shown.map((i, n) => `<li class="${i.kind}${filter === 'all' && n < seen ? ' new' : ''}"><span class="ki">${icon(KIND_ICON[i.kind] ?? 'bell')}</span><div><time>${when(i.date)}</time>${esc(i.text)}</div></li>`).join('') : '<li class="none">Nothing here yet.</li>'}</ol>`;
   };
   btn.addEventListener('click', (e) => { e.stopPropagation(); open = !open; if (open) { seen = unread; unread = 0; } paint(); });
   drawer.addEventListener('pointerdown', (e) => {
@@ -29,7 +29,7 @@ export function createBell(btn: HTMLElement, drawer: HTMLElement): { add(events:
   return {
     add(events: Item[]): void {
       if (!events.length) return;
-      for (const e of events) { items.unshift(e); if (e.kind !== 'world' && e.kind !== 'grid') unread++; }
+      for (const e of events) { items.unshift(e); if (e.own || (e.kind !== 'world' && e.kind !== 'grid')) unread++; }
       if (items.length > 150) items.length = 150;
       if (open) { seen += events.length; unread = 0; const ol = drawer.querySelector('ol'); const top = ol?.scrollTop ?? 0; paint(); const now = drawer.querySelector('ol'); if (now) now.scrollTop = top; } else paint();
     },

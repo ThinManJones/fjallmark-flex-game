@@ -13,7 +13,7 @@ const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['marketing', 'Mark
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const money = (kr: number) => (Math.abs(kr) >= 1e6 ? (Math.abs(kr) / 1e6).toFixed(1) + ' Mkr' : Math.round(Math.abs(kr) / 1000) + ' kkr');
+const money = (kr: number) => (Math.abs(kr) >= 1e6 ? (Math.abs(kr) / 1e6).toFixed(1) + ' Mkr' : Math.abs(kr) < 500 ? '0 kr' : Math.round(Math.abs(kr) / 1000) + ' kkr');
 const signed = (kr: number) => (Math.round(kr / 1000) === 0 ? '0 kkr' : (kr < 0 ? '−' : '+') + money(kr));
 const tone = (kr: number) => (kr < -500 ? 'neg' : kr > 500 ? 'pos' : '');
 const deg = (t: number) => `${t < 0 ? '−' : ''}${Math.abs(t)} °C`;

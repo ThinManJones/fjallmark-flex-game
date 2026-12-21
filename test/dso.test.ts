@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, hydroNow, organicMw, playerGrid, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
+import { dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -98,7 +98,7 @@ test('dso: a big request asks you; a flexible agreement connects a real one at o
     const sim = newGridGame(seed); const u = sim.utility!;
     const c = cardOf(sim, 'request'); assert.ok(c, `seed ${seed} has a big request`);
     assert.deepEqual(c.options.map((o) => o.key).sort(), ['cofund', 'flexible', 'queue']);
-    if (c.options.find((o) => o.key === 'flexible')!.block) { assert.ok(!dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }), 'a blocked option cannot be picked'); continue; }
+    if (dsoView(sim)!.cards.find((x) => x.id === c.id)!.options.find((o) => o.key === 'flexible')!.block) { assert.ok(!dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }), 'a blocked option cannot be picked'); continue; }
     const q = u.requests.find((x) => x.id === c.reqId)!; const fees = u.cur.fees;
     assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }));
     assert.ok(!u.cards.some((x) => x.id === c.id), 'the card is gone');
@@ -188,4 +188,39 @@ test('dso: a wet melt brings a flood card near the dam; raising the switchgear k
   assert.equal(p.readyYear, ready - 1); assert.equal(t.reinforceYear, ready - 1);
   const rab = u.rab; until(sim, ready - 1, 1);
   assert.ok(u.rab >= rab + p.cost - 1, 'it joins the grid a year sooner, fully paid'); assert.ok(!u.projects.includes(p));
+});
+
+test('dso: a request that leaves the queue is not fined for it in December', () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 14 && checked < 2; seed++) {
+    const sim = newGridGame(seed); const u = sim.utility!; const c = cardOf(sim, 'request')!; const q = u.requests.find((x) => x.id === c.reqId)!;
+    if (dsoView(sim)!.cards.find((x) => x.id === c.id)!.options.find((o) => o.key === 'flexible')!.block) continue;
+    const before = u.cur.queueMw; assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: 'flexible' }));
+    assert.ok(Math.abs(before - u.cur.queueMw - q.mw) < 1e-6 || u.cur.queueMw === 0, `seed ${seed}: ${before} to ${u.cur.queueMw}, ${q.mw} MW left`); checked++;
+  }
+  assert.ok(checked, 'a flexible agreement was signed');
+});
+
+test('dso: an open card never allows a second transformer in a town, or one that comes too late', () => {
+  const sim = newGridGame(5); const u = sim.utility!; const c = cardOf(sim, 'request')!;
+  assert.ok(dsoAct(sim, { type: 'reinforce', town: c.town }));
+  assert.ok(dsoView(sim)!.cards.find((x) => x.id === c.id)!.options.find((o) => o.key === 'cofund')!.block, 'the open card knows about the order');
+  assert.ok(!dsoAct(sim, { type: 'answer', id: c.id, choice: 'cofund' })); assert.equal(u.projects.filter((p) => p.town === c.town).length, 1);
+  const late = newGridGame(5); until(late, 2026 - G.REINFORCE.leadYears, 1);
+  assert.ok(!dsoAct(late, { type: 'reinforce', town: 'T08' }), 'ready only after the end');
+});
+
+test('dso: a transformer is paid in equal parts, and a peak tariff takes load already connected off the peak', () => {
+  const sim = newGridGame(2); const u = sim.utility!; until(sim, 2013, 1); assert.ok(dsoAct(sim, { type: 'reinforce', town: 'T05' }));
+  const p = u.projects.find((x) => x.town === 'T05')!; const parts: number[] = [];
+  for (let m = 2; m < 12; m++) { const s = p.spent; until(sim, 2013, m); parts.push(p.spent - s); }
+  assert.ok(Math.max(...parts) - Math.min(...parts) < p.cost * 0.002, parts.map(Math.round).join());
+  const a = newGridGame(2), b = newGridGame(2); until(a, 2014, 6); until(b, 2014, 6); assert.ok(dsoAct(b, { type: 'peakTariff', town: 'T04' })); until(a, 2015, 1); until(b, 2015, 1);
+  assert.ok(promisedMw(b.utility!, 'T04') < promisedMw(a.utility!, 'T04') * 0.97, 'the connected load falls');
+});
+
+test("dso: New Year's first hour reads 1 January, and news carries its month", () => {
+  const sim = newGridGame(1); while (sim.hour < 8760) sim.step();
+  assert.deepEqual([sim.year, sim.month, sim.dayOfYear], [2013, 0, 0]); assert.equal(sim.dateLabel(), '2013-01');
+  until(sim, 2016); assert.ok(sim.events.every((e) => /^\d{4}-\d\d$/.test(e.date)), 'every date has the same form');
 });

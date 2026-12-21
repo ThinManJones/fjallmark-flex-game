@@ -2,7 +2,7 @@
 import type { Snapshot } from './protocol.ts';
 import type { LedgerKey } from '../sim/sim.ts';
 import { FINANCE, START_YEAR, END_YEAR } from '../sim/data.ts';
-import { money } from './ui.ts';
+import { icon, money } from './ui.ts';
 
 export const INCOME: [LedgerKey, string, string][] = [['winter', 'Winter reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'FCR', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional', '#5fd0c0'], ['arbitrage', 'Trading and balancing', '#b79bff'], ['grants', 'Board bonuses', '#e8d27a']];
 const COSTS: [LedgerKey, string, string][] = [['staff', 'Salaries', '#d6583f'], ['capex', 'Batteries, net of sales', '#b0703c'], ['upkeep', 'Equipment and upkeep', '#c98a5a'], ['recruit', 'Signing customers', '#d9a37a'], ['research', 'Research', '#9a8fc0'], ['overhead', 'Office and systems', '#8c9a94'], ['penalties', 'Penalties and clawbacks', '#e58aa0'], ['interest', 'Interest on overdraft', '#a35a5a'], ['lobbying', 'Lobbying', '#6f8fa0'], ['marketing', 'Marketing', '#c9a86a']];
@@ -69,7 +69,7 @@ export function renderFinance(el: HTMLElement, snap: Snapshot | undefined, open:
   const row = (label: string, f: (y: number) => number, cls = '') => `<tr class="${cls}"><td>${label}</td>${shown.map((y) => cell(f(y))).join('')}</tr>`;
   const top = el.querySelector('.sheet')?.scrollTop ?? 0;
   const seg = (k: Period, l: string) => `<button data-period="${k}" class="${period === k ? 'on' : ''}">${l}</button>`;
-  el.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Finances of your company</h2>
+  el.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('finance')}Finances of your company</h2>
     <h3>Year by year <small>million kronor; ${s.year} is the year so far</small></h3>${yearsChart(s, years)}
     <div class="fbar"><span>Show</span><div class="seg">${seg('run', 'Whole run')}${seg('year', `${s.year} so far`)}</div></div>${split(s, years)}
     <h3>The books <small>million kronor per year</small></h3>

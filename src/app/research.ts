@@ -1,4 +1,5 @@
 // Research window: the tech tree, laid out by requirement depth with connector lines. Owns its own modal element and styles.
+import { icon as uiIcon } from './ui.ts';
 import './research.css';
 import { RESEARCH_BONUS, START_YEAR } from '../sim/data.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
@@ -6,7 +7,7 @@ import type { Snapshot, ToWorker } from './protocol.ts';
 type Item = Snapshot['research'][number];
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
+const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
 
@@ -93,7 +94,7 @@ function render(s: Snapshot): string {
   const head = now.length ? now.map((a) => { const f = progress(s, a); return `<span class="ico big">${icon(a.id)}</span><div class="now"><span class="muted">Under way</span><b>${esc(nameOf(s, a.id))}</b></div><div class="rbar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><span class="muted">${(f * 100).toFixed(0)}% · ready ${when(a.readyHour)}</span>`; }).join('<span class="gap"></span>')
       + (now.length < (s.player.researchSlots ?? 1) ? `<div class="now"><span class="muted">Second lab slot</span><b>Free</b></div>` : '')
     : `<div class="now"><span class="muted">Under way</span><b>Nothing${count('available') ? `, ${count('available')} ready to start` : ''}</b></div>`;
-  return `<div class="sheet"><button class="close" data-close>Close</button><h2>Research and tools</h2>
+  return `<div class="sheet"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research and tools</h2>
     <div class="head${now.length > 1 ? ' two' : ''}">${head}<span class="spacer"></span><span class="tally"><b>${count('done')}</b> yours</span><span class="tally"><b>${count('standard')}</b> standard</span><span class="tally"><b>${count('future')}</b> to come</span></div>
     <div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${links}</svg>${cards}</div>
     ${s.player.techLeader ? `<div class="note leader"><b>Technology leader since ${s.player.techLeader}.</b> You hold every technology: the innovation agency paid a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr and your market income is ${Math.round(RESEARCH_BONUS.market * 100)}% higher.</div>` : `<div class="note leader todo"><b>Technology leader.</b> Hold every technology on this page and the innovation agency pays a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr, and your market income rises ${Math.round(RESEARCH_BONUS.market * 100)}% for the rest of the run.</div>`}

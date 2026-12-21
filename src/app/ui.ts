@@ -1,7 +1,7 @@
 // Small helpers shared by the page modules: element lookup, escaping, money and the line-icon set.
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-export const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
+export const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
 export const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 /** Line icons (24 x 24, stroke only), in the same style as the research tree. */
@@ -50,6 +50,9 @@ export const ICONS: Record<string, string> = {
 };
 export const icon = (k: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] ?? ''}</svg>`;
 /** A round gold-rimmed medallion holding a line icon: the game's way to pick between options (never text tabs). */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** '2021-06' as 'June 2021'. */
+export const when = (d: string): string => { const m = /^(\d{4})-(\d\d)$/.exec(d); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : d; };
 export const medalSvg = (inner: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const gem = (x: number, y: number) => `<path d="M${x} ${y - 5}l3.6 5-3.6 5-3.6-5z" fill="currentColor" fill-opacity=".35"/>`;
 /** Icons for the medallion pickers: difficulty as one to three gems, the two maps, and the town list's sort orders. */

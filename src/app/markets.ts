@@ -3,14 +3,14 @@ import './markets.css';
 import { ASSETS, ASSET_TYPES, PRODUCTS, PRODUCT_LABEL, TOWNS, WINTER_RESERVE, type AssetType, type Product } from '../sim/data.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { COMPANY_COLORS } from './mapview.ts';
-import { css } from './ui.ts';
+import { css, icon } from './ui.ts';
 
 type Zone = 'FM3' | 'FM4';
 type Tender = Snapshot['tenders'][number];
 interface Group { town: string; name: string; asset: AssetType; n: number; mw: number; cur: Product; best: Product | null; bestKr: number; curKr: number; locked: boolean; est: Record<Product, number | null> }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
+const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
 const signed = (kr: number) => `${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}`;
 const short = (label: string) => label.replace(/ \(.*/, '');
 const pct = (f: number) => `${Math.round(f * 100)}%`;
@@ -174,7 +174,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     }
     void gs;
     return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
-      <div class="facts"><span><small>Buyer needs</small><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></span><span><small>Ceiling</small><b>${money(ceiling)}/MW</b></span>${market === 'winter' ? `<span><small>Limit per company</small><b>${cap.toFixed(1)} MW</b></span>` : ''}<span><small>You offer</small><b class="${over > 0.01 && market === 'winter' ? 'neg' : ''}">${myMw.toFixed(1)} MW</b></span></div>
+      <div class="facts"><span><small>Buyer needs</small><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></span><span><small>Ceiling</small><b>${money(ceiling)}/MW</b></span>${market === 'winter' ? `<span><small title="No supplier may win more than this in one zone">Your limit</small><b>${cap.toFixed(1)} MW</b></span>` : ''}<span><small>You offer</small><b class="${over > 0.01 && market === 'winter' ? 'neg' : ''}">${myMw.toFixed(1)} MW</b></span></div>
       <div class="bidline"><span>Your bid</span><b data-bidtext>${pct(level)} · ${money(level * ceiling)}/MW</b><input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${k}" aria-label="Bid as a share of the ceiling price"></div>
       <div class="ladder" data-ladder="${k}">${ladder(k, level)}</div>
       ${spare}${hindsight(last)}</div>`;
@@ -222,7 +222,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     const p = placed(gs); const f = p.best > 0 ? Math.max(0, Math.min(1, p.now / p.best)) : 1; const led = s.player.ledgers?.[s.year] as Record<string, number> | undefined;
     const earned = led ? ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage'].reduce((n, k) => n + (led[k] ?? 0), 0) : 0;
     const word = !gs.length ? 'Nothing to place yet' : f > 0.995 ? 'Perfectly placed' : f > 0.9 ? 'Nearly there' : f > 0.7 ? 'Money on the table' : 'Badly placed';
-    return `<div class="score"><div class="tile"><small>Earned from markets in ${s.year}</small><b>${money(earned)}</b></div>
+    return `<div class="score"><div class="tile"><small>Earned in ${s.year}</small><b>${money(earned)}</b></div>
       <div class="tile"><small>Placed as now, a year</small><b>${gs.length ? money(p.now) : '–'}</b></div>
       <div class="tile place ${f > 0.995 && gs.length ? 'full' : ''}"><small>Placement</small><b>${gs.length ? `${Math.round(f * 100)}%` : '–'} <span>${word}</span></b><div class="m"><i style="width:${(f * 100).toFixed(0)}%"></i></div>${p.best - p.now > 500 ? `<em>${money(p.best - p.now)} a year more is within reach</em>` : ''}</div>
       <div class="tile"><small>Tricks of the trade</small><b>${found.size} <span>of ${TRICKS.length} found</span></b></div></div>`;
@@ -246,7 +246,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     const s = snap; const gs = groups(s);
     for (const [k, p] of sentAssign) { const [town, asset] = k.split(':'); if (s.player.assign?.[town]?.[asset as AssetType] === p) sentAssign.delete(k); }
     const sheet = root.querySelector('.sheet'); const top = sheet ? sheet.scrollTop : 0;
-    root.innerHTML = `<div class="sheet"><button class="close" data-close>Close</button><h2>Markets</h2>${score(s, gs)}
+    root.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('markets')}Markets</h2>${score(s, gs)}
       <h3>Seasonal tenders</h3>${tenders(s, gs)}
       <h3>Where each group works</h3>${autopilot(s)}${allocation(s, gs)}
       <h3>Tricks of the trade</h3>${notebook()}</div>`;
