@@ -40,6 +40,9 @@ export const yearCosts = (y: DsoYear): number => y.opex + y.reinvest + y.interes
 /** A year's result, kr. */
 export const yearResult = (y: DsoYear): number => y.tariffs + y.fees - yearCosts(y);
 
+/** Colour of a peak against the limit: red well past it, amber just past it. */
+const peakTone = (share: number): string => (share > 1.1 ? 'neg' : share > 1 ? 'warnc' : '');
+const FORECAST = 'Counts steady growth and everyone who has asked so far. New big customers come on top.';
 /** Peak this year against the transformer limit: promised capacity as the bar, wanted load as a ghost, the limit as a notch. */
 function capBar(t: DsoTownView): string {
   const scale = Math.max(t.limitMw * 1.3, t.wantedMw * 1.05, t.roomMw * 1.05);
@@ -182,7 +185,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.peakTariffBlock ? 'disabled' : ''} title="${esc(`Charge homes and small firms more at the peak hour. Their peak here drops ${pct(G.PEAK_TARIFF.cut)} from January ${from}, which makes room for others. Meters and billing cost ${money(t.peakTariffCost)} once.`)}"><b>${on ? `${money(t.peakTariffCost)}? Again` : 'Peak tariff'}</b><small>${t.peakTariffBlock ? esc(t.peakTariffBlock) : `${money(t.peakTariffCost)} · −${pct(G.PEAK_TARIFF.cut)} peak`}</small></button>`;
     })();
     const transformer = `<div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 && !o.running() ? 'neg' : ''}">${o.running() ? `${mw(t.limitMw)} limit` : `${t.demandMw.toFixed(0)} of ${t.limitMw.toFixed(0)} MW now`}</b></div>
-      ${capBar(t)}<div class="fine tline"><span>Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)}</span><span class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}" title="Wanted peak in three years against today's limit">${s.year + 3}: ${pct(t.outlook3)}</span></div>${proj}<div class="acts2">${p ? rush : order}${tariff}</div></div>`;
+      ${capBar(t)}<div class="fine tline"><span>${t.wantedMw - t.promisedMw > 0.5 ? `Connected ${t.promisedMw.toFixed(0)} of ${mw(t.wantedMw)}` : `Connected ${mw(t.promisedMw)}`}</span><span title="Peak load against today's transformer, if everyone who has asked is connected. ${FORECAST}">${s.year}: <b class="${peakTone(t.wantedMw / t.limitMw)}">${pct(t.wantedMw / t.limitMw)}</b> · ${s.year + 3}: <b class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</b></span></div>${proj}<div class="acts2">${p ? rush : order}${tariff}</div></div>`;
     const list = t.requests.slice(0, 3);
     const queue = `<div class="card"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b>${mw(t.queueMw, 1)}</b></div>
       ${t.organicWaitMw > 0.05 ? `<div class="kv"><span>Homes and small firms</span><b>${mw(t.organicWaitMw, 1)}</b></div>` : ''}
@@ -215,8 +218,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   function networkSheet(s: Snapshot): string {
     const g = s.grid!; const rows = api.order(s).map((id) => g.towns.find((t) => t.id === id)!);
     return `<h2>${icon('town')}Network</h2><p class="lede">Your wires under all ten towns. Each January new load is connected up to ${pct(g.connectShare)} of a transformer's limit, plus flexibility secured for the winter. The rest waits.</p>
-      <table class="dtab"><tr><th>Town</th><th>Limit</th><th>Connected and wanted</th><th>${s.year + 3}</th><th>Waiting</th><th>New transformer</th><th>Tender</th></tr>
-      ${rows.map((t) => `<tr class="pick"><td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td><td>${mw(t.limitMw)}</td><td class="cb">${capBar(t)}</td><td class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}">${pct(t.outlook3)}</td><td>${t.queueMw > 0.05 ? mw(t.queueMw, 1) : '–'}</td><td>${t.project ? `ready ${t.project.readyYear}` : '–'}</td><td>${g.localOpen && t.tender.mw ? mw(t.tender.mw) : '–'}</td></tr>`).join('')}</table>
+      <table class="dtab"><tr><th>Town</th><th>Limit</th><th>Connected and wanted</th><th title="${FORECAST}">Peak in ${s.year + 3}</th><th>Waiting</th><th>New transformer</th><th>Tender</th></tr>
+      ${rows.map((t) => `<tr class="pick"><td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td><td>${mw(t.limitMw)}</td><td class="cb">${capBar(t)}</td><td class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</td><td>${t.queueMw > 0.05 ? mw(t.queueMw, 1) : '–'}</td><td>${t.project ? `ready ${t.project.readyYear}` : '–'}</td><td>${g.localOpen && t.tender.mw ? mw(t.tender.mw) : '–'}</td></tr>`).join('')}</table>
       <div class="fine">Bar: connected load, wanted load behind it, and the notch at the transformer limit. Pick a town to act there.</div>`;
   }
 
@@ -313,7 +316,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
         const t = g.towns.find((x) => x.id === id)!; const spec = TOWNS.find((x) => x.id === id)!; const snapT = s.towns.find((x) => x.id === id)!;
         const badge = t.project ? `<em class="bd mk" title="New transformer ready ${t.project.readyYear}">${t.project.readyYear}</em>` : snapT.marketOpen ? '<em class="bd mk" title="Local flexibility bought for this winter">market</em>' : '';
         return `<button class="town-row d${selected === id ? ' on' : ''}" data-town="${id}"><span class="tn">${esc(spec.name)}<i class="zone">${spec.zone}</i></span>
-          <span class="tv" title="Wanted peak in ${s.year + 3} against today's limit"><b class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}">${pct(t.outlook3)}</b></span>${capBar(t)}
+          <span class="tv" title="Expected peak in ${s.year + 3} against today's transformer. ${FORECAST}"><small>${s.year + 3}</small><b class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</b></span>${capBar(t)}
           <span class="tm"><span>${badge}${t.queueMw > 0.05 ? `<b>${mw(t.queueMw, 1)}</b> waiting` : 'nobody waiting'}</span><span>${mw(t.limitMw)}</span></span></button>`;
       }).join('');
       if (list.dataset.h !== html) { list.dataset.h = html; const top = list.scrollTop; list.innerHTML = html; list.scrollTop = top; }
