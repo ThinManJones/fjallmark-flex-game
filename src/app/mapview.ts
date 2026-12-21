@@ -6,7 +6,7 @@ import { loadTerrain } from './terrainLoad.ts';
 import { Ambient, type Roof } from './ambient.ts';
 import type { Snapshot } from './protocol.ts';
 
-export type Lens = 'loading' | 'price' | 'potential' | 'contracts' | 'value';
+export type Lens = 'loading' | 'price' | 'potential' | 'contracts' | 'value' | 'queue';
 export const COMPANY_COLORS: Record<string, number> = { player: 0xffb020, fjordflex: 0x2fa8ff, voltbjorn: 0xd05cff, kilowatt: 0x3ddc97, nordvolt: 0xff6b5c, hemkraft: 0xff8fd0, bryggan: 0xb4e05a };
 const hex = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 const lerp = (a: number, b: number, t: number) => { const A = hex(a), B = hex(b); t = Math.min(1, Math.max(0, t)); return (Math.round(A[0] + (B[0] - A[0]) * t) << 16) | (Math.round(A[1] + (B[1] - A[1]) * t) << 8) | Math.round(A[2] + (B[2] - A[2]) * t); };
@@ -306,6 +306,8 @@ export class MapView {
     for (const t of TOWNS) {
       const d = byId[t.id]; const r = this.radius(t.peakMw); const sm = this.sm[t.id] ?? { m: d.demandMw / d.limitMw, p: d.demandMw / d.limitMw }; const loading = sm.m; const active = this.smooth('a' + t.id, d.activeNow ? 1 : 0).m > 0.12; let value = '';
       if (lens === 'potential' && d.freeMw > 0) n.circle(t.x, t.y, r + 4 + Math.sqrt(d.freeMw) * 9).fill({ color: 0x25d6e8, alpha: 0.32 }).stroke({ width: 2, color: 0x25d6e8, alpha: 0.95 });
+      const waits = lens === 'queue' ? s.grid?.towns.find((x) => x.id === t.id)?.queueMw ?? 0 : 0;
+      if (waits > 0.05) n.circle(t.x, t.y, r + 4 + Math.sqrt(waits) * 6).fill({ color: 0xe2a94b, alpha: 0.32 }).stroke({ width: 2, color: 0xe2a94b, alpha: 0.95 });
       if (lens === 'contracts') {
         const sum = Object.values(d.mwByCompany).reduce((a, b) => a + b, 0); const R = r + 5 + Math.sqrt(sum) * 5; let a0 = -Math.PI / 2;
         for (const [id, mw] of Object.entries(d.mwByCompany)) { if (mw <= 0) continue; const a1 = a0 + (mw / sum) * Math.PI * 2; n.moveTo(t.x, t.y).arc(t.x, t.y, R, a0, a1).closePath().fill({ color: COMPANY_COLORS[id] ?? 0x999999, alpha: 0.85 }).stroke({ width: 1, color: 0x10181a }); a0 = a1; }
@@ -320,9 +322,10 @@ export class MapView {
       if (this.selected === t.id) n.circle(t.x, t.y, r + 5).stroke({ width: 2, color: 0xffffff });
       if (d.marketOpen) n.poly([t.x + r + 3, t.y - r - 9, t.x + r + 9, t.y - r - 3, t.x + r + 3, t.y - r + 3, t.x + r - 3, t.y - r - 3]).fill({ color: 0xe2a94b }).stroke({ width: 1.5, color: 0x10181a });
       // Hollow ring to the lower left: the player has sites or batteries here still in qualification or on order.
-      if (Object.values(d.pendingMine).some((k) => k > 0)) n.circle(t.x - r - 5, t.y + r - 1, 4).fill({ color: 0x10181a, alpha: 0.7 }).stroke({ width: 2, color: COMPANY_COLORS.player });
+      if (s.role !== 'dso' && Object.values(d.pendingMine).some((k) => k > 0)) n.circle(t.x - r - 5, t.y + r - 1, 4).fill({ color: 0x10181a, alpha: 0.7 }).stroke({ width: 2, color: COMPANY_COLORS.player });
       if (lens === 'loading') value = loadWord(sm.p) + (this.speed > 0 ? '' : ` · ${(d.demandMw / d.limitMw * 100).toFixed(0)}% now`);
       if (lens === 'potential') value = d.freeMw > 0 ? `${d.freeMw.toFixed(1)} MW unsigned` : 'fully signed';
+      if (lens === 'queue') value = waits > 0.05 ? `${waits.toFixed(1)} MW waiting` : 'nobody waiting';
       if (lens === 'price') value = d.marketOpen ? `local market · ${d.needMw.toFixed(1)} MW wanted` : '';
       this.townText[t.id].value.text = value;
     }
@@ -375,7 +378,9 @@ export class MapView {
     // Scale bar, bottom right. One map unit is a quarter of a kilometre.
     const units = k > 1.3 ? 80 : 200; this.scaleText.text = `${units / 4} km`;
     const bar = units * k; const bx = W - 18 - bar, by = H - 18;
-    plate({ x: bx - 10, y: by - 24, w: bar + 20, h: 34 }, 0.6);
+    // It gives way to a town's label rather than being printed over it.
+    const sr = { x: bx - 10, y: by - 24, w: bar + 20, h: 34 }; this.scaleText.visible = !placed.some((o) => overlap(o, sr)); if (!this.scaleText.visible) return;
+    plate(sr, 0.6);
     pl.moveTo(bx, by - 5).lineTo(bx, by).lineTo(bx + bar, by).lineTo(bx + bar, by - 5).stroke({ width: 2, color: 0xece6d6 });
     put(this.scaleText, bx + bar / 2, by - 4, 0.5, 1);
   }

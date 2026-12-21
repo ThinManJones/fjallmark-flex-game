@@ -34,6 +34,8 @@ export const ASSETS: Record<AssetType, AssetSpec> = {
 /** A group of sites (one town, one asset type) serves exactly one product at a time. */
 export type Product = 'tariff' | 'winter' | 'fast' | 'local' | 'conditional' | 'trade';
 export const PRODUCTS: Product[] = ['tariff', 'winter', 'fast', 'local', 'conditional', 'trade'];
+/** A label as it reads inside a sentence: lower case, with abbreviations kept. */
+export const inText = (label: string): string => label.toLowerCase().replace(/\bev\b/g, 'EV').replace(/\bfcr\b/g, 'FCR');
 export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Frequency reserve (FCR)', local: 'Local flexibility market', conditional: 'Conditional agreement', trade: 'Trading and balancing' };
 export type ResearchId = string;
 export interface ResearchSpec { name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; requires?: ResearchId[] }
@@ -356,7 +358,7 @@ export const FAULTS: FaultSpec[] = [
   { key: 'link', assets: SITES, hit: 'half', title: 'Control link down in {town}', text: 'The control link to {what} in {town} has failed. {mw} MW earns nothing until it works again.',
     waitLabel: 'Wait for the service round', waitDays: 24, fixLabel: 'Send a technician now', fixDays: 2, cost: 7_000,
     third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.7, okDays: 0, failDays: 7 } },
-  { key: 'storm', assets: SITES, hit: 'all', title: 'Storm damage around {town}', text: 'A storm has brought down lines around {town}. {what} are without power or contact, and {mw} MW is out.',
+  { key: 'storm', assets: SITES, hit: 'all', title: 'Storm damage around {town}', text: 'A storm has brought down lines around {town}. {what} {are} without power or contact, and {mw} MW is out.',
     waitLabel: 'Wait for the grid company to restore power', waitDays: 6, fixLabel: 'Rent mobile links and generators', fixDays: 1, cost: 9_000 },
   { key: 'modem', assets: ['freezer', 'heatpump', 'ev'], fromYear: 2018, hit: 'all', title: 'Old mobile network switched off', text: 'The mobile operator has shut down its old network, and the modems at {what} in {town} have lost contact. {mw} MW is out.',
     waitLabel: "Wait for the supplier's free replacement", waitDays: 35, fixLabel: 'Buy new modems today', fixDays: 4, cost: 9_000 },

@@ -3,7 +3,7 @@ import './summary.css';
 import type { Snapshot } from './protocol.ts';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : `${Math.round(kr / 1000)} kkr`);
+const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
 const signed = (kr: number) => (kr < 0 ? '−' : '+') + money(Math.abs(kr));
 
 const INCOME: [string, string, string][] = [['winter', 'Winter peak reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Frequency reserve (FCR)', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional agreements', '#5fd0c0'], ['arbitrage', 'Trading and balancing', '#b79bff'], ['grants', 'Board bonuses and grants', '#e8d27a']];
@@ -60,7 +60,7 @@ function story(s: Snapshot, f: Facts): string {
     out.push(f.byYear[f.worst] < 0 ? `${f.worst} was the hardest year, ${money(-f.byYear[f.worst])} in the red, and ${c.l.toLowerCase()} was the heaviest cost at ${money(-c.v)}.` : `Every year ended in profit; the weakest was ${f.worst} at ${signed(f.byYear[f.worst])}.`);
   }
   const rivals = s.companies.slice(1); const gone = rivals.filter((c) => c.bankrupt || c.acquiredBy);
-  if (rivals.length) out.push(gone.length === 0 ? `${rivals.map((c) => esc(c.name)).join(' and ')} stayed in business to the end.` : gone.length === rivals.length ? `No rival made it to the end: ${gone.map((c) => `${esc(c.name)} ${c.acquiredBy ? 'was bought by ' + esc(c.acquiredBy) : 'went bankrupt'}`).join(', ')}.` : `${gone.map((c) => `${esc(c.name)} ${c.acquiredBy ? 'was bought by ' + esc(c.acquiredBy) : 'went bankrupt'}`).join(' and ')}; ${rivals.filter((c) => !gone.includes(c)).map((c) => esc(c.name)).join(' and ')} survived.`);
+  if (rivals.length) out.push(gone.length === 0 ? `${rivals.map((c) => esc(c.name)).join(', ').replace(/, ([^,]*)$/, ' and $1')} stayed in business to the end.` : gone.length === rivals.length ? `No rival made it to the end: ${gone.map((c) => `${esc(c.name)} ${c.acquiredBy ? 'was bought by ' + esc(c.acquiredBy) : 'went bankrupt'}`).join(', ')}.` : `${gone.map((c) => `${esc(c.name)} ${c.acquiredBy ? 'was bought by ' + esc(c.acquiredBy) : 'went bankrupt'}`).join(' and ')}; ${rivals.filter((c) => !gone.includes(c)).map((c) => esc(c.name)).join(' and ')} survived.`);
   return out.map((x) => `<p>${x}</p>`).join('');
 }
 

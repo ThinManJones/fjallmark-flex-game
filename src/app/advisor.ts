@@ -1,6 +1,6 @@
 // Advisor: one short, current piece of advice for the player, chosen from the snapshot, with a button that does the thing.
 // It talks a lot in the first years and goes quiet once the company runs itself; warnings always get through.
-import { ASSETS, RESEARCH, START_YEAR, TOWNS, type AssetType, type Product } from '../sim/data.ts';
+import { inText, ASSETS, RESEARCH, START_YEAR, TOWNS, type AssetType, type Product } from '../sim/data.ts';
 import type { LedgerKey } from '../sim/sim.ts';
 import type { Snapshot } from './protocol.ts';
 import { esc, gvWord, money } from './ui.ts';
@@ -85,7 +85,7 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
   }
 
   // News: a market has opened.
-  for (const r of s.reforms) if (r.opened && REFORM_TEXT[r.id]) out.push({ key: `reform-${r.id}`, level: 'news', title: `New: ${r.name.toLowerCase()}`, text: REFORM_TEXT[r.id] + ' Check which of your groups would earn more there.', label: 'Open Markets', act: { kind: 'open', w: 'markets' } });
+  for (const r of s.reforms) if (r.opened && REFORM_TEXT[r.id]) out.push({ key: `reform-${r.id}`, level: 'news', title: `New: ${inText(r.name)}`, text: REFORM_TEXT[r.id] + ' Check which of your groups would earn more there.', label: 'Open Markets', act: { kind: 'open', w: 'markets' } });
 
   // Tips
   // The winter tender: October is the month to set the bid.

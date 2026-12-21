@@ -72,15 +72,21 @@ table.dtab .lp { display: block; height: 4px; margin: 3px 0 0 auto; width: 72px;
 /* Decision cards on the map. */
 #d-cards { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 4; width: 460px; max-width: calc(100% - 24px); }
 body:not(.role-dso) #d-cards { display: none; }
-#map.town-open #d-cards { left: calc(50% + 180px); max-width: calc(100% - 384px); }
+#map.town-open:not(.tp-hidden) #d-cards { left: calc(50% + 180px); max-width: calc(100% - 384px); }
+/* Beside an open town pane the card needs the whole width of the map, so the lens strip steps aside until it is answered. */
+#map.town-open:not(.tp-hidden):has(.dcard) #lenses { opacity: 0; pointer-events: none; }
 #d-cards .dcard { padding: 12px 14px 12px; background: linear-gradient(#1b2725f7, #141d1cf7); border: 1px solid var(--amber); border-top-width: 3px; border-radius: 8px; box-shadow: 0 12px 40px #000a; }
 #d-cards .dch { display: flex; align-items: center; gap: 8px; } #d-cards .dch .ico { width: 18px; height: 18px; color: var(--amber); flex: none; }
 #d-cards .dch b { font: 400 17px 'Fraunces', Georgia, serif; color: var(--paper); } #d-cards .dch em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--muted); border: 1px solid var(--card-line); border-radius: 10px; padding: 0 7px; }
+#d-cards .dch .medal { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid #e2a94b; background: radial-gradient(circle at 50% 35%, #4a4124, #1d1a10 78%); box-shadow: inset 0 1px 0 #fff3; } #d-cards .dch .medal .ico { width: 16px; height: 16px; }
 #d-cards p { margin: 8px 0 10px; font-size: 14px; line-height: 1.5; color: #cfd6cf; }
 #d-cards .dco { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
 #d-cards .dco button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 5px 8px; text-align: center; }
 #d-cards .dco button b { font-weight: 600; font-size: 13.5px; line-height: 1.25; } #d-cards .dco button small { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 #d-cards .dco button:disabled small { color: #a6b2ab; }
-#d-cards .dcf { margin-top: 8px; font-size: 13px; color: var(--muted); }
+#d-cards .dcf { display: flex; justify-content: space-between; gap: 12px; margin-top: 9px; font-size: 13px; color: var(--muted); }
+/* Each role has its own map views. */
+body.role-dso #lenses [data-l='value'], body:not(.role-dso) #lenses [data-l='queue'] { display: none; }
 .side .acts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; } .side .acts2 button.order { margin-top: 0; width: 100%; }
 .side .card.hyd .hrow { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 4px; } .side .card.hyd .hrow .fine { margin: 0; } .side .card.hyd button.order { margin-top: 0; width: 100%; }
+@media (max-height: 745px) { .town-row.d { padding: 4px 9px 4px; gap: 1px 8px; } }

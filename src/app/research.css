@@ -3,7 +3,6 @@
 #research.open { display: grid; }
 #research .sheet { position: relative; max-width: 96vw; max-height: 92vh; overflow: auto; padding: 20px 26px 18px; border: 1px solid var(--amber); border-radius: 8px;
   background: radial-gradient(1200px 500px at 20% -10%, #24403a 0%, transparent 60%), linear-gradient(#1b2826, #141d1c); box-shadow: 0 20px 60px #000a; }
-#research .close { position: absolute; right: 18px; top: 16px; }
 #research h2 { font-size: 18px; margin-bottom: 12px; }
 #research .muted { color: var(--muted); }
 #research .head { display: flex; align-items: center; gap: 14px; padding: 8px 14px; margin-bottom: 14px; background: #101817aa; border: 1px solid var(--line); border-radius: 6px; }
@@ -40,3 +39,4 @@
 #research .card.needs .effect, #research .card.future .effect { color: #b9c4bd; }
 #research .card.future { border-style: dashed; background: #17211f; box-shadow: none; } #research .card.future h4 { color: #b9c4bd; }
 #research .note { color: var(--muted); font-size: 13px; margin-top: 16px; max-width: 900px; }
+#research .hico { width: 16px; height: 16px; } #research h2 .hico { width: 20px; height: 20px; color: var(--amber); }

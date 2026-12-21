@@ -2,7 +2,7 @@
 import { END_YEAR, FAST_RESERVE_NEED_MW, FINANCE, ROLES, ROLE_IDS, START_YEAR, TAKEOVER, TEAM, TRAITS, PERKS, type Role, type Perk, type Founder } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
-import { brings, css, esc, icon, memberTitle, money, mwOf, roleBadge, traitChip } from './ui.ts';
+import { when, brings, css, esc, icon, memberTitle, money, mwOf, roleBadge, traitChip } from './ui.ts';
 import { portrait } from './portrait.ts'; import { founderFace } from './founder.ts';
 import { persona } from '../sim/rivals.ts';
 
@@ -79,7 +79,7 @@ export function createPolicy(send: (m: ToWorker) => void): Sheet {
     const years = Array.from({ length: span }, (_, i) => START_YEAR + i);
     const reforms = s.reforms.map((r) => {
       const btn = (dir: 'faster' | 'slower', label: string) => { const id = `${r.id}:${dir}`; const on = armed === id; return `<button data-confirm="${id}" class="${on ? 'risk' : ''}" ${poor ? 'disabled' : ''} title="Moves the date by roughly half a year, give or take. Nobody can move it more than two years from the original plan.">${on ? `Confirm · ${money(p.lobbyCost)}` : label}</button>`; };
-      return `<div class="reform${r.opened ? ' done' : ''}"><div class="rhead"><b>${esc(r.name)}</b><span>${r.opened ? `in force${r.openedAt ? ' since ' + r.openedAt : ''}` : `expected around ${r.expectedYear}`}</span></div>
+      return `<div class="reform${r.opened ? ' done' : ''}"><div class="rhead"><b>${esc(r.name)}</b><span>${r.opened ? `in force${r.openedAt ? ' since ' + when(r.openedAt) : ''}` : `expected around ${r.expectedYear}`}</span></div>
         <div class="tl"><i class="past" style="width:${now.toFixed(1)}%"></i>${r.opened ? '' : `<u style="left:${at(r.expectedYear)}%"></u>`}<div class="ticks">${years.map((y) => `<span>${y % 2 === 0 ? "'" + String(y).slice(2) : ''}</span>`).join('')}</div></div>
         ${!r.opened && canAct ? `<div class="lobby">${btn('faster', 'Lobby for earlier')}${btn('slower', 'Lobby for later')}</div>` : ''}</div>`;
     }).join('');
@@ -124,7 +124,7 @@ export function createTeam(send: (m: ToWorker) => void): Sheet {
     const freeze = p.payFrozen
       ? `<div class="freeze on"><div title="Each month someone may resign, and whoever leaves must be paid at once. After ${F.maxMonths} months everything falls due."><b>Salaries are frozen</b><small>Month ${p.frozenMonths} of ${F.maxMonths}. You owe ${money(p.backPay)}.</small></div>${confirm('freeze:off', 'Pay what is owed', `Confirm · ${money(p.backPay)}`, room(p.backPay) ? '' : 'No credit to pay the back pay')}</div>`
       : `<div class="freeze"><div title="${me.cash < 0 ? `With the account overdrawn you can stop paying salaries for up to ${F.maxMonths} months. The pay is still owed. Each month every employee may resign (about ${Math.round(F.quitPerMonth * 100)} in 100 at first, rising), and after ${F.maxMonths} months the whole sum falls due at once.` : 'The team accepts late pay from a company in trouble, not from one with money in the bank.'}"><b>Payroll freeze</b><small>${me.cash < 0 ? `Stop salaries for up to ${F.maxMonths} months; people may resign.` : 'Only when your cash is negative.'}</small></div>${confirm('freeze:on', 'Freeze salaries', 'Confirm the freeze', !can ? 'Not available' : me.cash < 0 ? '' : 'Cash is not negative')}</div>`;
-    return `<h2>${icon('team')}Team</h2><div class="note">${p.headcount} people, ${money(p.wages)} a month in salaries. Specialists do one thing far better than an all-rounder.</div>
+    return `<h2>${icon('team')}Team</h2><div class="note">${p.headcount} ${p.headcount === 1 ? 'person' : 'people'}, ${money(p.wages)} a month in salaries. Specialists do one thing far better than an all-rounder.</div>
       <div class="tgrid"><div class="tleft">${stats}
       ${short ? '<div class="note warn" title="Customers fail to deliver more often, which costs penalties. Hire an operations engineer or an all-rounder.">Understaffed for operations: more failed deliveries.</div>' : ''}
       <h3>Who works here</h3><div class="trows">${rows}</div>

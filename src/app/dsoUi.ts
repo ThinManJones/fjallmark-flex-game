@@ -37,7 +37,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 /** Costs of a year, kr: running the grid, interest, storms and flexibility (new transformers are investments, not costs). */
 export const yearCosts = (y: DsoYear): number => y.opex + y.reinvest + y.interest + y.flex + y.storms + y.compensation + (y.penalty ?? 0);
-/** A year's result before dividends, kr. */
+/** A year's result, kr. */
 export const yearResult = (y: DsoYear): number => y.tariffs + y.fees - yearCosts(y);
 
 /** Peak this year against the transformer limit: promised capacity as the bar, wanted load as a ghost, the limit as a notch. */
@@ -48,7 +48,7 @@ function capBar(t: DsoTownView): string {
   return `<span class="capbar" title="Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)} · limit ${mw(t.limitMw)}"><i class="want" style="width:${w(t.wantedMw)}"></i><i class="prom${over ? ' over' : t.designMw > t.limitMw * 0.9 ? ' warn' : ''}" style="width:${w(t.promisedMw)}"></i><u style="left:${w(t.limitMw)}"></u></span>`;
 }
 
-export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: string) => void; restart: () => void; toast: (text: string, bad?: boolean, ms?: number) => void }): DsoUi {
+export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: string) => void; restart: () => void; toast: (text: string, bad?: boolean, ms?: number) => void; running: () => boolean }): DsoUi {
   const act = (action: DsoAction): void => o.send({ type: 'dso', action });
   let armed = ''; let armTimer = 0; let snap: Snapshot | undefined; let sel: string | undefined;
   const arm = (k: string): void => { armed = k; clearTimeout(armTimer); if (k) armTimer = window.setTimeout(() => { armed = ''; if (snap) api.panels(snap, sel); }, 6000); };
@@ -57,9 +57,9 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   const nav = document.querySelector('#topbar .nav')!;
   const navBtn = (id: string, ic: string, label: string, tip: string) => `<button id="${id}" class="dso" title="${tip}">${icon(ic)}<span class="lbl">${label}</span></button>`;
   nav.insertAdjacentHTML('beforeend', navBtn('dn-network', 'town', 'Network', 'Every town: capacity, queue, new transformers and tenders')
-    + navBtn('dn-company', 'wrench', 'Company', 'Crews, connections and the subscription to Riksnätet')
-    + navBtn('dn-regulator', 'gavel', 'Regulator', 'The revenue cap, your tariffs and the rules on flexibility')
-    + navBtn('dn-books', 'finance', 'Books', 'Year by year: bills, costs, dividends, outages and the queue')
+    + navBtn('dn-company', 'wrench', 'Company', 'Repair crews, and how much new load to connect')
+    + navBtn('dn-regulator', 'gavel', 'Regulator', 'What you may bill, and the rules on flexibility')
+    + navBtn('dn-books', 'finance', 'Books', 'Year by year: bills, costs, outages and the queue')
     + navBtn('dn-league', 'rivals', 'League', 'The regulator\'s league table of grid companies'));
   document.querySelector('#topbar .stat.mw')!.insertAdjacentHTML('afterend', `<span class="stat dso room" title="How much more the lenders will lend. Three months past the limit means bankruptcy.">${icon('coin')}<span><small>Loan room</small><b id="d-room"></b></span></span><span class="stat dso queue" title="Load waiting to be connected">${icon('bolt')}<span><small>Queue</small><b id="d-queue"></b></span></span>`);
 
@@ -100,7 +100,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   // ------------------------------------------------------------------ decision cards
   const deck = document.createElement('div'); deck.id = 'd-cards'; $('map').appendChild(deck);
   deck.addEventListener('pointerdown', (e) => {
-    e.stopPropagation(); const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-card]'); if (!b || b.disabled) return;
+    e.stopPropagation(); const show = (e.target as HTMLElement).closest<HTMLElement>('[data-show]'); if (show) { o.select(show.dataset.show); if (snap) paintDeck(snap); return; }
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-card]'); if (!b || b.disabled) return;
     const [id, key] = b.dataset.card!.split(':'); o.send({ type: 'dso', action: { type: 'answer', id: Number(id), choice: key } });
   });
   deck.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
@@ -109,11 +110,12 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const g = s.grid!; const c = g.cards[0];
     const html = !c || g.bankrupt || s.finished ? '' : (() => {
       const left = Math.max(0, Math.ceil((c.until - s.hour) / 24));
-      const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${x.cost ? `${money(x.cost)} · ` : ''}${oddsBar(x.odds)}` : x.cost ? money(x.cost) : x.key === 'flexible' ? 'connects now, half the fee' : x.key === 'queue' ? `penalty ${money(G.QUEUE_PENALTY.krPerMwYear)} per MW a year` : 'no cost';
-      return `<div class="dcard k-${c.kind}"><div class="dch">${icon(KIND_ICON[c.kind] ?? 'bolt')}<b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em>+${g.cards.length - 1} more</em>` : ''}</div>
+      const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${x.cost ? `${money(x.cost)} ` : ''}${oddsBar(x.odds)}` : esc(x.note ?? (x.cost ? money(x.cost) : 'no cost'));
+      const other = c.options.find((x) => x.key === c.fallback);
+      return `<div class="dcard k-${c.kind}"><div class="dch"><span class="medal">${icon(KIND_ICON[c.kind] ?? 'bolt')}</span><b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em title="More decisions waiting behind this one">+${g.cards.length - 1} more</em>` : ''}</div>
         <p>${esc(c.text)}</p>
         <div class="dco">${c.options.map((x) => `<button data-card="${c.id}:${x.key}" ${x.block ? 'disabled' : ''} title="${esc(x.about)}"><b>${esc(x.label)}</b><small>${line(x)}</small></button>`).join('')}</div>
-        <div class="dcf">${left <= 1 ? 'Decide today' : `${left} days to decide`}. If you do not: ${esc(c.options.find((x) => x.key === c.fallback)?.label.toLowerCase() ?? '')}.</div></div>`;
+        <div class="dcf"><span>${left <= 1 ? 'Decide today' : `${left} days to decide`}${other ? `, or: ${esc(other.label.charAt(0).toLowerCase() + other.label.slice(1))}` : ''}</span>${sel === c.town ? '' : `<button class="link" data-show="${c.town}">Show ${esc(townName(c.town))}</button>`}</div></div>`;
     })();
     if (deck.dataset.h !== html) { deck.dataset.h = html; deck.innerHTML = html; }
   };
@@ -123,12 +125,12 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   end.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement; if (t.closest('[data-restart]')) { end.classList.remove('open'); o.restart(); } else if (t === end || t.closest('[data-close]')) end.classList.remove('open'); });
   let endShown = '';
   const showEnd = (s: Snapshot): void => {
-    const g = s.grid!; const key = g.bankrupt ? `b${s.year}` : s.finished ? 'f' : ''; if (!key || key === endShown) return; endShown = key;
+    const g = s.grid!; const key = g.bankrupt ? `b${s.year}` : s.finished ? 'f' : ''; if (!key) { endShown = ''; return; } if (key === endShown) return; endShown = key;
     if (s.finished) { open('league'); return; }
     const y = g.books[g.books.length - 1];
     end.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('coin')}${esc(g.name)} is bankrupt</h2>
       <p class="lede">The lenders called in the loan in ${MONTHS[s.month]} ${s.year}: ${money(g.debt)} against a limit of ${money(g.debtLimit)}, three months in a row.</p>
-      <p class="lede">${y && yearResult(y) < 0 ? `The last full year lost ${money(-yearResult(y))}.` : ''} New transformers are paid while they are built, but only count towards the loan limit once they are in the grid. Order them a few at a time.</p>
+      <p class="lede">${y && yearResult(y) < 0 ? `The last full year lost ${money(-yearResult(y))}.` : ''} New transformers are paid for while they are built, but only raise the loan limit once they are in the grid. Order them a few at a time.</p>
       <div class="foot"><button data-restart class="go">New game</button></div></div>`;
     end.classList.add('open');
   };
@@ -136,7 +138,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   // ------------------------------------------------------------------ the company pane and the town pane
   function companyPane(s: Snapshot, g: DsoView): string {
     const me = g.league.findIndex((r) => r.you) + 1;
-    const head = `<div class="phead"><div><h2>${icon('company')}${esc(g.name)}</h2><span class="chips">${g.bankrupt ? '<i class="bad">bankrupt</i>' : `<button class="chip" data-dso="open:league" title="The regulator's league table">${icon('rivals')}${ord(me)} of ${g.league.length}</button>`}<i title="Households and firms on your wires">${Math.round(g.customers / 1000)}k customers</i></span></div></div>`;
+    const head = `<div class="phead"><div><h2>${icon('company')}${esc(g.name)}</h2><span class="chips">${g.bankrupt ? '<i class="bad">bankrupt</i>' : g.ranked ? `<button class="chip" data-dso="open:league" title="The regulator's league table">${icon('rivals')}${ord(me)} of ${g.league.length}</button>` : ''}<i title="Households and firms on your wires">${Math.round(g.customers / 1000)}k customers</i></span></div></div>`;
     if (g.bankrupt) return head + '<div class="card"><div class="note warn">Bankrupt. Open the game menu and start a new game to try again.</div></div>';
     const share = g.debt / Math.max(1, g.debtLimit); const last = g.books[g.books.length - 1];
     const lendWarn = g.monthsOverLimit ? `<div class="tw neg">Over the limit: bankrupt after ${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit} more month${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit === 1 ? '' : 's'}</div>` : share > 0.92 ? '<div class="tw warnc">Close to the lenders\' limit</div>' : '';
@@ -177,16 +179,16 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     })();
     const tariff = (() => {
       const key = `tariff:${t.id}`; const on = armed === key; const from = s.year + 1;
-      return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.peakTariffFrom || g.bankrupt ? 'disabled' : ''} title="${esc(`Charge households and firms more for power at the peak hour. The peak grows ${pct(G.PEAK_TARIFF.cut)} slower from January ${from}. Meters and billing cost ${money(t.peakTariffCost)} once.`)}"><b>${on ? `${money(t.peakTariffCost)}? Again` : 'Peak tariff'}</b><small>${t.peakTariffFrom ? `In use from ${t.peakTariffFrom}` : `${money(t.peakTariffCost)} · −${pct(G.PEAK_TARIFF.cut)} peak`}</small></button>`;
+      return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.peakTariffBlock ? 'disabled' : ''} title="${esc(`Charge homes and small firms more at the peak hour. Their peak here drops ${pct(G.PEAK_TARIFF.cut)} from January ${from}, which makes room for others. Meters and billing cost ${money(t.peakTariffCost)} once.`)}"><b>${on ? `${money(t.peakTariffCost)}? Again` : 'Peak tariff'}</b><small>${t.peakTariffBlock ? esc(t.peakTariffBlock) : `${money(t.peakTariffCost)} · −${pct(G.PEAK_TARIFF.cut)} peak`}</small></button>`;
     })();
-    const transformer = `<div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 ? 'neg' : ''}">${t.demandMw.toFixed(0)} of ${t.limitMw.toFixed(0)} MW now</b></div>
+    const transformer = `<div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 && !o.running() ? 'neg' : ''}">${o.running() ? `${mw(t.limitMw)} limit` : `${t.demandMw.toFixed(0)} of ${t.limitMw.toFixed(0)} MW now`}</b></div>
       ${capBar(t)}<div class="fine tline"><span>Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)}</span><span class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}" title="Wanted peak in three years against today's limit">${s.year + 3}: ${pct(t.outlook3)}</span></div>${proj}<div class="acts2">${p ? rush : order}${tariff}</div></div>`;
     const list = t.requests.slice(0, 3);
     const queue = `<div class="card"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b>${mw(t.queueMw, 1)}</b></div>
       ${t.organicWaitMw > 0.05 ? `<div class="kv"><span>Homes and small firms</span><b>${mw(t.organicWaitMw, 1)}</b></div>` : ''}
       ${list.map((q) => `<div class="kv"><span>${esc(q.name)} <small>since ${q.year}</small></span><b>${mw(q.mw, 1)}</b></div>`).join('')}${t.requests.length > list.length ? `<div class="fine">and ${t.requests.length - list.length} more</div>` : ''}
       ${!t.queueMw ? '<div class="fine">Nobody is waiting here.</div>' : ''}
-      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured in last winter's tender. Some big requests are only on paper and withdraw.">Room in January: ${mw(t.roomMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} of it from flexibility` : ''}${t.flexibleMw > 0.05 ? ` · ${mw(t.flexibleMw, 1)} on flexible agreements` : ''}</div></div>`;
+      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured for the winter (tender and hydro). Some big requests are only on paper and withdraw.">Room in January: ${mw(t.roomMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} of it from flexibility` : ''}${t.flexibleMw > 0.05 ? ` · ${mw(t.flexibleMw, 1)} on flexible agreements` : ''}</div></div>`;
     const tr = s.tenders.filter((x) => x.market === 'local' && x.key === t.id).pop();
     const won = tr ? tr.offers.reduce((n, x) => n + x.wonMw, 0) : 0;
     const paid = tr && won > 0 ? tr.offers.reduce((n, x) => n + x.wonMw * x.bid * tr.ceilingKrPerMw, 0) / won : 0;
@@ -199,11 +201,12 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const h = t.hydro;
     const hydro = h ? (() => {
       const key = `hydro:${t.id}`; const on = armed === key; const cost = h.mw * h.krPerMw;
-      const level = h.water < G.HYDRO_SUPPORT.dryBelow ? 'low' : h.water >= HYDRO.flood.wet ? 'brimming' : 'normal';
-      const state = h.now > 0 ? `${mw(h.now)} held off now` : h.booked && h.booked.year === s.year ? `${mw(h.booked.mw)} from November` : `reservoir ${level}`;
+      const level = h.spilling ? 'spilling' : h.water < G.HYDRO_SUPPORT.dryBelow ? 'low' : h.water >= HYDRO.flood.wet ? 'brimming' : 'normal';
+      const booked = h.booked && h.booked.year === s.year; const state = h.now > 0 ? `${mw(h.now)} until April` : booked ? `${mw(h.booked!.mw)} from November` : `reservoir ${level}`;
+      const tip = h.block ? 'Each June, once the snow has melted, Fjällkraft sets a price for the coming winter: low after a wet melt, high after a dry one.' : `Book ${h.mw} MW from November to March at ${money(h.krPerMw)} a MW, paid now as flexibility. The price follows the melt: high after a dry one, when the water is worth holding back.`;
       return `<div class="card hyd"><div class="ctitle"><span>${icon('drop')}Fjällkraft hydro</span><b>${state}</b></div>
-        <div class="hrow"><span class="fine">Their station near the dam runs at the evening peak, November to March. Booked MW count as room in January.${h.raised ? ' Substation raised above the floods.' : ''}</span>
-        <button class="order${on ? ' risk' : ''}" data-dso="${key}" ${h.block ? 'disabled' : ''} title="${esc(`Book ${h.mw} MW for the coming winter at ${money(h.krPerMw)} a MW, paid now as flexibility. The price follows the melt: dear after a dry one, when the water is worth more held back.`)}"><b>${on ? `${money(cost)}? Again` : `Book ${h.mw} MW`}</b><small>${h.block ? esc(h.block) : `${money(cost)} · this winter`}</small></button></div></div>`;
+        <div class="hrow"><span class="fine" title="It counts as room for new connections in January${h.raised ? '. The substation here stands above the spring floods' : ''}">Their station by the dam takes the evening peak all winter.</span>
+        <button class="order${on ? ' risk' : ''}" data-dso="${key}" ${h.block ? 'disabled' : ''} title="${esc(tip)}"><b>${on ? `${money(cost)}? Again` : h.block ? 'Book hydro' : `Book ${h.mw} MW`}</b><small>${h.block ? esc(h.block) : `${money(cost)} · Nov to Mar`}</small></button></div></div>`;
     })() : '';
     return `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2>${steps}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Households and firms on the wires here">${Math.round(t.customers / 1000)}k customers</i>${chips}</span></div>${transformer}${queue}${flex}${hydro}`;
   }
@@ -211,7 +214,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   // ------------------------------------------------------------------ sheets
   function networkSheet(s: Snapshot): string {
     const g = s.grid!; const rows = api.order(s).map((id) => g.towns.find((t) => t.id === id)!);
-    return `<h2>${icon('town')}Network</h2><p class="lede">Your wires under all ten towns. Each January new load is connected up to ${pct(g.connectShare)} of a transformer's limit, plus flexibility secured in the winter tender. The rest waits.</p>
+    return `<h2>${icon('town')}Network</h2><p class="lede">Your wires under all ten towns. Each January new load is connected up to ${pct(g.connectShare)} of a transformer's limit, plus flexibility secured for the winter. The rest waits.</p>
       <table class="dtab"><tr><th>Town</th><th>Limit</th><th>Connected and wanted</th><th>${s.year + 3}</th><th>Waiting</th><th>New transformer</th><th>Tender</th></tr>
       ${rows.map((t) => `<tr class="pick"><td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td><td>${mw(t.limitMw)}</td><td class="cb">${capBar(t)}</td><td class="${t.outlook3 > 1.1 ? 'neg' : t.outlook3 > 1 ? 'warnc' : ''}">${pct(t.outlook3)}</td><td>${t.queueMw > 0.05 ? mw(t.queueMw, 1) : '–'}</td><td>${t.project ? `ready ${t.project.readyYear}` : '–'}</td><td>${g.localOpen && t.tender.mw ? mw(t.tender.mw) : '–'}</td></tr>`).join('')}</table>
       <div class="fine">Bar: connected load, wanted load behind it, and the notch at the transformer limit. Pick a town to act there.</div>`;
@@ -242,17 +245,18 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   }
 
   function booksSheet(s: Snapshot): string {
-    const g = s.grid!; const ys = [...g.books, g.cur];
+    const g = s.grid!; const ys = s.finished ? g.books : [...g.books, g.cur];
     const k = (kr: number) => (kr ? money(kr) : '–');
     const row = (y: DsoYear, now: boolean) => `<tr class="${now ? 'now' : ''}"><td>${y.year}${now ? ' <small>so far</small>' : ''}</td><td>${money(y.tariffs + y.fees)}</td><td>${money(y.opex + y.reinvest)}</td><td>${money(y.interest)}</td><td>${k(y.storms + y.compensation)}</td><td>${k(y.flex)}</td><td class="${y.penalty ? 'neg' : ''}">${k(y.penalty ?? 0)}</td><td class="${yearResult(y) < 0 ? 'neg' : 'pos'}">${signed(yearResult(y))}</td><td>${k(y.capex)}</td><td>${now ? '–' : Math.round(y.saidi)}</td><td class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh ? y.shedMwh.toFixed(0) : '–'}</td><td>${y.queueMw.toFixed(1)}</td></tr>`;
     return `<h2>${icon('finance')}Books</h2>
       <table class="dtab books"><tr><th>Year</th><th title="Bills (what the regulator allowed) and connection fees">Income</th><th title="Crews, upkeep and replacing worn grid">Running</th><th>Interest</th><th title="Repairs and compensation">Storms</th><th title="Local flexibility bought">Flexibility</th><th title="The regulator's fine for load left waiting, paid in December">Penalty</th><th>Result</th><th title="Paid for new transformers, peak tariffs and the pilot">Building</th><th title="Minutes without power per customer">Minutes off</th><th title="Load cut, MWh">Cut</th><th title="Load waiting in January, MW">Queue</th></tr>
-      ${ys.map((y, i) => row(y, i === ys.length - 1)).join('')}</table>
+      ${ys.map((y, i) => row(y, !s.finished && i === ys.length - 1)).join('')}</table>
       <div class="duo dfoot"><div><small>Value created</small><b class="${g.created < 0 ? 'neg' : ''}">${signed(g.created)}</b></div><div><small>Loan</small><b>${money(g.debt)} of ${money(g.debtLimit)}</b></div></div>`;
   }
 
   function leagueSheet(s: Snapshot): string {
     const g = s.grid!; const final = s.finished;
+    if (!g.ranked) return `<h2>${icon('rivals')}League table</h2><p class="lede">The regulator compares six grid companies once a year: value created, the average bill, minutes without power and the queue. The first table comes in January ${START_YEAR + 1}.</p>`;
     const cell = (v: string, p: number) => `<td><span>${v}</span><i class="lp" style="--p:${p / 50}" title="${p} of 50 points"></i></td>`;
     const r = (x: LeagueRow, i: number) => `<tr class="${x.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td>${cell(signed(x.value), x.points.value)}${cell(`${Math.round(x.bill).toLocaleString('en')} kr`, x.points.bill)}${cell(String(Math.round(x.saidi)), x.points.saidi)}${cell(pct(x.queue), x.points.queue)}<td class="tot">${x.total}</td></tr>`;
     return `<h2>${icon('rivals')}${final ? 'Final standings' : 'League table'}</h2><p class="lede">${final ? `The regulator's verdict on ${START_YEAR}–${END_YEAR}.` : 'The regulator compares grid companies every year.'} Each column gives up to 50 points: 25 is the average company.</p>
@@ -262,6 +266,17 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
 
   // ------------------------------------------------------------------ api
   let lastTop = ''; let pausedAt = -1;
+  /** What came of a decision, in words. */
+  const said = (s: Snapshot, r: NonNullable<Snapshot['dsoResult']>): void => {
+    const a = r.action; if (!r.ok) { o.toast('That cannot be done now.', true); return; }
+    const news = s.events.filter((e) => e.own).pop(); if (news) { o.toast(news.text, news.kind === 'loss', 6000); return; }
+    if (a.type === 'answer') { const quiet: Record<string, string> = { queue: 'It joins the queue.', cut: 'Load is cut in turns until the cold lets go.', wait: 'Your own crews carry on.' }; if (quiet[a.choice]) o.toast(quiet[a.choice]); return; }
+    const t = 'town' in a ? s.grid!.towns.find((x) => x.id === a.town) : undefined; const name = t ? townName(t.id) : '';
+    if (a.type === 'reinforce' && t?.project) o.toast(`New transformer for ${name} ordered, ready in January ${t.project.readyYear}.`);
+    else if (a.type === 'rush' && t?.project) o.toast(`The transformer for ${name} is now due in January ${t.project.readyYear}.`);
+    else if (a.type === 'peakTariff' && t) o.toast(`${name} gets a peak tariff from January ${t.peakTariffFrom}.`);
+    else if (a.type === 'hydro' && t?.hydro?.booked) o.toast(`${mw(t.hydro.booked.mw)} of hydro booked for ${name}, November to March.`);
+  };
   const api: DsoUi = {
     order(s) { const g = s.grid; if (!g) return s.towns.map((t) => t.id); return [...g.towns].sort((a, b) => b.outlook3 - a.outlook3 || a.id.localeCompare(b.id)).map((t) => t.id); },
     update(s) {
@@ -270,12 +285,15 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       if (top !== lastTop) { lastTop = top; const [room, q, red] = top.split('|'); $('d-room').textContent = room; $('d-room').style.color = red === 'true' || g.bankrupt ? 'var(--red)' : ''; $('d-queue').textContent = q; }
       for (const sh of Object.values(sheets)) sh.update(s);
       paintDeck(s);
-      if (s.autoPaused && s.hour !== pausedAt) {
+      if (s.hour < pausedAt) pausedAt = -1;
+      if (s.autoPaused && s.hour !== pausedAt && dsoStop(s)) {
         pausedAt = s.hour;
-        if (s.month === 0) { const fresh = g.towns.reduce((n, t) => n + t.requests.filter((q) => q.year === s.year).length, 0); const y = g.books[g.books.length - 1]; o.toast(`${s.year} begins. ${fresh ? `${fresh} new connection request${fresh === 1 ? '' : 's'}. ` : ''}${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}`, false, 8000); }
-        else if (s.month === 9) o.toast('Local tenders go out on 1 November. Set how much flexibility to buy in each town.', false, 8000);
-      }
-      if (s.dsoResult && !s.dsoResult.ok) o.toast('That cannot be done now.', true);
+        if (s.month === 0) {
+          const y = g.books[g.books.length - 1]; const fresh = g.towns.reduce((n, t) => n + t.requests.filter((q) => q.year === s.year).length, 0);
+          o.toast(`${s.year} begins. ${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}${fresh ? ` ${fresh} big request${fresh === 1 ? '' : 's'} waiting.` : ''}`, false, 8000);
+        } else o.toast(g.localOpen ? 'Winter is coming. Set the local tenders before 1 November, and book hydro near the dam.' : 'Winter is coming. This is the last month to book hydro near the dam.', false, 8000);
+      } else if (!s.dsoResult) { const bad = s.events.find((e) => e.own && e.kind === 'loss'); if (bad) o.toast(bad.text, true, 7000); }
+      if (s.dsoResult) said(s, s.dsoResult);
       showEnd(s);
     },
     panels(s, selected) {
@@ -303,6 +321,11 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   };
   return api;
 }
+
+/** The moments the clock stops for planning: 1 January and 1 October. Other stops are for a decision card. */
+export const dsoStop = (s: Snapshot): boolean => s.day === 1 && (s.month === 0 || s.month === 9);
+/** The news a grid company cares about: its own, the grid's, the weather's and the results of its tenders, not who signed which freezer. */
+export const dsoNews = (e: Snapshot['events'][number]): boolean => !!e.own || (e.kind === 'grid' && !/^The grid company (orders|will)/.test(e.text)) || (e.kind === 'world' && !/standard equipment/.test(e.text)) || (e.kind === 'market' && !/^(Winter peak reserve|The grid company will tender)/.test(e.text));
 
 /** The switch in the game menu that shows the grid company on the title card (a test of the new role). */
 export const DSO_SWITCH = 'fjallmark.dso.v1';
