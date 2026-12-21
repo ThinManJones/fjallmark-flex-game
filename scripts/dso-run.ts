@@ -61,7 +61,7 @@ export const POLICIES: Record<string, Policy> = {
 const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot', hydro: 'mixed', rusher: 'mixed' };
 
 function run(seed: number, bot: DsoBot, policy?: Policy): Simulation {
-  const sim = newGridGame(seed); let seen = 0;
+  const sim = newGridGame(seed, { level: (process.env.LEVEL as D.Difficulty) || 'medium' }); let seen = 0;
   while (!sim.finished && !sim.utility!.bankrupt) {
     const m = sim.month; sim.step(); const u = sim.utility!;
     if (sim.month !== m && sim.hourOfDay === 0) for (const a of bot(sim, u)) dsoAct(sim, a);

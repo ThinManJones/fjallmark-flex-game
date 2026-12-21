@@ -13,6 +13,7 @@ import { initTooltips } from './tooltip.ts'; initTooltips(); // every hover hint
 import { steadyDialogs } from './steady.ts'; steadyDialogs(); // dialogs keep their top edge while their content changes
 import { initSound, sound, TRACKS } from './sound.ts';
 import { inText, ASSETS, PERKS, POACH, RETENTION, ASSET_TYPES, DIFFICULTIES, DIFFICULTY, END_YEAR, FINANCE, HUBS, ROLES, START_YEAR, TEAM, TOWNS, MODULE_MW, MODULES_PER_MW, leadMonths } from '../sim/data.ts';
+import { GRID, LEVELS, WACC } from '../sim/dsoData.ts';
 import type { AssetType, Difficulty, Founder, MarketingKind } from '../sim/data.ts';
 import type { Action, LedgerKey } from '../sim/sim.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
@@ -625,12 +626,18 @@ let mapReady = false;
 /** Who runs the company in the run being started (from the title card). */
 let founder: Founder | undefined;
 /** What a difficulty changes, as four small plaques: green where it is kinder than the game as designed, red where it is harsher. */
-function terms(d: Difficulty): string {
+function terms(d: Difficulty, dsoRole = false): string {
   const e = DIFFICULTY[d]; const base = DIFFICULTY.medium;
   const pct = (m: number) => (m === 1 ? 'Standard' : `${m > 1 ? '+' : '−'}${Math.round(Math.abs(m - 1) * 100)}%`);
   const tone = (better: boolean, same: boolean) => (same ? '' : better ? ' up' : ' down');
   const credit = e.credit === 0 ? 'Standard' : `${e.credit > 0 ? '+' : '−'}${money(Math.abs(e.credit))}`;
-  const cell = (k: string, v: string, t: string) => `<div class="term${t}"><small>${k}</small><b>${v}</b></div>`;
+  const cell = (k: string, v: string, t: string, tip = '') => `<div class="term${t}"${tip ? ` title="${tip}"` : ''}><small>${k}</small><b>${v}</b></div>`;
+  if (dsoRole) {
+    const l = LEVELS[d]; const m = LEVELS.medium; const share = (x: number) => `${Number((x * 100).toFixed(1))}%`;
+    return cell('Loan', share(l.startDebt), tone(l.startDebt < m.startDebt, l.startDebt === m.startDebt), `What the company owes at the start, as a share of the grid's value. The lenders allow ${share(GRID.debtLimitShare)}.`)
+      + cell('Return', share(WACC[START_YEAR] + l.wacc), tone(l.wacc > 0, l.wacc === 0), "What the regulator lets you earn on the grid's value in the first four years.")
+      + cell('Fines', pct(l.queue), tone(l.queue < 1, l.queue === 1), 'What each waiting megawatt costs you in December.') + cell('Repairs', pct(l.events), tone(l.events < 1, l.events === 1), 'The price of storms, breakdowns and extra crews.');
+  }
   return cell('Cash', money(e.cash), tone(e.cash > base.cash, e.cash === base.cash)) + cell('Credit', credit, tone(e.credit > 0, e.credit === 0))
     + cell('Wages', pct(e.wages), tone(e.wages < 1, e.wages === 1)) + cell('Income', pct(e.income), tone(e.income > 1, e.income === 1));
 }
@@ -639,6 +646,7 @@ function intro(): void {
   clearTimeout(toastTimer); clearInterval(toastPlacer); $('toast').className = ''; document.body.classList.remove('toast-wide');
   document.getElementById('intro')?.remove();
   const el = document.createElement('div'); el.id = 'intro'; const again = !!snap && mapReady && started; const saved = again ? undefined : storedSave();
+  const about = (d: Difficulty, dsoRole: boolean) => `${DIFFICULTY[d].label}: ${dsoRole ? LEVELS[d].about : DIFFICULTY[d].about}`;
   const step = (ic: string, h: string, p: string) => `<div class="istep" title="${h}: ${p}"><span class="medal sm">${icon(ic)}</span><b>${h}</b></div>`;
   const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   const fp = founderPicker();
@@ -653,12 +661,12 @@ function intro(): void {
     <p class="p-dso">It is ${START_YEAR}. You take over the grid company that owns the wires under every town in Fjällmark. Until ${END_YEAR}, connect everyone who asks, keep the lights on through the storms, and bill no more than the regulator allows.</p>
     <div class="isteps">${step('town', 'Find strained towns', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</div>
     <div class="isteps dsteps">${step('bolt', 'Connect the region', 'Every January new load is connected up to what your transformers allow. The rest waits in the queue.')}${step('lensLoading', 'Build or buy flexibility', 'A new transformer takes years and much money. From around 2019 you can buy local flexibility instead.')}${step('gavel', 'Live within the cap', 'The regulator caps what you may bill. Bankruptcy is the only way to lose.')}</div>
-    <div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="medals">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="pickm${d === difficulty ? ' on' : ''}" title="${DIFFICULTY[d].label}: ${DIFFICULTY[d].about}"><span class="medal">${medalSvg(MEDAL_ICONS[d])}</span><b>${DIFFICULTY[d].label}</b></button>`).join('')}</div>
-      <div class="terms" id="intro-terms">${terms(difficulty)}</div></div>
+    <div class="level" role="radiogroup" aria-label="Difficulty"><span>Difficulty</span><div class="medals">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="pickm${d === difficulty ? ' on' : ''}" title="${about(d, pick === 'dso')}"><span class="medal">${medalSvg(MEDAL_ICONS[d])}</span><b>${DIFFICULTY[d].label}</b></button>`).join('')}</div>
+      <div class="terms" id="intro-terms">${terms(difficulty, pick === 'dso')}</div></div>
     <div class="level mapsel" role="radiogroup" aria-label="Map"><span>Map</span><div class="mrow"><div class="mpick"><button type="button" role="radio" data-map="std" aria-checked="${!MAP_SEED}" class="pickm${MAP_SEED ? '' : ' on'}"><span class="medal">${medalSvg(MEDAL_ICONS.std)}</span><b>Fjällmark</b></button><button type="button" role="radio" data-map="rnd" aria-checked="${!!MAP_SEED}" class="pickm${MAP_SEED ? ' on' : ''}"><span class="medal">${medalSvg(MEDAL_ICONS.rnd)}</span><b>Random</b></button></div>
       <div class="mthumb"><canvas id="intro-thumb" aria-label="The map"></canvas><em id="intro-map">${MAP_SEED ? `Map no. ${MAP_SEED} · <button type="button" class="link" id="intro-reroll">draw another</button>` : 'The same country every time'}</em></div></div></div>
     </div><div class="iright">
-    ${saved ? `<button id="intro-continue" class="continue"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${saved.meta.role === 'dso' ? 'grid company' : `${money(saved.meta.cash)} in the bank · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}`}</span></button><small class="saved-at">Saved ${savedAgo(saved.at)}. Or start a new company:</small>` : ''}
+    ${saved ? `<button id="intro-continue" class="continue"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${saved.meta.role === 'dso' ? 'grid company' : `${money(saved.meta.cash)} in the bank`} · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button><small class="saved-at">Saved ${savedAgo(saved.at)}. Or start a new company:</small>` : ''}
     ${roleSel}<label class="name"><span id="intro-namel">Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
     ${fp.html}${canDso ? dsoBrief : ''}
     ${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map of Fjällmark…</span></div>'}
@@ -675,11 +683,13 @@ function intro(): void {
     toast(role === 'dso' ? `${companyName} owns the grid. Paused: pick a town, then press space or 2 to 5 to let time run.` : `${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   let level: Difficulty = carried.level && carried.level in DIFFICULTY ? (carried.level as Difficulty) : difficulty;
-  el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-terms')!.innerHTML = terms(level); const ic = el.querySelector<HTMLElement>('#intro-cash')!; ic.textContent = money(DIFFICULTY[level].cash); ic.classList.remove('bump'); void ic.offsetWidth; ic.classList.add('bump'); }));
+  el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-terms')!.innerHTML = terms(level, pick === 'dso'); const ic = el.querySelector<HTMLElement>('#intro-cash')!; ic.textContent = money(DIFFICULTY[level].cash); ic.classList.remove('bump'); void ic.offsetWidth; ic.classList.add('bump'); }));
   el.querySelector('#intro-go')!.addEventListener('click', go);
   const paintRole = (): void => {
     el.querySelector('.sheet')!.classList.toggle('dso', pick === 'dso');
     el.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => { b.classList.toggle('on', b.dataset.role === pick); b.setAttribute('aria-checked', String(b.dataset.role === pick)); });
+    el.querySelector('#intro-terms')!.innerHTML = terms(level, pick === 'dso');
+    el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => { const t = about(b.dataset.level as Difficulty, pick === 'dso'); if (b.dataset.tip) b.dataset.tip = t; else b.title = t; });
     el.querySelector('#intro-namel')!.textContent = pick === 'dso' ? 'Name your grid company' : 'Name your company';
     input.placeholder = pick === 'dso' ? 'Fjällmark Elnät' : idea;
     const b = el.querySelector<HTMLButtonElement>('#intro-go')!; if (!replaceArmed && mapReady) b.textContent = pick === 'dso' ? 'Take over the grid' : 'Start the company';

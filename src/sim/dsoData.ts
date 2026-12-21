@@ -3,6 +3,8 @@
 // flexibility costs that pass through once the regulator approves the products, a quality incentive on
 // outage minutes, and a subscription to the national grid with steep overrun fees.
 
+import type { Difficulty } from './data.ts';
+
 /** Regulatory periods, by first year. The run holds three whole periods and the start of a fourth. */
 export const PERIODS = [2012, 2016, 2020, 2024];
 export const periodOf = (year: number): number => PERIODS.filter((p) => p <= year).pop() ?? PERIODS[0];
@@ -137,3 +139,11 @@ export const HYDRO_SUPPORT = { towns: 3, shareOfLimit: 0.2, dryBelow: 0.35, dryS
 export const FLOOD = { days: 10, sandbagsKr: 2_000_000, sandbagChance: 0.1, raiseKr: 10_000_000, chance: [0.25, 0.6] as [number, number], hours: 24, repairKr: 20_000_000 };
 /** Rushing a transformer on order: overtime and air freight, an extra share of its price that the regulator does not count as grid. Once per project, a year sooner. */
 export const RUSH = { share: 0.1 };
+
+/** Difficulty for the grid company. Medium is the game as designed; the other companies in the league live under the same regulator, so their value and bills move with it. */
+export interface Level { /** Debt at the start as a share of the grid's value (the limit stays). */ startDebt: number; /** Added to the regulator's allowed return, in every period. */ wacc: number; /** Multipliers on the queue penalty, and on the price of repairs, storms and extra crews. */ queue: number; events: number; /** The league's typical company: value created (kr) and bill (kr/yr). */ peerValue: number; peerBill: number; about: string }
+export const LEVELS: Record<Difficulty, Level> = {
+  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_600_000_000, peerBill: 2_480, about: 'A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.' },
+  medium: { startDebt: GRID.startDebtShare, wacc: 0, queue: 1, events: 1, peerValue: PEERS.value[0], peerBill: PEERS.bill[0], about: 'The game as designed: building and buying flexibility at the right time pays off.' },
+  hard: { startDebt: 0.75, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 650_000_000, peerBill: 2_270, about: 'Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.' },
+};

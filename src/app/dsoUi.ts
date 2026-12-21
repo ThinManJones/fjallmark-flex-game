@@ -1,6 +1,6 @@
 // The grid company game on screen: top bar figures, the company pane, the town pane, the town list and the sheets.
 // Everything here reads Snapshot.grid (sim/dso.ts dsoView) and sends { type: 'dso' } decisions back to the worker.
-import { END_YEAR, HYDRO, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
+import { DIFFICULTY, END_YEAR, HYDRO, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
 import * as G from '../sim/dsoData.ts';
 import { MATTERS } from '../sim/dsoMatters.ts';
 import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
@@ -22,6 +22,7 @@ export interface DsoUi {
 }
 
 /** Money, with whole millions once the sums are large (a grid company deals in hundreds of them). */
+const t1 = (x: number): string => x.toFixed(1);
 const money = (kr: number): string => (Math.abs(kr) >= 1e8 ? `${Math.round(kr / 1e6).toLocaleString('en')} Mkr` : small(kr));
 const townName = (id: string): string => TOWNS.find((t) => t.id === id)?.name ?? id;
 const mw = (x: number, d = 0): string => `${x.toFixed(d)} MW`;
@@ -68,7 +69,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   document.querySelector('#topbar .stat.mw')!.insertAdjacentHTML('afterend', `<span class="stat dso room" title="How much more the lenders will lend. Three months past the limit means bankruptcy.">${icon('coin')}<span><small>Loan room</small><b id="d-room"></b></span></span><span class="stat dso queue" title="Load waiting to be connected">${icon('bolt')}<span><small>Queue</small><b id="d-queue"></b></span></span>`);
 
   // ------------------------------------------------------------------ sheets
-  const network = sheet('d-net', (s) => networkSheet(s), (k) => { const [kind, id] = k.split(':'); if (kind === 'town') { network.close(); o.select(id); } });
+  const network = sheet('d-net', (s) => networkSheet(s), (k) => { const [kind, id] = k.split(':'); if (kind === 'town') { network.close(); o.select(id); } else if (kind === 'customers') openCustomers(''); });
   const company = sheet('d-co', (s, a) => companySheet(s, a), (k) => {
     const [kind, v] = k.split(':'); const g = snap?.grid; if (!g) return;
     if (kind === 'crews') act({ type: 'crews', level: v as G.CrewLevel });
@@ -85,11 +86,22 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   const open = (k: string): void => { const sh = sheets[k]; if (!sh || !snap) return; for (const x of Object.values(sheets)) if (x !== sh) x.close(); sh.update(snap); sh.open(); };
   for (const k of Object.keys(sheets)) $(`dn-${k}`).addEventListener('click', () => (sheets[k].isOpen() ? sheets[k].close() : open(k)));
 
+  // Big customers: one town's, or everyone's. Opened from the town pane and the network, so it has no button in the top bar.
+  let custTown = '';
+  const customers = sheet('d-cust', (s) => customersSheet(s), (k) => {
+    const [kind, v] = k.split(':');
+    if (kind === 'flex') act({ type: 'offerFlex', id: Number(v) }); else if (kind === 'firm') act({ type: 'makeFirm', id: Number(v) });
+    else if (kind === 'town') { customers.close(); o.select(v); } else if (kind === 'all') { custTown = ''; if (snap) customers.update(snap); }
+  });
+  sheets.customers = customers;
+  const openCustomers = (town: string): void => { custTown = town; open('customers'); };
+
   // Panes: pointerdown, as the panes are redrawn while time runs.
   const onPane = (e: PointerEvent): void => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-dso]'); if (!b || (b as HTMLButtonElement).disabled || !snap?.grid) return;
     const [kind, a, v] = b.dataset.dso!.split(':'); const g = snap.grid;
     if (kind === 'open') { open(a); return; }
+    if (kind === 'customers') { openCustomers(a); return; }
     if (kind === 'reinforce' || kind === 'tariff' || kind === 'rush' || kind === 'hydro') {
       if (armed !== b.dataset.dso) { arm(b.dataset.dso!); api.panels(snap, sel); return; }
       arm(''); act(kind === 'reinforce' ? { type: 'reinforce', town: a } : kind === 'rush' ? { type: 'rush', town: a } : kind === 'hydro' ? { type: 'hydro', town: a } : { type: 'peakTariff', town: a }); return;
@@ -134,7 +146,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const y = g.books[g.books.length - 1];
     end.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('coin')}${esc(g.name)} is bankrupt</h2>
       <p class="lede">The lenders called in the loan in ${MONTHS[s.month]} ${s.year}: ${money(g.debt)} against a limit of ${money(g.debtLimit)}, three months in a row.</p>
-      <p class="lede">${y && yearResult(y) < 0 ? `The last full year lost ${money(-yearResult(y))}.` : ''} New transformers are paid for while they are built, but only raise the loan limit once they are in the grid. Order them a few at a time.</p>
+      <p class="lede">${y && yearResult(y) < 0 ? `The last full year lost ${money(-yearResult(y))}.` : ''} ${y && (y.penalty ?? 0) > y.capex ? `Fines for customers left waiting took ${money(y.penalty ?? 0)} that year. Connect them on flexible agreements, buy flexibility, or build in time.` : 'New transformers are paid for while they are built, but only raise the loan limit once they are in the grid. Order them a few at a time.'}</p>
       <div class="foot"><button data-restart class="go">New game</button></div></div>`;
     end.classList.add('open');
   };
@@ -187,12 +199,10 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     })();
     const transformer = `<div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 && !o.running() ? 'neg' : ''}">${o.running() ? `${mw(t.limitMw)} limit` : `${t.demandMw.toFixed(0)} of ${t.limitMw.toFixed(0)} MW now`}</b></div>
       ${capBar(t)}<div class="fine tline"><span>${t.wantedMw - t.promisedMw > 0.5 ? `Connected ${t.promisedMw.toFixed(0)} of ${mw(t.wantedMw)}` : `Connected ${mw(t.promisedMw)}`}</span><span title="Peak load against today's transformer, if everyone who has asked is connected. ${FORECAST}">${s.year}: <b class="${peakTone(t.wantedMw / t.limitMw)}">${pct(t.wantedMw / t.limitMw)}</b> · ${s.year + 3}: <b class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</b></span></div>${proj}<div class="acts2">${p ? rush : order}${tariff}</div></div>`;
-    const list = t.requests.slice(0, 3);
     const queue = `<div class="card"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b>${mw(t.queueMw, 1)}</b></div>
       ${t.organicWaitMw > 0.05 ? `<div class="kv"><span>Homes and small firms</span><b>${mw(t.organicWaitMw, 1)}</b></div>` : ''}
-      ${list.map((q) => `<div class="kv"><span>${esc(q.name)} <small>since ${q.year}</small></span><b>${mw(q.mw, 1)}</b></div>`).join('')}${t.requests.length > list.length ? `<div class="fine">and ${t.requests.length - list.length} more</div>` : ''}
       ${!t.queueMw ? '<div class="fine">Nobody is waiting here.</div>' : ''}
-      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured for the winter (tender and hydro). Some big requests are only on paper and withdraw.">Room in January: ${mw(t.roomMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} of it from flexibility` : ''}${t.flexibleMw > 0.05 ? ` · ${mw(t.flexibleMw, 1)} on flexible agreements` : ''}</div></div>`;
+      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured for the winter (tender and hydro). Some big requests are only on paper and withdraw.">Room in January: ${mw(t.roomMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} of it from flexibility` : ''}</div>${t.requests.length || t.connected.length ? `<button class="order cust" data-dso="customers:${t.id}" title="Offer flexible agreements to those who wait, and make agreements firm once there is room"><b>Big customers</b><small>${[t.requests.length ? `${t.requests.length} waiting, ${mw(t.requests.reduce((n, q) => n + q.mw, 0), 1)}` : '', t.connected.some((q) => q.flexible) ? `${mw(t.flexibleMw, 1)} flexible` : ''].filter(Boolean).join(' · ') || `${t.connected.length} connected`}</small></button>` : ''}</div>`;
     const tr = s.tenders.filter((x) => x.market === 'local' && x.key === t.id).pop();
     const won = tr ? tr.offers.reduce((n, x) => n + x.wonMw, 0) : 0;
     const paid = tr && won > 0 ? tr.offers.reduce((n, x) => n + x.wonMw * x.bid * tr.ceilingKrPerMw, 0) / won : 0;
@@ -221,7 +231,21 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     return `<h2>${icon('town')}Network</h2><p class="lede">Your wires under all ten towns. Each January new load is connected up to ${pct(g.connectShare)} of a transformer's limit, plus flexibility secured for the winter. The rest waits.</p>
       <table class="dtab"><tr><th>Town</th><th>Limit</th><th>Connected and wanted</th><th title="${FORECAST}">Peak in ${s.year + 3}</th><th>Waiting</th><th>New transformer</th><th>Tender</th></tr>
       ${rows.map((t) => `<tr class="pick"><td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td><td>${mw(t.limitMw)}</td><td class="cb">${capBar(t)}</td><td class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</td><td>${t.queueMw > 0.05 ? mw(t.queueMw, 1) : '–'}</td><td>${t.project ? `ready ${t.project.readyYear}` : '–'}</td><td>${g.localOpen && t.tender.mw ? mw(t.tender.mw) : '–'}</td></tr>`).join('')}</table>
-      <div class="fine">Bar: connected load, wanted load behind it, and the notch at the transformer limit. Pick a town to act there.</div>`;
+      <div class="fine">Bar: connected load, wanted load behind it, and the notch at the transformer limit. Pick a town to act there. <button class="link" data-do="customers">See all big customers</button></div>`;
+  }
+  function customersSheet(s: Snapshot): string {
+    const g = s.grid!; const list = api.order(s).map((id) => g.towns.find((t) => t.id === id)!).filter((t) => !custTown || t.id === custTown);
+    const one = custTown ? list[0] : undefined;
+    const rows = list.flatMap((t) => [
+      ...t.requests.map((q) => ({ t, q, state: 'Waiting', key: 'flex', act: 'Flexible agreement', tip: `Connect it now and take half the fee. It is the first to be cut on overloaded evenings, for ${G.FLEX_AGREEMENT.cutKrPerMwh.toLocaleString('en')} kr per MWh. If it is only on paper it withdraws.` })),
+      ...t.connected.filter((q) => q.flexible).map((q) => ({ t, q, state: 'Flexible', key: 'firm', act: 'Make it firm', tip: 'It pays the rest of the fee, counts against the transformer like everyone else, and is no longer cut first.' })),
+      ...t.connected.filter((q) => !q.flexible).map((q) => ({ t, q, state: 'Firm', key: '', act: '', tip: '' }))]);
+    const cut = g.cur.curtailedMwh ?? 0;
+    return `<h2>${icon('handshake')}Big customers${one ? `, ${esc(townName(one.id))}` : ''}</h2>
+      <p class="lede">A flexible agreement connects a customer at once, even without room. It is cut first when the transformer is overloaded. ${one ? `Here ${t1(one.flexibleMw)} of at most ${mw(one.flexLimitMw, 1)} may be on such terms.` : 'At most a quarter of each transformer may be on such terms.'} ${cut >= 0.5 ? `Cut so far this year: ${Math.round(cut)} MWh.` : 'Nobody has been cut this year.'}</p>
+      ${rows.length ? `<table class="dtab cust"><tr>${one ? '' : '<th>Town</th>'}<th>Customer</th><th>Size</th><th>Terms</th><th>Since</th><th></th></tr>
+      ${rows.map(({ t, q, state, key, act: label, tip }) => `<tr>${one ? '' : `<td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td>`}<td>${esc(q.name)}</td><td>${mw(q.mw, 1)}</td><td class="${state === 'Waiting' ? 'warnc' : state === 'Flexible' ? 'pos' : ''}">${state}</td><td>${q.year}</td><td>${key ? `<button class="order" data-do="${key}:${q.id}" ${q.block ? 'disabled' : ''} title="${esc(tip)}"><b>${label}</b><small>${q.block ? esc(q.block) : `pays you ${money(q.fee)}`}</small></button>` : ''}</td></tr>`).join('')}</table>` : `<div class="fine">No big customers ${one ? 'here ' : ''}yet.</div>`}
+      ${one ? '<div class="fine"><button class="link" data-do="all">Show every town</button></div>' : ''}`;
   }
 
   function companySheet(s: Snapshot, _a: string): string {
@@ -263,7 +287,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     if (!g.ranked) return `<h2>${icon('rivals')}League table</h2><p class="lede">The regulator compares six grid companies once a year: value created, the average bill, minutes without power and the queue. The first table comes in January ${START_YEAR + 1}.</p>`;
     const cell = (v: string, p: number) => `<td><span>${v}</span><i class="lp" style="--p:${p / 50}" title="${p} of 50 points"></i></td>`;
     const r = (x: LeagueRow, i: number) => `<tr class="${x.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(x.name)}</td>${cell(signed(x.value), x.points.value)}${cell(`${Math.round(x.bill).toLocaleString('en')} kr`, x.points.bill)}${cell(String(Math.round(x.saidi)), x.points.saidi)}${cell(pct(x.queue), x.points.queue)}<td class="tot">${x.total}</td></tr>`;
-    return `<h2>${icon('rivals')}${final ? 'Final standings' : 'League table'}</h2><p class="lede">${final ? `The regulator's verdict on ${START_YEAR}–${END_YEAR}.` : 'The regulator compares grid companies every year.'} Each column gives up to 50 points: 25 is the average company.</p>
+    return `<h2>${icon('rivals')}${final ? 'Final standings' : 'League table'}</h2><p class="lede">${final ? `The regulator's verdict on ${START_YEAR}–${END_YEAR}, difficulty ${DIFFICULTY[g.level].label.toLowerCase()}.` : 'The regulator compares grid companies every year.'} Each column gives up to 50 points: 25 is the average company.</p>
       <table class="dtab league"><tr><th></th><th>Grid company</th><th title="What the company is worth to its owners now, against ${START_YEAR}">Value created</th><th title="Average bill per customer and year">Bill</th><th title="Minutes without power per customer and year">Minutes off</th><th title="Share of wanted load left waiting">Queue</th><th>Points</th></tr>
       ${g.league.map(r).join('')}</table>${final ? '<div class="foot"><button class="go" data-do="restart">New game</button></div>' : ''}`;
   }
