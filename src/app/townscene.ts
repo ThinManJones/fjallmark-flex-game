@@ -5,11 +5,12 @@
  * The static town is painted once per show() (and again for snow); each frame adds ownership, progress, glow, light and a little motion.
  */
 import type { TownSpec } from '../sim/data.ts';
-import { SCENE_H, SCENE_W, type Lot, type LotKind, type LotState, type SceneState, type SiteAsset, type TownLayout } from './townTypes.ts';
+import { SCENE_H, SCENE_W, type BigSite, type Lot, type LotKind, type LotState, type SceneState, type SiteAsset, type TownLayout } from './townTypes.ts';
+import { bigScale, drawPlaque, paintBig } from './townBig.ts';
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 type P = [number, number];
-const rgba = (c: RGB, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
+export const rgba = (c: RGB, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const shade = (c: RGB, f: number): RGB => (f > 0 ? mix(c, [255, 255, 255], f) : mix(c, [0, 0, 0], -f));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -297,17 +298,20 @@ const SIZE: Record<string, [number, number]> = {
   industry: [230, 150], freezer: [150, 68], heatpump: [140, 94], ev: [106, 70],
   substation: [170, 120], plot: [100, 75], gridoffice: [120, 80], townhall: [140, 95], sports: [240, 150], square: [116, 96], church: [96, 74], station: [120, 40], mill: [70, 54],
 };
+/** Ground for a big customer, and how many a town has room for. */
+const BIG = { w: 200, h: 130, max: 8 };
 interface Deco { key: string; kind: 'square' | 'church' | 'station' | 'mill'; x: number; y: number; w: number; h: number }
 interface Plan {
   spec: TownSpec; seed: number; feat: Feat; lots: Lot[]; deco: Deco[]; industryKind: Record<number, string>;
   /** Grid layers: water; road and rail cores; what a house may not stand on; what counts as built-up. */
   water: Uint8Array; hard: Uint8Array; built: Uint8Array;
+  /** Ground kept free for big customers (the grid company's view only). */ ground: Lot[]; grid: boolean;
 }
 const planCache = new Map<string, Plan>();
 type Need = 'road' | 'rail' | 'any' | null;
 
-function plan(spec: TownSpec): Plan {
-  const hit = planCache.get(spec.id); if (hit) return hit;
+function plan(spec: TownSpec, grid = false): Plan {
+  const cacheKey = grid ? `${spec.id}:grid` : spec.id; const hit = planCache.get(cacheKey); if (hit) return hit;
   const seed = hash(spec.id + spec.name); const rnd = seeded(seed);
   const feat = (SKETCH[spec.scene ?? spec.id] ?? fallback)();
   const N = GX * GY; const water = new Uint8Array(N), road = new Uint8Array(N), rail = new Uint8Array(N), block = new Uint8Array(N), hard = new Uint8Array(N), built = new Uint8Array(N);
@@ -350,6 +354,7 @@ function plan(spec: TownSpec): Plan {
     for (const [nd, gap, k] of [[need, 8, 1], [null, 8, 1], [null, 5, 1], [need, 6, 0.88], [null, 4, 0.88], [null, 4, 0.76], [null, 2, 0.66]] as [Need, number, number][]) {
       at = findSpot(Math.round(w * k), Math.round(h * k), tt, nd, gap); if (at) { w = Math.round(w * k); h = Math.round(h * k); break; }
     }
+    if (!at && grid && kind === 'site') return; // only scenery in the grid company's view
     if (!at) throw new Error(`townscene: no room for ${key} in ${spec.name}`);
     const [x, y] = at; fillCells(block, x, y, x + w, y + h); fillCells(hard, x, y, x + w, y + h); fillCells(built, x, y, x + w, y + h); bs = sat(block);
     if (kind === 'square' || kind === 'church' || kind === 'station' || kind === 'mill') deco.push({ key, kind, x, y, w, h });
@@ -361,8 +366,17 @@ function plan(spec: TownSpec): Plan {
   if (T.mill) put('mill', 'mill', T.mill, null);
   for (let i = 0; i < spec.sites.industry; i++) put(`industry:${i}`, 'site', at(T.industry, i), 'any', 'industry', i);
   put('townhall', 'townhall', T.townhall, 'road'); put('substation', 'substation', T.substation, null);
-  for (let i = 0; i < 3; i++) put(`plot:${i}`, 'plot', T.substation, null);
+  if (!grid) for (let i = 0; i < 3; i++) put(`plot:${i}`, 'plot', T.substation, null);
   put('gridoffice', 'gridoffice', T.gridoffice, 'road'); put('sports', 'sports', T.sports, null);
+  // In the grid company's view, fields for big customers come before the small customers' yards.
+  const ground: Lot[] = [];
+  if (grid) {
+    const near = [...T.industry, T.substation, ...T.freezer, T.sports, ...T.heatpump, ...T.ev];
+    for (let i = 0; ground.length < BIG.max && i < near.length * 3; i++) for (const [need, gap, k] of [['road', 12, 1], ['road', 8, 0.88], [null, 8, 0.88], [null, 6, 0.75]] as [Need, number, number][]) {
+      const w = Math.round(BIG.w * k), h = Math.round(BIG.h * k); const spot = findSpot(w, h, near[i % near.length], need, gap); if (!spot) continue;
+      const [x, y] = spot; fillCells(block, x, y, x + w, y + h); fillCells(hard, x, y, x + w, y + h); fillCells(built, x, y, x + w, y + h); bs = sat(block); ground.push({ id: `ground:${ground.length}`, kind: 'big', slot: ground.length, x, y, w, h }); break;
+    }
+  }
   for (const a of ['freezer', 'ev', 'heatpump'] as SiteAsset[]) for (let i = 0; i < spec.sites[a]; i++) put(`${a}:${i}`, 'site', at(T[a], i), 'road', a, i);
   // plot:0 is the one nearest the substation.
   const sub = lots.find((l) => l.kind === 'substation')!; const sc: P = [sub.x + sub.w / 2, sub.y + sub.h / 2];
@@ -370,19 +384,22 @@ function plan(spec: TownSpec): Plan {
   plots.forEach((l, i) => (l.id = `plot:${i}`));
   lots.sort((a, b) => order(a) - order(b));
   for (let i = 0; i < spec.sites.industry; i++) industryKind[i] = feat.industry[i % feat.industry.length];
-  const p: Plan = { spec, seed, feat, lots, deco, industryKind, water, hard, built };
-  planCache.set(spec.id, p); return p;
+  const p: Plan = { spec, seed, feat, lots, deco, industryKind, water, hard, built, ground, grid };
+  planCache.set(cacheKey, p); return p;
 }
 const KIND_ORDER = ['substation', 'gridoffice', 'plot', 'townhall', 'sports', 'site'];
 function order(l: Lot): number { return KIND_ORDER.indexOf(l.kind) * 1000 + (l.kind === 'plot' ? Number(l.id.slice(5)) : l.kind === 'site' ? ['industry', 'freezer', 'ev', 'heatpump'].indexOf(l.asset!) * 100 + (l.slot ?? 0) : 0); }
 
 /** The lots of one town, the same every time for the same town. */
-export function layoutTown(spec: TownSpec): TownLayout { return { spec, lots: plan(spec).lots.map((l) => ({ ...l })) }; }
+export function layoutTown(spec: TownSpec, grid = false): TownLayout {
+  const lots = plan(spec, grid).lots.map((l) => ({ ...l }));
+  return grid ? { spec, grid, lots: lots.filter((l) => l.kind === 'substation') } : { spec, lots };
+}
 
 // ---------- static painting ----------
 interface Painted { canvas: HTMLCanvasElement; lights: [number, number, number][]; chimneys: [number, number][]; paths: P[][]; rail: P[] | null; boats: [number, number][] }
-interface PaintCtx { g: CanvasRenderingContext2D; rnd: () => number; snow: boolean; S: (c: RGB, amt?: number) => RGB; lights: [number, number, number][]; chimneys: [number, number][]; birch: number }
-type Box = { x: number; y: number; w: number; h: number };
+export interface PaintCtx { g: CanvasRenderingContext2D; rnd: () => number; snow: boolean; S: (c: RGB, amt?: number) => RGB; lights: [number, number, number][]; chimneys: [number, number][]; birch: number }
+export type Box = { x: number; y: number; w: number; h: number };
 type TreeKind = boolean | 'birch' | 'fruit';
 
 const pathOf = (g: CanvasRenderingContext2D, pts: P[]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
@@ -520,7 +537,7 @@ function paintTown(p: Plan, R: number, snow: boolean): Painted {
   }
   for (const d of p.deco) { if (d.kind === 'square') paintSquare(ctx, d); else if (d.kind === 'church') paintChurch(ctx, d); else if (d.kind === 'station') paintStation(ctx, d); else paintMill(ctx, d); }
   // Every lot you can click gets a faint pale rim, so it reads as a place, not scenery.
-  for (const l of p.lots) { g.strokeStyle = snow ? 'rgba(70,84,96,0.4)' : 'rgba(255,252,240,0.5)'; g.lineWidth = 1.6; g.setLineDash([6, 4]); roundRect(g, l.x - 3, l.y - 3, l.w + 6, l.h + 6, 7); g.stroke(); g.setLineDash([]); }
+  for (const l of p.lots) if (!p.grid || l.kind === 'substation') { g.strokeStyle = snow ? 'rgba(70,84,96,0.4)' : 'rgba(255,252,240,0.5)'; g.lineWidth = 1.6; g.setLineDash([6, 4]); roundRect(g, l.x - 3, l.y - 3, l.w + 6, l.h + 6, 7); g.stroke(); g.setLineDash([]); }
   for (const l of p.lots) take(l.x - 6, l.y - 6, l.x + l.w + 6, l.y + l.h + 6);
   for (const d of p.deco) take(d.x - 4, d.y - 4, d.x + d.w + 4, d.y + d.h + 4);
   // Houses face the streets, each with a garden behind: denser near the heart of town, a farm here and there further out.
@@ -643,20 +660,20 @@ function paintArea(c: PaintCtx, a: Area): void {
   }
 }
 
-function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+export function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   r = Math.min(r, w / 2, h / 2);
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
-function shadowRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, d = 5): void { g.fillStyle = SHADOW; g.fillRect(x + d, y + d * 1.2, w, h); }
+export function shadowRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, d = 5): void { g.fillStyle = SHADOW; g.fillRect(x + d, y + d * 1.2, w, h); }
 /** A gabled roof seen from above: the slope facing the north-west light is lighter. */
-function gable(c: PaintCtx, x: number, y: number, w: number, h: number, col: RGB, ridgeAlong = w >= h, shadow = true): void {
+export function gable(c: PaintCtx, x: number, y: number, w: number, h: number, col: RGB, ridgeAlong = w >= h, shadow = true): void {
   const { g, snow } = c; const base = snow ? mix(col, [236, 240, 244], 0.72) : col;
   if (shadow) shadowRect(g, x, y, w, h, Math.min(6, 2 + Math.min(w, h) * 0.12));
   if (ridgeAlong) { g.fillStyle = rgba(shade(base, 0.18)); g.fillRect(x, y, w, h / 2); g.fillStyle = rgba(shade(base, -0.16)); g.fillRect(x, y + h / 2, w, h / 2); g.strokeStyle = rgba(shade(base, 0.4)); g.lineWidth = 1; g.beginPath(); g.moveTo(x + 1, y + h / 2); g.lineTo(x + w - 1, y + h / 2); g.stroke(); }
   else { g.fillStyle = rgba(shade(base, 0.18)); g.fillRect(x, y, w / 2, h); g.fillStyle = rgba(shade(base, -0.16)); g.fillRect(x + w / 2, y, w / 2, h); g.strokeStyle = rgba(shade(base, 0.4)); g.lineWidth = 1; g.beginPath(); g.moveTo(x + w / 2, y + 1); g.lineTo(x + w / 2, y + h - 1); g.stroke(); }
   g.strokeStyle = 'rgba(40,32,28,0.45)'; g.lineWidth = 0.7; g.strokeRect(x, y, w, h);
 }
-function flatRoof(c: PaintCtx, x: number, y: number, w: number, h: number, col: RGB, ribs = 0): void {
+export function flatRoof(c: PaintCtx, x: number, y: number, w: number, h: number, col: RGB, ribs = 0): void {
   const { g, snow } = c; const base = snow ? mix(col, [238, 242, 246], 0.6) : col;
   shadowRect(g, x, y, w, h, 6); g.fillStyle = rgba(base); g.fillRect(x, y, w, h);
   g.strokeStyle = rgba(shade(base, 0.3)); g.lineWidth = 2; g.strokeRect(x + 2, y + 2, w - 4, h - 4);
@@ -675,7 +692,7 @@ function house(c: PaintCtx, x: number, y: number, w: number, h: number, along: b
   gable(c, x - 0.5, y, w + 1, rh + 0.5, rf, along, false);
   c.lights.push([x + rnd() * w, y + rh + fh / 2, 0.7 + rnd() * 0.3]);
 }
-function tree(c: PaintCtx, x: number, y: number, r: number, kind: TreeKind): void {
+export function tree(c: PaintCtx, x: number, y: number, r: number, kind: TreeKind): void {
   const { g, snow } = c; const conifer = kind === true;
   g.fillStyle = 'rgba(24,34,28,0.28)'; g.beginPath(); g.ellipse(x + r * 0.45, y + r * 0.55, r, r * 0.85, 0, 0, Math.PI * 2); g.fill();
   if (snow && !conifer) { g.fillStyle = 'rgba(112,100,88,0.38)'; g.beginPath(); g.arc(x, y, r * 0.85, 0, Math.PI * 2); g.fill(); return; }
@@ -697,11 +714,11 @@ function treeSprite(k: number, r: number, snow: boolean, R: number): HTMLCanvasE
   tree({ g, rnd: () => 0.5, snow, S: (x) => x, lights: [], chimneys: [], birch: 0 }, 0, 0, r, k === 0 ? true : k === 2 ? 'birch' : k === 3 ? 'fruit' : false);
   sprites.set(key, cv); return cv;
 }
-function yard(c: PaintCtx, l: Box, col: RGB, fence = true, r = 8): void {
+export function yard(c: PaintCtx, l: Box, col: RGB, fence = true, r = 8): void {
   const { g, S } = c; g.fillStyle = rgba(S(col, 0.78)); roundRect(g, l.x, l.y, l.w, l.h, r); g.fill();
   if (fence) { g.strokeStyle = 'rgba(70,66,58,0.45)'; g.lineWidth = 1.2; g.setLineDash([3, 3]); roundRect(g, l.x + 1.5, l.y + 1.5, l.w - 3, l.h - 3, r); g.stroke(); g.setLineDash([]); }
 }
-function paintIndustry(c: PaintCtx, l: Box, kind: string): void {
+export function paintIndustry(c: PaintCtx, l: Box, kind: string): void {
   const { g, rnd, lights, chimneys } = c; const { x, y, w, h } = l;
   yard(c, l, kind === 'dairy' ? [204, 196, 174] : YARD);
   if (kind === 'sawmill') {
@@ -730,23 +747,23 @@ function paintIndustry(c: PaintCtx, l: Box, kind: string): void {
   lorry(c, x + w - 46, y + h - 22, rnd() < 0.5 ? [64, 104, 140] : [170, 60, 50]);
   for (let i = 0; i < 6; i++) lights.push([x + 16 + rnd() * w * 0.6, y + 16 + rnd() * h * 0.7, 1]);
 }
-function tower(c: PaintCtx, x: number, y: number, r: number): void {
+export function tower(c: PaintCtx, x: number, y: number, r: number): void {
   const { g } = c; g.fillStyle = 'rgba(24,32,30,0.32)'; g.beginPath(); g.ellipse(x + r * 2.2, y + r * 2.6, r, r * 0.8, 0.7, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#7c6f66'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.fillStyle = '#2d2724'; g.beginPath(); g.arc(x, y, r * 0.55, 0, Math.PI * 2); g.fill();
 }
-function tank(c: PaintCtx, x: number, y: number, r: number, col: RGB): void {
+export function tank(c: PaintCtx, x: number, y: number, r: number, col: RGB): void {
   const { g } = c; g.fillStyle = 'rgba(24,32,30,0.30)'; g.beginPath(); g.arc(x + 4, y + 5, r, 0, Math.PI * 2); g.fill();
   const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r); gr.addColorStop(0, rgba(shade(col, 0.4))); gr.addColorStop(1, rgba(shade(col, -0.22)));
   g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(40,40,40,0.45)'; g.lineWidth = 0.8; g.stroke();
 }
-function lorry(c: PaintCtx, x: number, y: number, cab: RGB): void {
+export function lorry(c: PaintCtx, x: number, y: number, cab: RGB): void {
   const { g } = c; shadowRect(g, x, y, 34, 11, 2); g.fillStyle = '#e8e6e0'; g.fillRect(x, y, 26, 11); g.fillStyle = rgba(cab); g.fillRect(x + 26, y + 1, 8, 9); g.strokeStyle = 'rgba(40,40,40,0.5)'; g.lineWidth = 0.6; g.strokeRect(x, y, 34, 11);
 }
 function car(g: CanvasRenderingContext2D, x: number, y: number, ang: number, col: string): void {
   g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = 'rgba(20,28,26,0.3)'; g.fillRect(-6 + 1.5, -3 + 2, 12, 6);
   g.fillStyle = col; roundRect(g, -6, -3, 12, 6, 2); g.fill(); g.fillStyle = 'rgba(30,40,50,0.55)'; g.fillRect(-1, -2.4, 3.5, 4.8); g.restore();
 }
-function paintFreezer(c: PaintCtx, l: Box): void {
+export function paintFreezer(c: PaintCtx, l: Box): void {
   const { g, rnd, lights } = c; const { x, y, w, h } = l;
   yard(c, l, [160, 160, 154], false, 6);
   flatRoof(c, x + 6, y + 6, w - 12, h * 0.58, [224, 230, 234], 8);
@@ -884,7 +901,12 @@ function paintSports(c: PaintCtx, l: Box): void {
 interface Puff { x: number; y: number; age: number; life: number; r: number }
 interface Car { path: [number, number][]; len: number[]; total: number; s: number; speed: number; col: string; dir: 1 | -1 }
 
+interface BigArt { key: string; canvas: HTMLCanvasElement; site: BigSite; lot: Lot; lights: [number, number, number][]; chimneys: [number, number][] }
+/** Room round a big customer's picture for shadows and a crane. */
+const ART = 16;
+
 export class TownScene {
+  private big: BigArt[] = [];
   private canvas = document.createElement('canvas'); private g: CanvasRenderingContext2D;
   private layout: TownLayout | null = null; private plan: Plan | null = null;
   private painted: { summer?: Painted; winter?: Painted; R: number } = { R: 0 };
@@ -912,10 +934,26 @@ export class TownScene {
     this.resize();
   }
   show(layout: TownLayout): void {
-    this.layout = layout; this.plan = plan(layout.spec); this.painted = { R: 0 }; this.puffs = []; this.hover = null; this.selected = null; this.spot = null; this.focusId = null; this.focusA = 0; this.veilA = 0;
+    this.layout = layout; this.plan = plan(layout.spec, layout.grid); this.big = []; this.painted = { R: 0 }; this.puffs = []; this.hover = null; this.selected = null; this.spot = null; this.focusId = null; this.focusA = 0; this.veilA = 0;
     this.ensurePaint(); this.makeCars(); this.start();
   }
-  update(state: SceneState): void { this.state = state; if (this.layout) { this.ensurePaint(); this.start(); } }
+  update(state: SceneState): void { this.state = state; if (this.layout) { this.ensurePaint(); this.placeBig(); this.start(); } }
+  /** Gives every big customer its ground (the same as long as it is here) and paints it when something about it has changed. */
+  private placeBig(): void {
+    const p = this.plan, layout = this.layout; if (!p || !layout?.grid) return;
+    const taken = new Set<number>(); const snow = this.snowy(), R = this.painted.R; const next: BigArt[] = [];
+    for (const site of [...(this.state.big ?? [])].sort((a, b) => a.order - b.order)) {
+      let i = site.order % (p.ground.length || 1); for (let n = 0; n < p.ground.length && taken.has(i); n++) i = (i + 1) % p.ground.length;
+      if (!p.ground[i] || taken.has(i)) continue; taken.add(i);
+      const G = p.ground[i], k = bigScale(site.mw); const w = Math.round(G.w * k), h = Math.round(G.h * k); const lot: Lot = { id: site.id, kind: 'big', x: G.x + (G.w - w) / 2, y: G.y + (G.h - h) / 2, w, h };
+      const key = `${site.id}|${site.phase}|${i}|${snow}|${R}`; const had = this.big.find((b) => b.key === key); if (had) { next.push({ ...had, site }); continue; }
+      const canvas = document.createElement('canvas'); canvas.width = Math.ceil((w + 2 * ART) * R); canvas.height = Math.ceil((h + 2 * ART) * R);
+      const g = canvas.getContext('2d')!; g.scale(R, R); g.translate(ART - lot.x, ART - lot.y); g.lineCap = 'round'; g.lineJoin = 'round';
+      const c: PaintCtx = { g, rnd: seeded(hash(site.id + p.spec.id)), snow, S: (col, amt = 0.72) => (snow ? mix(col, SNOW, amt) : col), lights: [], chimneys: [], birch: p.feat.birch };
+      paintBig(c, lot, site.name, site.phase); next.push({ key, canvas, site, lot, lights: c.lights, chimneys: site.phase === 'building' ? [] : c.chimneys });
+    }
+    this.big = next; layout.lots = [...layout.lots.filter((l) => l.kind !== 'big'), ...next.map((b) => b.lot)];
+  }
   onHover(cb: (lotId: string | null) => void): void { this.hoverCb = cb; }
   onPick(cb: (lotId: string | null) => void): void { this.pickCb = cb; }
   select(lotId: string | null): void { this.selected = lotId; }
@@ -982,7 +1020,7 @@ export class TownScene {
     this.focusA += ((want ? 1 : 0) - this.focusA) * Math.min(1, dt * 9);
     const veil = this.spot || this.hover ? 1 : this.selected ? 0.55 : 0; this.veilA += (veil - this.veilA) * Math.min(1, dt * 7);
     this.puffClock += dt;
-    if (this.puffClock > 0.7) { this.puffClock = 0; for (const [x, y] of p.chimneys) if (this.puffs.length < 60) this.puffs.push({ x, y, age: 0, life: 5 + Math.random() * 2, r: 3 }); }
+    if (this.puffClock > 0.7) { this.puffClock = 0; for (const [x, y] of [...p.chimneys, ...this.big.flatMap((b) => b.chimneys)]) if (this.puffs.length < 60) this.puffs.push({ x, y, age: 0, life: 5 + Math.random() * 2, r: 3 }); }
     for (const f of this.puffs) { f.age += dt; f.x += dt * 7; f.y -= dt * 9; f.r += dt * 2.6; }
     this.puffs = this.puffs.filter((f) => f.age < f.life);
     for (const c of this.cars) { c.s += c.dir * c.speed * dt; if (c.s > c.total) c.s -= c.total; if (c.s < 0) c.s += c.total; }
@@ -1013,6 +1051,7 @@ export class TownScene {
     g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
     g.save(); g.beginPath(); g.rect(-EXT, -EXT, SCENE_W + 2 * EXT, SCENE_H + 2 * EXT); g.clip();
     g.imageSmoothingQuality = 'high'; g.drawImage(p.canvas, -EXT, -EXT, SCENE_W + 2 * EXT, SCENE_H + 2 * EXT);
+    for (const b of this.big) g.drawImage(b.canvas, b.lot.x - ART, b.lot.y - ART, b.lot.w + 2 * ART, b.lot.h + 2 * ART);
     const dark = Math.max(0, this.dark);
     // Smoke and traffic.
     for (const f of this.puffs) { const a = 0.32 * (1 - f.age / f.life) * Math.min(1, f.age * 2); g.fillStyle = `rgba(${dark > 0.5 ? '150,156,168' : '236,236,232'},${a})`; g.beginPath(); g.arc(f.x, f.y, f.r, 0, Math.PI * 2); g.fill(); }
@@ -1030,7 +1069,7 @@ export class TownScene {
     if (dark > 0.02) {
       g.fillStyle = `rgba(16,26,58,${0.36 * dark})`; g.fillRect(-EXT, -EXT, SCENE_W + 2 * EXT, SCENE_H + 2 * EXT);
       g.globalCompositeOperation = 'lighter';
-      for (const [x, y, k] of p.lights) { const a = dark * k * 0.55; const gr = g.createRadialGradient(x, y, 0, x, y, 7); gr.addColorStop(0, `rgba(255,214,140,${a})`); gr.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gr; g.fillRect(x - 7, y - 7, 14, 14); }
+      for (const [x, y, k] of this.big.length ? [...p.lights, ...this.big.flatMap((b) => b.lights)] : p.lights) { const a = dark * k * 0.55; const gr = g.createRadialGradient(x, y, 0, x, y, 7); gr.addColorStop(0, `rgba(255,214,140,${a})`); gr.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gr; g.fillRect(x - 7, y - 7, 14, 14); }
       for (const c of this.cars) { const [x, y, a] = this.carPos(c); const hx = x + Math.cos(a) * 12, hy = y + Math.sin(a) * 12; const gr = g.createRadialGradient(hx, hy, 0, hx, hy, 12); gr.addColorStop(0, `rgba(255,240,200,${0.5 * dark})`); gr.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = gr; g.fillRect(hx - 12, hy - 12, 24, 24); }
       g.globalCompositeOperation = 'source-over';
     }
@@ -1045,6 +1084,7 @@ export class TownScene {
     for (const l of this.layout.lots) this.drawLot(l, this.state.lots[l.id]);
     this.drawFocus();
     for (const l of this.layout.lots) this.drawBadge(l, this.state.lots[l.id]);
+    for (const b of this.big) drawPlaque(g, b.lot, 1 / s, b.site.mw, b.site.terms);
     g.restore();
     // Soft edges into the chrome.
     g.setTransform(dpr, 0, 0, dpr, 0, 0); const W = this.fit.w, H = this.fit.h, e = 46;

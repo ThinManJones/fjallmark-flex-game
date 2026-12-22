@@ -59,9 +59,9 @@ export const QUALITY = {
   shedKrPerMwh: 40_000,
 };
 
-/** Storms: chance per day by month (Jan..Dec), heaviest in October and November (SMHI's list of named storms). */
+/** Storms: chance per day by month (Jan..Dec), heaviest in October and November (SMHI's list of named storms), with thunder in high summer. */
 export const STORMS = {
-  dailyChance: [0.008, 0.005, 0.003, 0.001, 0.001, 0.001, 0.002, 0.002, 0.004, 0.016, 0.016, 0.008],
+  dailyChance: [0.008, 0.005, 0.003, 0.001, 0.001, 0.003, 0.005, 0.004, 0.004, 0.016, 0.016, 0.008],
   towns: [1, 4] as [number, number],
   share: [0.05, 0.3] as [number, number],
   /** Hours out with normal crews; the cube makes most storms short and a few very long. */
@@ -121,8 +121,33 @@ export const FIRST_STORM = { dayOfYear: 315, hours: [13, 20] as [number, number]
 export const FLEX_AGREEMENT = { feeShare: 0.5, cutKrPerMwh: 3_000, maxShareOfLimit: 0.25 };
 /** Asking a big customer to pay part of a new transformer: it is ready a year sooner. Paper requests withdraw. */
 export const COFUND = { share: 0.4, fasterYears: 1 };
-/** Extra crews after a long storm: price per town hit, and how much shorter the outage gets. */
-export const STORM_CREWS = { krPerTown: 3_000_000, minHours: 6, cut: 0.5 };
+/** Kinds of storm. `weight` is by month (Jan..Dec); hours and share multiply the usual toll; two of the `ways` are open each time. */
+export type StormKind = 'gale' | 'snow' | 'ice' | 'thunder';
+export type StormWay = 'crews' | 'overtime' | 'neighbour' | 'helicopter' | 'generators';
+export const STORM_KINDS: Record<StormKind, { name: string; weight: number[]; hours: number; share: number; scene: string; ways: StormWay[] }> = {
+  gale: { name: 'Storm', weight: [3, 3, 2, 1, 0, 0, 0, 1, 3, 4, 4, 3], hours: 1, share: 1, scene: 'Trees lie over the lines.', ways: ['crews', 'overtime', 'neighbour'] },
+  snow: { name: 'Wet snow', weight: [2, 2, 2, 1, 0, 0, 0, 0, 0, 1, 2, 2], hours: 1.2, share: 0.75, scene: 'Snow has bent the forest over the lines, and the roads in are blocked.', ways: ['helicopter', 'overtime', 'crews'] },
+  ice: { name: 'Freezing rain', weight: [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1], hours: 1.1, share: 0.9, scene: 'Ice as thick as an arm has pulled the lines down.', ways: ['generators', 'crews', 'neighbour'] },
+  thunder: { name: 'Lightning', weight: [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0], hours: 0.8, share: 1.2, scene: 'Lightning has burnt out switchgear.', ways: ['generators', 'overtime', 'neighbour'] },
+};
+/** Ways to shorten a storm's outage: price per town hit, the share of the minutes saved, and the chance that it works out (1 if absent). */
+export const STORM_WAYS: Record<StormWay, { krPerTown: number; cut: number; odds?: number }> = {
+  crews: { krPerTown: 3_000_000, cut: 0.5 },
+  /** Own crews on double shifts: how much they manage depends on how many there are (OVERTIME.cut). */
+  overtime: { krPerTown: 1_000_000, cut: 0.3 },
+  /** Paid only if they come. */
+  neighbour: { krPerTown: 1_200_000, cut: 0.45, odds: 0.5 },
+  /** Paid even if fog keeps it on the ground. */
+  helicopter: { krPerTown: 2_800_000, cut: 0.65, odds: 0.7 },
+  /** The lines take as long as ever, but half of those in the dark get power from a lorry meanwhile. */
+  generators: { krPerTown: 2_400_000, cut: 0.4 },
+};
+/** Double shifts: the share saved with each size of crew; afterwards the crews are worn out, and storms last longer until they have rested. */
+export const OVERTIME = { cut: { lean: 0.15, normal: 0.3, strong: 0.45 } as Record<CrewLevel, number>, tiredDays: 60, tiredHours: 1.3 };
+/** Chance that a neighbour sends crews if you lent them yours since you last asked. */
+export const FAVOUR_ODDS = 0.9;
+/** Storms shorter than this, in hours, ask for no decision. */
+export const STORM_CARD_HOURS = 6;
 /** Cold-snap overloads: buy emergency flexibility at a high price for a few days, or run the transformer hot and risk a failure. */
 export const COLD = { spotKrPerMwh: 9_000, days: 3, hotFailChance: 0.2, failHours: 16, repairKr: 15_000_000, quietDays: 20 };
 /** A peak tariff in a town: one-off price per MW of transformer limit (meters, billing, information), and the share it shaves off the peak from next year. */

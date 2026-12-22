@@ -11,6 +11,7 @@ import { marketingAction } from './marketing.ts';
 import type { Snapshot, TownSnap } from './protocol.ts';
 import { TownScene, layoutTown } from './townscene.ts';
 import type { LotState, SceneState, SiteAsset, TownLayout } from './townTypes.ts';
+import type { DsoTown } from './dsoUi.ts';
 import { css, esc, gvWord, icon, money, mwOf } from './ui.ts';
 import './townscene.css'; import './townview.css';
 
@@ -35,7 +36,7 @@ const quarters = (modules: number): string => { const w = Math.floor(modules / 4
 
 export interface TownView { open(town: string, lot?: string): void; close(): void; isOpen(): boolean; town(): string | null; update(s: Snapshot): void }
 
-export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose: () => void; onTown?: (id: string) => void }): TownView {
+export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose: () => void; onOpen?: () => void; onTown?: (id: string) => void; /** The grid company game's own town: its order of towns, header and cards. */ dso: DsoTown & { order: (s: Snapshot) => string[]; click: (e: PointerEvent) => void } }): TownView {
   const el = document.createElement('div'); el.id = 'townview'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Town view');
   el.innerHTML = `<div class="tv-head"></div><div class="tv-scene"></div><div class="tv-card side" hidden></div><div class="tv-tip gtip pin" hidden></div>`;
   document.body.appendChild(el);
@@ -58,7 +59,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
       const st = t.closest<HTMLElement>('[data-tv-step]'); if (st) { const id = st.dataset.tvStep!; view.open(id); opts.onTown?.(id); return; }
       const g = t.closest<HTMLElement>('[data-tv-lot]'); if (g) { pick(g.dataset.tvLot!); return; }
       const v = t.closest<HTMLElement>('[data-tv-by]'); if (v) { sender = Number(v.dataset.tvBy); cardKey = ''; if (snap) render(snap); return; }
-      opts.onAct(e);
+      if (isDso()) opts.dso.click(e); else opts.onAct(e);
     });
     n.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   }
@@ -71,6 +72,7 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     e.stopImmediatePropagation(); if (picked) pick(null); else view.close();
   }, true);
 
+  const isDso = (): boolean => snap?.role === 'dso';
   const town = (): TownSnap | undefined => snap?.towns.find((t) => t.id === townId);
   const spec = () => TOWNS.find((t) => t.id === townId)!;
   const prospectOf = (lot: string): ProspectView | undefined => { const [a, n] = lot.split(':'); return town()?.prospects.find((p) => p.asset === a && p.slot === Number(n)); };
@@ -105,17 +107,23 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     return { lots, loading: load, marketOpen: t.marketOpen, hourOfDay: s.hour % 24, month: Math.min(11, Math.floor(day / 30.42)) };
   }
 
+  function gridState(s: Snapshot, t: TownSnap): SceneState {
+    const day = Math.floor((s.hour % 8760) / 24);
+    return { lots: { substation: { active: t.activeNow } }, big: opts.dso.sites(s, t.id), loading: t.demandMw / t.limitMw, marketOpen: t.marketOpen, hourOfDay: s.hour % 24, month: Math.min(11, Math.floor(day / 30.42)) };
+  }
   function renderHead(s: Snapshot, t: TownSnap): void {
+    const grid = isDso();
     const sp = spec(); const load = t.demandMw / t.limitMw; const mk = s.player.marketing?.[t.id];
     const visits = Math.max(0, s.player.recruitsLeft) + (mk?.doors ?? 0);
     const market = t.activeNow ? '<i class="hot">flexibility called now</i>' : t.marketOpen ? `<i class="mk">local market open · ${t.needMw.toFixed(1)} MW</i>` : t.localAnnounced ? `<i class="mk">tender 1 Nov · ${t.needMw.toFixed(1)} MW</i>` : '';
     // Step to the neighbouring towns in the town list's order (where flex pays most first), without going back to the map.
-    const order = townOrder(s); const at = order.indexOf(t.id); const prev = order[(at - 1 + order.length) % order.length], next = order[(at + 1) % order.length];
-    const key = `${t.id}|${Math.round(load * 50)}|${market}|${visits}|${Math.round(t.goodwill * 100)}|${prev}|${next}`; if (key === headKey) return; headKey = key;
+    const order = grid ? opts.dso.order(s) : townOrder(s); const at = order.indexOf(t.id); const prev = order[(at - 1 + order.length) % order.length], next = order[(at + 1) % order.length];
+    const waits = grid ? opts.dso.waiting(s, t.id).toFixed(1) : ''; const own = grid ? opts.dso.chips(s, t.id) : '';
+    const key = `${waits}|${own}|${t.id}|${Math.round(load * 50)}|${market}|${visits}|${Math.round(t.goodwill * 100)}|${prev}|${next}`; if (key === headKey) return; headKey = key;
     const nm = (id: string) => esc(TOWNS.find((x) => x.id === id)!.name);
-    head.innerHTML = `<div class="tvt"><button class="tvstep" data-tv-step="${prev}" title="Previous town: ${nm(prev)}">${chev('M7 2L2 8l5 6')}</button>${icon('town')}<b>${esc(sp.name)}</b><button class="tvstep" data-tv-step="${next}" title="Next town: ${nm(next)}">${chev('M3 2l5 6-5 6')}</button><span class="chips"><i>Zone ${sp.zone}</i><i title="How much the grid here pays for cutting peaks">grid value ${gvWord(t.gridValue)}</i>${market}</span></div>
+    head.innerHTML = `<div class="tvt"><button class="tvstep" data-tv-step="${prev}" title="Previous town: ${nm(prev)}">${chev('M7 2L2 8l5 6')}</button>${icon('town')}<b>${esc(sp.name)}</b><button class="tvstep" data-tv-step="${next}" title="Next town: ${nm(next)}">${chev('M3 2l5 6-5 6')}</button><span class="chips"><i>Zone ${sp.zone}</i>${grid ? own : `<i title="How much the grid here pays for cutting peaks">grid value ${gvWord(t.gridValue)}</i>${market}`}</span></div>
       <div class="tvg" title="Transformer loading now"><span>Transformer</span><span class="gauge"><i class="${load > 1 ? 'over' : load > 0.85 ? 'warn' : ''}" style="width:${Math.min(100, (load / 1.25) * 100).toFixed(0)}%"></i><u></u></span><b>${pct(load)}</b></div>
-      <div class="tvv" title="Customer visits your team can make this month, door-to-door included"><span>Visits left</span><b class="${visits ? '' : 'neg'}">${visits}</b></div>
+      ${grid ? `<div class="tvv" title="Load waiting to be connected in this town"><span>Waiting</span><b class="mwv">${waits} MW</b></div>` : `<div class="tvv" title="Customer visits your team can make this month, door-to-door included"><span>Visits left</span><b class="${visits ? '' : 'neg'}">${visits}</b></div>`}
       <button class="tvx" data-tv-close title="Back to the map (Esc)">${icon('x')}<span>Map</span></button>`;
   }
 
@@ -216,9 +224,11 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
   }
   function render(s: Snapshot): void {
     const t = town(); if (!t || !scene) return;
-    scene.update(sceneState(s, t)); renderHead(s, t);
-    const lot = picked; const p = lot && lot.includes(':') && !lot.startsWith('plot') ? prospectOf(lot) : undefined;
-    const html = !lot ? overview(s, t) : p ? siteCard(s, t, p) : lot.startsWith('plot:') ? plotCard(s, t, Number(lot.split(':')[1])) : placeCard(s, t, lot);
+    const grid = isDso(); scene.update(grid ? gridState(s, t) : sceneState(s, t)); renderHead(s, t);
+    // A customer who gave up takes its sign down: back to the overview.
+    if (grid && picked?.startsWith('big:') && !opts.dso.name(s, t.id, picked)) { pick(null); return; }
+    const lot = picked; const p = lot && !grid && lot.includes(':') && !lot.startsWith('plot') ? prospectOf(lot) : undefined;
+    const html = grid ? opts.dso.card(s, t.id, lot ?? '') : !lot ? overview(s, t) : p ? siteCard(s, t, p) : lot.startsWith('plot:') ? plotCard(s, t, Number(lot.split(':')[1])) : placeCard(s, t, lot);
     const body = `${lot ? `<button class="back" data-tv-lot="" title="Back to the town overview">${icon('x')}</button>` : ''}${html}`;
     if (body !== cardKey) { const top = card.scrollTop; card.innerHTML = body; card.scrollTop = top; cardKey = body; if (spot && !card.querySelector(`.tvrow[data-tv-lot="${spot}"]`)) spotOn(null); }
     card.hidden = false;
@@ -226,10 +236,10 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
   scene = null;
   const view: TownView = {
     open(id, lot) {
-      if (townId !== id) { townId = id; layout = layoutTown(TOWNS.find((t) => t.id === id)!); scene?.destroy(); host.innerHTML = ''; scene = new TownScene(host); scene.show(layout);
+      if (townId !== id) { townId = id; layout = layoutTown(TOWNS.find((t) => t.id === id)!, isDso()); scene?.destroy(); host.innerHTML = ''; scene = new TownScene(host); scene.show(layout);
         scene.onPick((l) => { if (!l) { if (picked) pick(null); return; } pick(l === picked ? null : l); });
         scene.onHover((l) => { hover = l; showTip(); }); }
-      el.classList.add('open'); place(); picked = null; pick(lot ?? null); headKey = '';
+      if (!el.classList.contains('open')) { el.classList.add('open'); opts.onOpen?.(); } place(); picked = null; pick(lot ?? null); headKey = '';
       if (snap) render(snap);
     },
     close() { if (!townId) return; el.classList.remove('open'); townId = null; picked = null; spot = null; scene?.destroy(); scene = null; host.innerHTML = ''; tip.hidden = true; opts.onClose(); },
@@ -241,8 +251,8 @@ export function createTownView(opts: { onAct: (e: PointerEvent) => void; onClose
     const on = spot ?? hover;
     if (!on || !scene || !townId) { tip.hidden = true; return; }
     const r = scene.screenRect(on); const t = town(); if (!r || !t) { tip.hidden = true; return; }
-    const p = on.includes(':') && !on.startsWith('plot') ? prospectOf(on) : undefined;
-    const text = p ? `${p.name}${p.owner ? ` · ${p.owner === 'player' ? 'yours' : ownerName(p.owner)}` : ''}` : on.startsWith('plot') ? 'Battery plot' : on === 'substation' ? 'Substation' : on === 'gridoffice' ? 'Grid company office' : on === 'townhall' ? 'Town hall' : 'Sports ground';
+    const p = on.includes(':') && !on.startsWith('plot') && !on.startsWith('big') ? prospectOf(on) : undefined;
+    const text = on.startsWith('big:') ? opts.dso.name(snap!, townId, on) : p ? `${p.name}${p.owner ? ` · ${p.owner === 'player' ? 'yours' : ownerName(p.owner)}` : ''}` : on.startsWith('plot') ? 'Battery plot' : on === 'substation' ? 'Substation' : on === 'gridoffice' ? 'Grid company office' : on === 'townhall' ? 'Town hall' : 'Sports ground';
     tip.textContent = text; tip.hidden = false;
     const hr = host.getBoundingClientRect(), er = el.getBoundingClientRect();
     const half = tip.offsetWidth / 2 + 8; tip.style.left = `${hr.left - er.left + Math.min(Math.max(r.x + r.w / 2, half), hr.width - half)}px`; tip.style.top = `${hr.top - er.top + r.y - 60}px`;

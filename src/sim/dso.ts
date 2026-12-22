@@ -43,7 +43,7 @@ export interface DsoCard {
   /** An everyday matter: which one, and the MW it is about. */
   matter?: string; mw?: number;
   /** A storm's toll, so extra crews can take part of it back. */
-  storm?: { minutes: number; compensation: number; towns: number; hours: number; customers: number };
+  storm?: { minutes: number; compensation: number; towns: number; hours: number; customers: number; /** Absent in older saves: a gale. */ kind?: G.StormKind; /** The company asked for crews. */ neighbour?: string };
 }
 
 export interface Project { town: string; orderedYear: number; readyYear: number; cost: number; spent: number; rushed?: boolean }
@@ -108,6 +108,8 @@ export interface UtilityState {
   arrivals: number[]; matters: Record<string, number>; nextMatter: number;
   /** An autumn storm has already asked for a decision in the first year. */
   firstStorm?: boolean;
+  /** Our crews are worn out after double shifts until this hour; a neighbour owes us a favour for crews we lent. */
+  tiredUntil?: number; favour?: boolean;
   /** How hard the run is (absent in older saves: medium). */
   level?: D.Difficulty;
   /** Reward on top of covered flexibility costs (0.1 = the cap covers 110%), won by lobbying, and lobbying attempts so far. */
@@ -250,16 +252,53 @@ function requestCard(sim: Simulation, u: UtilityState, q: BigRequest, t: TownSta
   });
 }
 
-function stormCard(sim: Simulation, u: UtilityState, storm: NonNullable<DsoCard['storm']>, names: string[]): void {
+const neighbourOf = (sim: Simulation): string => G.PEERS.names[(sim.seed + sim.year) % G.PEERS.names.length];
+/** The share of a storm's minutes one way of fighting it saves, and the chance that it works out. */
+const stormCut = (u: UtilityState, way: G.StormWay): number => (way === 'overtime' ? G.OVERTIME.cut[u.crews] : G.STORM_WAYS[way].cut);
+const stormOdds = (u: UtilityState, way: G.StormWay): number => (way === 'neighbour' && u.favour ? G.FAVOUR_ODDS : G.STORM_WAYS[way].odds ?? 1);
+/** Compensation a way of fighting it saves: all of it if the lights are back in time. Generators spare the ones they reach. */
+function compensationSaved(u: UtilityState, st: NonNullable<DsoCard['storm']>, way: G.StormWay): number {
+  if (!st.compensation) return 0;
+  return way === 'generators' ? st.compensation * stormCut(u, way) : st.hours * (1 - stormCut(u, way)) <= G.STORMS.compensateAfterHours ? st.compensation : 0;
+}
+function stormCard(sim: Simulation, u: UtilityState, storm: NonNullable<DsoCard['storm']>, names: string[], ways: G.StormWay[]): void {
+  const K = G.STORM_KINDS[storm.kind ?? 'gale']; const nb = storm.neighbour!;
+  const option = (way: G.StormWay): DsoCard['options'][number] => {
+    const W = G.STORM_WAYS[way]; const odds = stormOdds(u, way); const saved = compensationSaved(u, storm, way); const hours = Math.round(storm.hours * (1 - stormCut(u, way)));
+    const spared = saved > 0 && way !== 'generators' ? `, soon enough that no compensation is owed (${mkr(saved)} saved)` : '';
+    const text: Record<G.StormWay, [string, string]> = {
+      crews: ['Call in extra crews', `Contractors from the south work beside yours. The lights are back after ${hours} hours${spared}.`],
+      overtime: ['Own crews, double shifts', `Your ${G.CREWS[u.crews].label.toLowerCase()} crews work through the night, and the lights are back after ${hours} hours${spared}. They are worn out for two months afterwards, and a new storm would last longer.`],
+      neighbour: [`Ask ${nb} for crews`, `${u.favour ? `They owe you for the crews you lent. ` : ''}If they can spare any, the lights are back after ${hours} hours${spared}. You pay only if they come.`],
+      helicopter: ['Helicopter along the lines', `It finds every break from the air, and the lights are back after ${hours} hours${spared}. In fog it stays on the ground, and you pay all the same.`],
+      generators: ['Mobile generators', `The repairs take as long as they take, but lorries with generators give power to ${Math.round(stormCut(u, way) * 100)}% of those in the dark${saved > 0 ? `, who are then owed nothing (${mkr(saved)} saved)` : ''}.`],
+    };
+    return { key: way, label: text[way][0], cost: price(u, W.krPerTown) * storm.towns, about: text[way][1], ...(odds < 1 ? { odds } : {}) };
+  };
+  const tired = (u.tiredUntil ?? 0) > sim.hour;
   addCard(sim, u, {
     kind: 'storm', town: sim.towns.find((t) => t.spec.name === names[0])?.spec.id ?? sim.towns[0].spec.id, until: sim.hour + G.CARDS.stormDays * HOURS_DAY, fallback: 'wait', storm,
-    title: `Storm over ${names.join(', ')}`,
-    text: `${Math.round(storm.customers / 1000)} thousand customers are without power, for up to ${Math.round(storm.hours)} hours with the crews you have.${storm.hours > G.STORMS.compensateAfterHours ? ` Past ${G.STORMS.compensateAfterHours} hours every customer is owed compensation.` : ''}`,
+    title: `${K.name} over ${names.join(', ')}`,
+    text: `${K.scene} ${Math.round(storm.customers / 1000)} thousand customers are without power, for up to ${Math.round(storm.hours)} hours with ${tired ? 'your worn-out crews' : 'the crews you have'}.${storm.hours > G.STORMS.compensateAfterHours ? ` Past ${G.STORMS.compensateAfterHours} hours every customer is owed compensation.` : ''}`,
     options: [
-      { key: 'crews', label: 'Call in extra crews', cost: price(u, G.STORM_CREWS.krPerTown) * storm.towns, about: `Contractors from the south: the outage is half as long${storm.compensation > 0 && storm.hours * (1 - G.STORM_CREWS.cut) <= G.STORMS.compensateAfterHours ? `, short enough that no compensation is owed (${mkr(storm.compensation)} saved)` : ''}.` },
-      { key: 'wait', label: 'Work with our own crews', cost: 0, ...(storm.compensation > 0 ? { note: `${mkr(storm.compensation)} compensation` } : {}), about: 'The outage runs its course.' },
+      ...ways.map(option),
+      { key: 'wait', label: 'Own crews, usual shifts', cost: 0, ...(storm.compensation > 0 ? { note: `${mkr(storm.compensation)} compensation` } : {}), about: 'The outage runs its course.' },
     ],
   });
+}
+/** Carries out one way of fighting a storm. */
+function fightStorm(sim: Simulation, u: UtilityState, st: NonNullable<DsoCard['storm']>, way: G.StormWay, cost: number, odds = 1): void {
+  let ok = true; if (odds < 1) { const r = rngOf(u); ok = r.next() < odds; keepRng(u, r); }
+  const nb = st.neighbour ?? 'The neighbour'; const cut = stormCut(u, way); const hours = Math.round(st.hours); const now = Math.round(st.hours * (1 - cut));
+  if (way === 'neighbour') delete u.favour;
+  if (ok || way !== 'neighbour') spend(u, 'storms', cost);
+  if (!ok) { news(sim, 'grid', way === 'neighbour' ? `${nb} has storm damage of its own and sends nobody. It takes ${hours} hours, and costs nothing extra.` : `Fog keeps the helicopter on the ground. It takes the full ${hours} hours.`); return; }
+  u.minutes = Math.max(0, u.minutes - st.minutes * cut);
+  const saved = compensationSaved(u, st, way); if (saved) { u.debt -= saved; u.cur.compensation -= saved; }
+  if (way === 'overtime') u.tiredUntil = sim.hour + G.OVERTIME.tiredDays * HOURS_DAY;
+  const lights = `the last lights are back after ${now} hours instead of ${hours}.`; const none = saved && way !== 'generators' ? ' No compensation is owed.' : '';
+  news(sim, 'grid', way === 'crews' ? `Extra crews arrive: ${lights}${none}` : way === 'overtime' ? `Your crews work through the night: ${lights}${none} They need two months to recover.`
+    : way === 'neighbour' ? `${nb} sends its crews: ${lights}${none}` : way === 'helicopter' ? `The helicopter finds every break: ${lights}${none}` : `Generators hum in the streets while the lines are mended.${saved ? ` ${mkr(saved)} less compensation is owed.` : ''}`);
 }
 
 function coldCard(sim: Simulation, u: UtilityState, t: TownState, mw: number): void {
@@ -297,7 +336,7 @@ function floodCard(sim: Simulation, u: UtilityState): void {
 
 /** The town as an everyday matter sees it, and the options it gives. */
 function matterTown(sim: Simulation, u: UtilityState, t: TownState, mw: number): MatterTown {
-  return { name: t.spec.name, limitMw: t.limitMw, customers: townCustomers(sim, t), neighbour: G.PEERS.names[(sim.seed + sim.year) % G.PEERS.names.length], mw, transformerKr: G.reinforceCost(t.limitMw), price: levelOf(u).events };
+  return { name: t.spec.name, limitMw: t.limitMw, customers: townCustomers(sim, t), neighbour: neighbourOf(sim), mw, transformerKr: G.reinforceCost(t.limitMw), price: levelOf(u).events };
 }
 /** Brings up an everyday matter that fits the month and has not come up for a while. False if none does. */
 function matterCard(sim: Simulation, u: UtilityState): boolean {
@@ -331,6 +370,7 @@ function answerMatter(sim: Simulation, u: UtilityState, c: DsoCard, t: TownState
   let ok = true;
   if (o.odds !== undefined && o.fail) { const r = rngOf(u); ok = r.next() < o.odds; keepRng(u, r); }
   if (!ok) { dark(o.fail!); spend(u, 'storms', o.fail!.repairKr); }
+  if (c.matter === 'lend' && ok && choice === 'lend') u.favour = true;
   const text = ok ? o.done : o.fail!.news; if (text) news(sim, ok ? 'grid' : 'loss', c.matter === 'lend' && ok ? text : `${t.spec.name}: ${text}`);
 }
 
@@ -353,14 +393,7 @@ function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): b
     return true;
   }
   if (c.kind === 'matter') { answerMatter(sim, u, c, t, choice); return true; }
-  if (c.kind === 'storm' && c.storm && choice === 'crews') {
-    const st = c.storm; spend(u, 'storms', o.cost);
-    u.minutes = Math.max(0, u.minutes - st.minutes * G.STORM_CREWS.cut);
-    const spared = st.compensation > 0 && st.hours * (1 - G.STORM_CREWS.cut) <= G.STORMS.compensateAfterHours;
-    if (spared) { u.debt -= st.compensation; u.cur.compensation -= st.compensation; }
-    news(sim, 'grid', `Extra crews arrive: the last lights are back after ${Math.round(st.hours * (1 - G.STORM_CREWS.cut))} hours instead of ${Math.round(st.hours)}.${spared ? ' No compensation is owed.' : ''}`);
-    return true;
-  }
+  if (c.kind === 'storm') { if (c.storm && choice !== 'wait') fightStorm(sim, u, c.storm, choice as G.StormWay, o.cost, o.odds); return true; }
   if (c.kind === 'flood') {
     const F = G.FLOOD; const odds = o.odds ?? 1;
     if (choice === 'raise') { spend(u, 'storms', o.cost); u.raised[t.spec.id] = true; news(sim, 'grid', `The switchgear in ${town} is lifted above the flood line, for good.`); return true; }
@@ -539,17 +572,24 @@ function storms(sim: Simulation, u: UtilityState): void {
   if (r.next() < S.dailyChance[sim.month] || due) {
     const k = due ? F.towns : Math.round(between(r, S.towns)); const struck = [...sim.towns].sort(() => r.next() - 0.5).slice(0, k);
     const hit = struck.filter((t) => !u.buried[t.spec.id]);
-    const hours = (due ? between(r, F.hours) : S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage;
-    if (!hit.length) { keepRng(u, r); news(sim, 'grid', `Storm over ${struck.map((t) => t.spec.name).join(', ')}. The lines are underground, and nobody notices.`); return; }
+    // What kind of weather it is decides how bad it gets and what can be done about it.
+    const kinds = Object.keys(G.STORM_KINDS) as G.StormKind[]; const weights = kinds.map((x) => G.STORM_KINDS[x].weight[sim.month]); let roll = r.next() * weights.reduce((n, w) => n + w, 0);
+    const kind = due ? 'gale' : kinds.find((_, i) => (roll -= weights[i]) < 0) ?? 'gale'; const K = G.STORM_KINDS[kind];
+    const hours = K.hours * ((u.tiredUntil ?? 0) > sim.hour ? G.OVERTIME.tiredHours : 1) * (due ? between(r, F.hours) : S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage;
+    if (!hit.length) { keepRng(u, r); news(sim, 'grid', `${K.name} over ${struck.map((t) => t.spec.name).join(', ')}. The lines are underground, and nobody notices.`); return; }
     let out = 0; let minutes = 0;
-    for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share); out += c; minutes += c * hours * 60; }
+    for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share) * K.share; out += c; minutes += c * hours * 60; }
     u.minutes += minutes;
     spend(u, 'storms', price(u, S.repairKrPerTown) * hit.length);
     const comp = hours > S.compensateAfterHours ? out * S.compensationKr : 0;
     if (comp) spend(u, 'compensation', comp);
-    if (hours >= G.STORM_CREWS.minHours && sim.month >= 8) u.firstStorm = true;
-    if (hours >= G.STORM_CREWS.minHours) stormCard(sim, u, { minutes, compensation: comp, towns: hit.length, hours, customers: out }, hit.map((t) => t.spec.name));
-    news(sim, 'grid', `Storm: ${hit.map((t) => t.spec.name).join(', ')}. ${Math.round(out / 1000)} thousand customers out for up to ${Math.round(hours)} hours.`);
+    if (hours >= G.STORM_CARD_HOURS && sim.month >= 8) u.firstStorm = true;
+    if (hours >= G.STORM_CARD_HOURS) {
+      // Two of the three ways are open this time; the first storm always has the plain ones.
+      const shut = due ? 2 : Math.floor(r.next() * K.ways.length);
+      stormCard(sim, u, { minutes, compensation: comp, towns: hit.length, hours, customers: out, kind, neighbour: neighbourOf(sim) }, hit.map((t) => t.spec.name), K.ways.filter((_, i) => i !== shut));
+    }
+    news(sim, 'grid', `${K.name}: ${hit.map((t) => t.spec.name).join(', ')}. ${Math.round(out / 1000)} thousand customers out for up to ${Math.round(hours)} hours.`);
   }
   keepRng(u, r);
 }
@@ -670,7 +710,7 @@ export function requestKind(q: BigRequest): string {
 }
 
 /** A big customer on the screen: what its next step pays (a flexible agreement while it waits, a firm connection once it has one), and why it cannot be taken now. */
-export interface DsoCustomer { id: number; name: string; mw: number; year: number; flexible?: boolean; fee: number; block: string }
+export interface DsoCustomer { id: number; name: string; mw: number; year: number; flexible?: boolean; fee: number; block: string; /** Its number among everyone who has asked in this town, which gives it its ground there. */ order: number; /** Connected this year, and still being built. */ building?: boolean }
 export interface DsoTownView {
   id: string; limitMw: number; demandMw: number;
   /** Capacity promised (steady growth and big customers connected), what it really draws at the design peak this year, and what everyone asking would draw. MW. */
@@ -678,7 +718,7 @@ export interface DsoTownView {
   /** How far the wanted peak will be past the limit in three years (1 = at the limit). */
   outlook3: number;
   /** What the January connection rule allows here: the limit times the connection share, plus secured flexibility. MW. */
-  roomMw: number; securedMw: number;
+  roomMw: number; securedMw: number; /** What is left of it for those who wait (flexible agreements take none), MW. */ freeMw: number;
   /** Waiting: steady growth not yet connected, and the big requests. */
   queueMw: number; organicWaitMw: number;
   requests: DsoCustomer[];
@@ -727,16 +767,17 @@ export function autumnPause(sim: Simulation): boolean {
 export function dsoView(sim: Simulation): DsoView | undefined {
   const u = sim.utility; if (!u) return undefined;
   const last = u.books[u.books.length - 1];
+  const orders = new Map<number, number>(); { const n: Record<string, number> = {}; for (const q of u.requests) { orders.set(q.id, n[q.town] ?? 0); n[q.town] = (n[q.town] ?? 0) + 1; } }
   const named = (t: TownState) => (q: BigRequest): DsoCustomer => {
     const wait = q.status === 'waiting'; const step = wait ? flexBlock(u, t, q.mw) : q.flexible ? firmBlock(u, t, q.mw) : '';
-    return { id: q.id, name: requestKind(q), mw: q.mw, year: wait ? q.year : q.connectedYear ?? q.year, ...(q.flexible ? { flexible: true } : {}), fee: wait ? flexFee(q.mw) : q.flexible ? firmFee(q.mw) : 0, block: step };
+    return { id: q.id, name: requestKind(q), mw: q.mw, year: wait ? q.year : q.connectedYear ?? q.year, ...(q.flexible ? { flexible: true } : {}), fee: wait ? flexFee(q.mw) : q.flexible ? firmFee(q.mw) : 0, block: step, order: orders.get(q.id)!, ...(q.status === 'connected' && q.connectedYear === sim.year ? { building: true } : {}) };
   };
   const near = damTowns(sim);
   const towns = sim.towns.map((t): DsoTownView => {
     const id = t.spec.id; const p = u.projects.find((x) => x.town === id);
     return {
       id, limitMw: t.limitMw, demandMw: t.demandMw, promisedMw: promisedMw(u, id), designMw: designPeak(sim, u, t), wantedMw: wantedMw(t, sim.year, u),
-      outlook3: townOutlook(sim, u, t, 3), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), securedMw: u.secured[id] ?? 0,
+      outlook3: townOutlook(sim, u, t, 3), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), freeMw: Math.max(0, t.limitMw * u.connectShare + (u.secured[id] ?? 0) - firmMw(u, id)), securedMw: u.secured[id] ?? 0,
       queueMw: townQueue(sim, u, t), organicWaitMw: Math.max(0, organicMw(t, sim.year, u) - (u.organic[id] ?? 0)),
       requests: waiting(u, id).sort((a, b) => a.year - b.year).map(named(t)), connected: connectedReqs(u, id).map(named(t)), flexLimitMw: G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw,
       tender: u.tender[id] ?? { mw: 0, ceiling: D.LOCAL_MARKET.krPerMwSeason },
