@@ -1,6 +1,6 @@
 // The grid company game on screen: top bar figures, the company pane, the town pane, the town list and the sheets.
 // Everything here reads Snapshot.grid (sim/dso.ts dsoView) and sends { type: 'dso' } decisions back to the worker.
-import { DIFFICULTY, END_YEAR, HYDRO, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
+import { DIFFICULTY, END_YEAR, LOCAL_MARKET, REFORMS, START_YEAR, TOWNS } from '../sim/data.ts';
 import * as G from '../sim/dsoData.ts';
 import { MATTERS } from '../sim/dsoMatters.ts';
 import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
@@ -12,6 +12,7 @@ import { sheet, type Sheet } from './world.ts';
 import { bigCard, bigName, bigSites, townOverview } from './dsoTown.ts';
 import type { BigSite } from './townTypes.ts';
 import { booksSheet, type BooksPage } from './dsoBooks.ts';
+import { hydroSheet, nearDam, townNames, waterLevel } from './dsoHydro.ts';
 import { yearResult } from '../sim/dsoYears.ts';
 import './dso.css';
 
@@ -33,6 +34,8 @@ export interface DsoUi {
   panels(s: Snapshot, selected?: string): void;
   /** The town list on the left. */
   townList(s: Snapshot, selected?: string): void;
+  /** Fjällkraft's hydro, from the dam on the map. */
+  hydro(): void;
   /** The town order for the steppers in the town pane. */
   order(s: Snapshot): string[];
 }
@@ -80,7 +83,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   document.querySelector('#topbar .stat.mw')!.insertAdjacentHTML('afterend', `<span class="stat dso room" title="How much more the lenders will lend. Three months past the limit means bankruptcy.">${icon('coin')}<span><small>Loan room</small><b id="d-room"></b></span></span><span class="stat dso queue" title="Load waiting to be connected">${icon('bolt')}<span><small>Queue</small><b id="d-queue"></b></span></span>`);
 
   // ------------------------------------------------------------------ sheets
-  const network = sheet('d-net', (s) => networkSheet(s), (k) => { const [kind, id] = k.split(':'); if (kind === 'town') { network.close(); o.select(id); } else if (kind === 'customers') openCustomers(''); });
+  const network = sheet('d-net', (s) => networkSheet(s), (k) => { const [kind, id] = k.split(':'); if (kind === 'town') { network.close(); o.select(id); } else if (kind === 'customers') openCustomers(''); else if (kind === 'hydro') open('hydro'); });
   const company = sheet('d-co', (s, a) => companySheet(s, a), (k) => {
     const [kind, v] = k.split(':'); const g = snap?.grid; if (!g) return;
     if (kind === 'crews') act({ type: 'crews', level: v as G.CrewLevel });
@@ -106,6 +109,9 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     else if (kind === 'town') { customers.close(); o.select(v); } else if (kind === 'all') { custTown = ''; if (snap) customers.update(snap); }
   });
   sheets.customers = customers;
+  // Fjällkraft's hydro: opened from the dam on the map, the towns it reaches and the network.
+  const hydroPage = sheet('d-hydro', (s, a) => hydroSheet(s, a), (k) => { const [kind, id] = k.split(':'); if (kind === 'hydro') act({ type: 'hydro', town: id }); else if (kind === 'town') { hydroPage.close(); o.select(id); } });
+  sheets.hydro = hydroPage;
   const openCustomers = (town: string): void => { custTown = town; open('customers'); };
 
   const repaint = (): void => { if (snap) { api.panels(snap, sel); o.repaint(); } };
@@ -231,11 +237,11 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const h = t.hydro;
     const hydro = h ? (() => {
       const key = `hydro:${t.id}`; const on = armed === key; const cost = h.mw * h.krPerMw;
-      const level = h.spilling ? 'spilling' : h.water < G.HYDRO_SUPPORT.dryBelow ? 'low' : h.water >= HYDRO.flood.wet ? 'brimming' : 'normal';
+      const level = waterLevel(h);
       const booked = h.booked && h.booked.year === s.year; const state = h.now > 0 ? `${mw(h.now)} until April` : booked ? `${mw(h.booked!.mw)} from November` : `reservoir ${level}`;
       const tip = h.block ? 'Each June, once the snow has melted, Fjällkraft sets a price for the coming winter: low after a wet melt, high after a dry one.' : `Book ${h.mw} MW from November to March at ${money(h.krPerMw)} a MW, paid now as flexibility. The price follows the melt: high after a dry one, when the water is worth holding back.`;
       return `<div class="card hyd"><div class="ctitle"><span>${icon('drop')}Fjällkraft hydro</span><b>${state}</b></div>
-        <div class="hrow"><span class="fine" title="It counts as room for new connections in January${h.raised ? '. The substation here stands above the spring floods' : ''}">Their station by the dam takes the evening peak all winter.</span>
+        <div class="hrow"><span class="fine" title="It counts as room for new connections in January${h.raised ? '. The substation here stands above the spring floods' : ''}">One of the three towns the dam reaches. <button class="link" data-dso="open:hydro">How it works</button></span>
         <button class="order${on ? ' risk' : ''}" data-dso="${key}" ${h.block ? 'disabled' : ''} title="${esc(tip)}"><b>${on ? `${money(cost)}? Again` : h.block ? 'Book hydro' : `Book ${h.mw} MW`}</b><small>${h.block ? esc(h.block) : `${money(cost)} · Nov to Mar`}</small></button></div></div>`;
     })() : '';
     return { chips, transformer, queue, flex, hydro };
@@ -251,7 +257,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     return `<h2>${icon('town')}Network</h2><p class="lede">Your wires under all ten towns. Each January new load is connected up to ${pct(g.connectShare)} of a transformer's limit, plus flexibility secured for the winter. The rest waits.</p>
       <table class="dtab"><tr><th>Town</th><th>Limit</th><th>Connected and wanted</th><th title="${FORECAST}">Peak in ${s.year + 3}</th><th>Waiting</th><th>New transformer</th><th>Tender</th></tr>
       ${rows.map((t) => `<tr class="pick"><td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td><td>${mw(t.limitMw)}</td><td class="cb">${capBar(t)}</td><td class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</td><td>${t.queueMw > 0.05 ? mw(t.queueMw, 1) : '–'}</td><td>${t.project ? `ready ${t.project.readyYear}` : '–'}</td><td>${g.localOpen && t.tender.mw ? mw(t.tender.mw) : '–'}</td></tr>`).join('')}</table>
-      <div class="fine">Bar: connected load, wanted load behind it, and the notch at the transformer limit. Pick a town to act there. <button class="link" data-do="customers">See all big customers</button></div>`;
+      <div class="fine">Bar: connected load, wanted load behind it, and the notch at the transformer limit. Pick a town to act there. <button class="link" data-do="customers">See all big customers</button><br>Fjällkraft's hydro reaches only ${townNames(nearDam(g))}. <button class="link" data-do="hydro">Book hydro</button></div>`;
   }
   function customersSheet(s: Snapshot): string {
     const g = s.grid!; const list = api.order(s).map((id) => g.towns.find((t) => t.id === id)!).filter((t) => !custTown || t.id === custTown);
@@ -303,7 +309,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   }
 
   // ------------------------------------------------------------------ api
-  let lastTop = ''; let pausedAt = -1;
+  let lastTop = ''; let pausedAt = -1; let lastMonth = -1;
   /** What came of a decision, in words. */
   const said = (s: Snapshot, r: NonNullable<Snapshot['dsoResult']>): void => {
     const a = r.action; if (!r.ok) { o.toast('That cannot be done now.', true); return; }
@@ -338,12 +344,15 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       for (const sh of Object.values(sheets)) sh.update(s);
       paintDeck(s);
       if (s.hour < pausedAt) pausedAt = -1;
+      // The first of June each year: the price is set. Said the first summer, and later when one of the towns will be tight.
+      if (s.month === 5 && lastMonth === 4) { const near = nearDam(g); if (s.year === START_YEAR || near.some((t) => t.winterPeak > 0.97)) o.toast(`The snow has melted and Fjällkraft has set its price for the winter. Hydro can be booked until October for the towns near the dam: ${townNames(near)}.`, false, 9000); }
+      lastMonth = s.month;
       if (s.autoPaused && s.hour !== pausedAt && dsoStop(s)) {
         pausedAt = s.hour;
         if (s.month === 0) {
           const y = g.books[g.books.length - 1]; const queued = g.towns.reduce((n, t) => n + t.requests.length, 0);
           o.toast(`${s.year} begins. ${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}${queued ? ` ${queued} big customer${queued === 1 ? '' : 's'} waiting.` : ''}`, false, 8000);
-        } else o.toast(g.localOpen ? 'Winter is coming. Set the local tenders before 1 November, and book hydro near the dam.' : 'Winter is coming. This is the last month to book hydro near the dam.', false, 8000);
+        } else { const free = nearDam(g).filter((t) => !t.hydro.block); const hydro = free.length ? `This is the last month to book hydro for ${townNames(free)}.` : ''; o.toast(`Winter is coming. ${g.localOpen ? 'Set the local tenders before 1 November. ' : ''}${hydro}`.trim(), false, 8000); }
       } else if (!s.dsoResult) { const bad = s.events.find((e) => e.own && e.kind === 'loss'); if (bad) o.toast(bad.text, true, 7000); }
       if (s.dsoResult) said(s, s.dsoResult);
       showEnd(s);
@@ -359,6 +368,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       const steps = `<button class="x tstep" data-step="${pv}" title="Previous town: ${esc(townName(pv))}">${chev('M7 2L2 8l5 6')}</button><button class="x tstep" data-step="${nx}" title="Next town: ${esc(townName(nx))}">${chev('M3 2l5 6-5 6')}</button>`;
       const html2 = townPane(s, g, t, steps); if (el.dataset.h !== html2) { const top2 = el.scrollTop; el.dataset.h = html2; el.innerHTML = html2; el.scrollTop = top2; }
     },
+    hydro(): void { open('hydro'); },
     townList(s, selected) {
       const g = s.grid; const list = document.getElementById('town-list'); if (!g || !list) return;
       const html = api.order(s).map((id) => {
@@ -366,7 +376,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
         const badge = t.project ? `<em class="bd mk" title="New transformer ready ${t.project.readyYear}">${t.project.readyYear}</em>` : snapT.marketOpen ? '<em class="bd mk" title="Local flexibility bought for this winter">market</em>' : '';
         return `<button class="town-row d${selected === id ? ' on' : ''}" data-town="${id}"><span class="tn">${esc(spec.name)}<i class="zone">${spec.zone}</i></span>
           <span class="tv" title="Expected peak in ${s.year + 3} against today's transformer. ${FORECAST}"><small>${s.year + 3}</small><b class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</b></span>${capBar(t)}
-          <span class="tm"><span>${badge}${t.queueMw > 0.05 ? `<b>${mw(t.queueMw, 1)}</b> waiting` : 'nobody waiting'}</span><span>${mw(t.limitMw)}</span></span></button>`;
+          <span class="tm"><span>${badge}${t.queueMw > 0.05 ? `<b>${mw(t.queueMw, 1)}</b> waiting` : 'nobody waiting'}</span><span>${t.hydro ? `<i class="dam" title="Near the dam: Fjällkraft's hydro can take load off this town in winter">${icon('drop')}</i>` : ''}${mw(t.limitMw)}</span></span></button>`;
       }).join('');
       if (list.dataset.h !== html) { list.dataset.h = html; const top = list.scrollTop; list.innerHTML = html; list.scrollTop = top; }
     },

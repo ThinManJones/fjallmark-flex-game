@@ -46,7 +46,7 @@ const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSe
 const guide = createGuide();
 /** Income and news rising from the towns on the map. */
 const floaters = createFloaters($('map'), (id) => map.screenOf(id), () => speed, () => sound.play('coin'));
-const scores = createScores(); const qualGame = createQualGame((id, choice, score) => send({ type: 'act', action: { type: 'respond', id, choice, ...(score !== undefined ? { score } : {}) } })); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send); const dam = createDam(send); const damBadge = createDamBadge($('map'), (x, y) => map.screenAt(x, y), () => { if (snap) { dam.open(); dam.update(snap); } }); const goals = sheet('goals', (s) => goalsSheet(s), () => {});
+const scores = createScores(); const qualGame = createQualGame((id, choice, score) => send({ type: 'act', action: { type: 'respond', id, choice, ...(score !== undefined ? { score } : {}) } })); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send); const dam = createDam(send); const damBadge = createDamBadge($('map'), (x, y) => map.screenAt(x, y), () => { if (snap?.role === 'dso') dso.hydro(); else if (snap) { dam.open(); dam.update(snap); } }); const goals = sheet('goals', (s) => goalsSheet(s), () => {});
 let towns!: ReturnType<typeof createTowns>; let bell: ReturnType<typeof createBell>;
 /** Cash at each month start, for the sparkline in the company view. */
 let hist: { k: number; cash: number }[] = [];
@@ -587,7 +587,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
     // The clock runs on at its old speed once the last card is answered.
     else if (resumeSpeed && snap.dsoResult?.ok && !snap.grid!.cards.length) { speed = resumeSpeed; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); }
     map.setSnapshot(snap); renderTop(snap); addEvents(snap); renderHud(snap);
-    const now = performance.now(); if (snap.autoPaused || snap.dsoResult || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); }
+    const now = performance.now(); if (snap.autoPaused || snap.dsoResult || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); damBadge.update(snap); }
     dso.update(snap); return;
   }
   { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }

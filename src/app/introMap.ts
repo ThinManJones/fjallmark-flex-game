@@ -26,6 +26,13 @@ loadTerrain().then((t) => {
   shot = c; waiting.splice(0).forEach((f) => f(c));
 }).catch(() => {});
 
+/** The picture's size, and where a place on the map falls in it. */
+export const THUMB = { w: W, h: H };
+export const thumbPoint = (x: number, y: number): { x: number; y: number } => ({ x: (x - BOX.x0) / (BOX.x1 - BOX.x0) * W, y: (y - BOX.y0) / (BOX.y1 - BOX.y0) * H });
+let href: string | undefined;
+/** The picture as an address for an <image>, once the terrain has arrived. */
+export function mapThumb(): string | undefined { if (!href && shot) { try { href = shot.toDataURL('image/jpeg', 0.92); } catch { return undefined; } } return href; }
+
 /** Draws the map picture into a canvas on the title card, now or as soon as the terrain is ready. */
 export function paintMapThumb(into: HTMLCanvasElement): void {
   into.width = W; into.height = H;
