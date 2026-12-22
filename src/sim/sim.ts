@@ -1389,7 +1389,7 @@ export class Simulation {
     if (this.month === 3) this.clawback('local');
     if (this.month === 0 && this.year > D.START_YEAR) this.reviewCredit();
     if (this.month === 0) for (const id of D.RESEARCH_IDS) if (D.standardFrom(id) === this.year) this.say('world', `${D.RESEARCH[id].name} is now standard equipment: every company has it.`);
-    if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. Capacity is up 30%.`); }
+    if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { const f = this.grid.reinforceFactor?.(this, t) ?? D.DSO.reinforceFactor; t.limitMw *= f; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. ${f > 1 ? `Capacity is up ${Math.round((f - 1) * 100)}%.` : 'The old one goes for scrap.'}`); }
     this.grid.monthStart?.(this);
     lateMonth(this, this.entrantPool, this.late, this.monthIndex, (text) => this.say('world', text));
     for (const c of this.companies) if (this.active(c) && c.bot) { for (const a of c.bot(this, c)) this.act(c, a); for (const a of this.grid.steer?.(this, c) ?? []) this.act(c, a); }

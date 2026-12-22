@@ -1,0 +1,17 @@
+/* A town's transformer (dsoTrafo.ts): the old one on its plinth, the load ahead, and the four things to do. */
+#d-trafo .sheet { width: min(860px, 96vw); }
+#d-trafo .bstepper { position: absolute; top: 14px; right: 54px; display: flex; gap: 6px; } #d-trafo .tstep { display: grid; place-items: center; width: 28px; height: 28px; } #d-trafo .tstep .chev { width: 9px; height: 14px; }
+#d-trafo .ttop { display: grid; grid-template-columns: 300px 1fr; gap: 12px; margin-top: 12px; }
+#d-trafo .tnow, #d-trafo .tplot { padding: 12px 14px; background: #151f1d; border: 1px solid var(--card-line); border-radius: 6px; } #d-trafo .tnow { background: radial-gradient(ellipse at 50% 38%, #2a3a35, #151f1d 72%); }
+#d-trafo .tart { display: block; width: 100%; height: auto; } #d-trafo .tnow .tart { width: 244px; margin: 0 auto; }
+#d-trafo .plate { display: flex; justify-content: center; align-items: baseline; gap: 9px; margin: 1px 0 7px; } #d-trafo .plate b { font: 600 18px 'Fraunces', Georgia, serif; color: var(--amber); } #d-trafo .plate span { font-size: 14px; }
+#d-trafo .tcond { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 22px; font-size: 14px; color: var(--muted); } #d-trafo .tcond .obar { flex: none; width: 128px; } #d-trafo .tcond .obar.bad i { background: var(--red); }
+#d-trafo .tplot { display: flex; flex-direction: column; } #d-trafo .tplot h3 { margin: 0 0 6px; font: 500 14px 'Figtree', 'Segoe UI', system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--muted); }
+#d-trafo .tchart { display: block; width: 100%; height: auto; margin-top: auto; } #d-trafo .tchart text { font: 500 12px 'Figtree', 'Segoe UI', system-ui, sans-serif; fill: #cfd8d2; } #d-trafo .tchart .yr { fill: #98a69e; }
+#d-trafo .tchart .grid { stroke: #263532; stroke-width: 1; } #d-trafo .tchart path { fill: none; } #d-trafo .tchart .now { stroke: #f6f1e3; stroke-width: 2; } #d-trafo .tchart .new { stroke: #7cc4ea; stroke-width: 2; stroke-dasharray: 5 4; } #d-trafo .tchart .load { stroke: #e2a94b; stroke-width: 2.5; stroke-linejoin: round; }
+#d-trafo .tcards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+#d-trafo .tcard { display: flex; flex-direction: column; padding: 8px 12px 12px; background: #151f1d; border: 1px solid var(--card-line); border-radius: 6px; } #d-trafo .tcard .tart { width: 142px; margin: 0 auto 2px; }
+#d-trafo .tcard h3 { margin: 0 0 3px; font: 600 16px 'Fraunces', Georgia, serif; letter-spacing: 0; text-transform: none; color: var(--paper); } #d-trafo .tcard > span { font-size: 13px; line-height: 1.45; color: var(--muted); } #d-trafo .tcard h3 + span { color: var(--paper); }
+#d-trafo button.order { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 100%; height: 48px; margin-top: auto; } #d-trafo .tcard > span:last-of-type { margin-bottom: 10px; } #d-trafo button.order b { font-size: 14px; font-weight: 600; } #d-trafo button.order small { font-size: 12.5px; color: var(--muted); } #d-trafo button.order:disabled small { color: #a6b2ab; } #d-trafo button.order.risk { border-color: var(--amber); color: var(--amber); } #d-trafo button.order.risk small { color: inherit; }
+#d-trafo .tfoot { margin-top: 10px; }
+.side button.order small.worn, #townview button.order small.worn { color: #e89a86; } .town-row .bd.old { background: #d0563f33; color: #f0a793; }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loanHistory } from '../src/sim/dsoYears.ts';
+import { breakRisk, conditionOf, sizeCost } from '../src/sim/dsoTrafo.ts';
 import { marketDepth } from '../src/sim/dsoMarket.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -156,7 +157,7 @@ test('dso: storms and cold snaps ask for a decision; a save from before cards pl
   const { sim: b } = loadGame(saveGame(old));
   assert.deepEqual(b.utility!.cards, []); assert.deepEqual(b.utility!.peakTariff, {});
   until(b, 2015); assert.equal(b.utility!.books.length, 3);
-  upgradeUtility(b.utility!);
+  upgradeUtility(b.utility!, b);
 });
 
 test('dso: Fjällkraft hydro near the dam is priced by the melt, counts as room and holds load off in winter', () => {
@@ -314,4 +315,38 @@ test('dso: a join bonus brings flexible customers into a town, and a provider bo
   };
   const none = play([]), join = play(['joinBonus']), both = play(['joinBonus', 'providerBonus']);
   assert.ok(join.after > join.before + 1.5 && join.paid > 0); assert.ok(join.end.signedMw > none.end.signedMw + 1); assert.ok((both.end.offeredMw ?? 0) > (none.end.offeredMw ?? 0) + 1);
+});
+
+test('dso: transformers age; a new one comes in three sizes, and a refurbishment takes years off once', () => {
+  const sim = newGridGame(2); until(sim, 2012, 1); const u = sim.utility!;
+  assert.deepEqual(Object.values(u.trafo).map((x) => x.built).sort(), [...G.TRAFO.builtYears], 'the same ten years, dealt to the towns');
+  const old = sim.towns.find((t) => u.trafo[t.spec.id].built === 1966)!; const young = sim.towns.find((t) => u.trafo[t.spec.id].built === 2003)!;
+  assert.equal(conditionOf(u.trafo[old.spec.id], 2012), 'worn'); assert.equal(breakRisk(u.trafo[young.spec.id], 2012), 0);
+  assert.ok(dsoAct(sim, { type: 'refurbish', town: old.spec.id })); assert.ok(breakRisk(u.trafo[old.spec.id], 2012) < 0.02);
+  assert.ok(!dsoAct(sim, { type: 'refurbish', town: old.spec.id }), 'only once'); assert.ok(!dsoAct(sim, { type: 'refurbish', town: young.spec.id }), 'a young one does not need it');
+  const other = sim.towns.find((t) => u.trafo[t.spec.id].built === 1970)!; const l1 = old.limitMw, l2 = other.limitMw;
+  assert.ok(sizeCost('same', l1) < sizeCost('mid', l1) && sizeCost('mid', l1) < sizeCost('big', l1));
+  assert.ok(dsoAct(sim, { type: 'reinforce', town: old.spec.id, size: 'same' })); assert.ok(dsoAct(sim, { type: 'reinforce', town: other.spec.id, size: 'big' }));
+  until(sim, 2014, 1); assert.equal(old.limitMw, l1); assert.equal(u.trafo[old.spec.id].built, 2014); assert.ok(!u.trafo[old.spec.id].refurbished);
+  until(sim, 2016, 1); assert.ok(Math.abs(other.limitMw - l2 * 1.6) < 1e-9); assert.equal(u.trafo[other.spec.id].built, 2016);
+  const v = dsoView(sim)!.towns.find((t) => t.id === other.spec.id)!.trafo; assert.equal(v.sizes.length, 3); assert.equal(v.wanted.length, 11); assert.equal(v.condition, 'sound');
+});
+
+test('dso: an old transformer breaks down; you repair it, hire one, or replace it for good', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 8 && seen < 3; seed++) {
+    const sim = newGridGame(seed); const u = sim.utility!; const c = cardOf(sim, 'breakdown', 2022); if (!c) continue;
+    const t = sim.towns.find((x) => x.spec.id === c.town)!; const x = u.trafo[c.town]; const choice = ['repair', 'hire', 'replace'][seen++]; const { minutes } = u; const { storms } = u.cur; const limit = t.limitMw;
+    assert.ok(x.built < 2012 - 15); assert.deepEqual(c.options.map((o) => o.key), ['repair', 'hire', 'replace']);
+    assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice })); assert.ok(u.cur.storms > storms); assert.equal(u.minutes > minutes, choice === 'repair', 'only a repair on site keeps the town dark longer');
+    assert.ok(x.soundUntil! >= sim.hour + 300 * 24, 'it holds for a while');
+    if (choice === 'replace') { const ready = t.reinforceYear!; assert.ok(ready <= sim.year + 2); until(sim, ready, 1); assert.equal(t.limitMw, limit); assert.equal(u.trafo[c.town].built, ready); }
+  }
+  assert.equal(seen, 3, 'breakdowns happen');
+});
+
+test('dso: a game saved before transformers had an age gets one', () => {
+  const a = newGridGame(3); until(a, 2016, 1); const { sim: b } = loadGame(saveGame(a)); const u = b.utility!;
+  delete (u as Partial<typeof u>).trafo; b.towns[0].limitMw *= 1.3; upgradeUtility(u, b);
+  assert.equal(Object.keys(u.trafo).length, 10); assert.ok(u.trafo[b.towns[0].spec.id].built >= 2012); b.step();
 });

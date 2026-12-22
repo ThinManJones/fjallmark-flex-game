@@ -66,7 +66,7 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     fresh.batteryModules = true;
   }
   // In a grid company game the player runs the wires; the first FSP is the computer's.
-  if (fresh.role === 'dso') { fresh.grid = playerGrid; fresh.companies[0].bot = careful; if (fresh.utility) upgradeUtility(fresh.utility); }
+  if (fresh.role === 'dso') { fresh.grid = playerGrid; fresh.companies[0].bot = careful; if (fresh.utility) upgradeUtility(fresh.utility, fresh); }
   // The running year's statistics are the last entry of the list, the same object.
   const stats = target.stats as { year: number }[]; const cur = target.cur as { year: number } | undefined;
   if (stats?.length && cur && stats[stats.length - 1].year === cur.year) target.cur = stats[stats.length - 1];

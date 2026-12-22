@@ -4,6 +4,7 @@
 import * as D from '../src/sim/data.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { type DsoCard, dsoAct, dsoLeague, damTowns, dsoScore, newGridGame, organicMw, promisedMw, townOutlook, townQueue, wantedMw, type DsoBot, type UtilityState } from '../src/sim/dso.ts';
+import { breakRisk } from '../src/sim/dsoTrafo.ts';
 import type { Simulation, TownState } from '../src/sim/sim.ts';
 
 /** Flexibility to tender in a town: enough to connect what waits, up to a quarter of the transformer. */
@@ -45,6 +46,12 @@ export const PLAYERS: Record<string, DsoBot> = {
   bonuses: (sim, u) => [...PLAYERS.mixed(sim, u), ...thin(sim, u).map((t) => ({ type: 'providerBonus' as const, town: t.spec.id }))],
   booster: (sim, u) => [...PLAYERS.mixed(sim, u), ...thin(sim, u).flatMap((t) => [{ type: 'joinBonus' as const, town: t.spec.id }, { type: 'providerBonus' as const, town: t.spec.id }])],
   boosterFlex: (sim, u) => [...PLAYERS.flex(sim, u), ...thin(sim, u).flatMap((t) => [{ type: 'joinBonus' as const, town: t.spec.id }, { type: 'providerBonus' as const, town: t.spec.id }])],
+  /** Mixed, and it looks after its transformers: refurbishes old ones, swaps worn ones for the same size, or both; the last always builds two sizes up. */
+  refurb: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.month === 4 ? sim.towns.filter((t) => breakRisk(u.trafo[t.spec.id], sim.year) > 0.02).map((t) => ({ type: 'refurbish' as const, town: t.spec.id })) : [])],
+  renew: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.month === 1 ? sim.towns.filter((t) => !t.reinforceYear && breakRisk(u.trafo[t.spec.id], sim.year + 2) >= 0.08).slice(0, 1).map((t) => ({ type: 'reinforce' as const, town: t.spec.id, size: 'same' as const })) : [])],
+  keeper: (sim, u) => [...PLAYERS.refurb(sim, u), ...PLAYERS.renew(sim, u).filter((a) => a.type === 'reinforce' && a.size === 'same')],
+  bigger: (sim, u) => PLAYERS.mixed(sim, u).map((a) => (a.type === 'reinforce' ? { ...a, size: 'big' as const } : a)),
+  copperBig: (sim, u) => PLAYERS.copper(sim, u).map((a) => (a.type === 'reinforce' ? { ...a, size: 'big' as const } : a)),
   /** Mixed, running transformers hot in cold snaps. */
   hot: (sim, u) => PLAYERS.mixed(sim, u),
   /** Mixed, and books Fjällkraft's hydro each July in the dam towns that are tight. */
@@ -62,10 +69,10 @@ const matter = (c: DsoCard, sim: Simulation): string[] => (c.matter === 'bury' ?
 export const POLICIES: Record<string, Policy> = {
   copper: (c, sim) => (c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['cofund'] : c.kind === 'flood' ? ['raise'] : []),
   flex: (c, sim) => (c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['flexible'] : c.kind === 'cold' ? ['spot'] : ['crews', 'generators', 'overtime', 'helicopter']),
-  mixed: (c, sim) => (c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : c.kind === 'flood' ? ['sandbags'] : (c.storm?.hours ?? 0) > 12 ? ['crews', 'generators', 'overtime', 'helicopter'] : []),
+  mixed: (c, sim) => (c.kind === 'breakdown' ? (process.env.BREAK ?? 'hire').split(',') : c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : c.kind === 'flood' ? ['sandbags'] : (c.storm?.hours ?? 0) > 12 ? ['crews', 'generators', 'overtime', 'helicopter'] : []),
   hot: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['hot'] : []),
 };
-const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot', hydro: 'mixed', rusher: 'mixed', joins: 'mixed', bonuses: 'mixed', booster: 'mixed', boosterFlex: 'flex' };
+const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', refurb: 'mixed', renew: 'mixed', keeper: 'mixed', bigger: 'mixed', copperBig: 'copper', hot: 'hot', hydro: 'mixed', rusher: 'mixed', joins: 'mixed', bonuses: 'mixed', booster: 'mixed', boosterFlex: 'flex' };
 
 function run(seed: number, bot: DsoBot, policy?: Policy): Simulation {
   const sim = newGridGame(seed, { level: (process.env.LEVEL as D.Difficulty) || 'medium' }); let seen = 0;
