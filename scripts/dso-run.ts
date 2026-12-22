@@ -11,6 +11,8 @@ const tenderFor = (sim: Simulation, u: UtilityState, t: TownState) => Math.min(0
 const tenders = (sim: Simulation, u: UtilityState) => (sim.month === 8 ? sim.towns.map((t) => ({ type: 'tender' as const, town: t.spec.id, mw: tenderFor(sim, u, t) })) : []);
 const build = (sim: Simulation, u: UtilityState, past: number) => (sim.month === 0 ? sim.towns.filter((t) => !t.reinforceYear && townOutlook(sim, u, t, G.REINFORCE.leadYears + 1) > past).map((t) => ({ type: 'reinforce' as const, town: t.spec.id })) : []);
 
+/** Towns that will need more flexibility than is likely to be offered (asked in February, so signing is done by November). */
+const thin = (sim: Simulation, u: UtilityState) => (sim.month === 1 && sim.reformOpen('local') ? sim.towns.filter((t) => { const need = tenderFor(sim, u, t); const last = sim.tenders.filter((x) => x.market === 'local' && x.key === t.spec.id).pop(); return need > 1.5 && need > 1.2 * (last?.offers.reduce((n, o) => n + o.offeredMw, 0) ?? 0); }) : []);
 export const PLAYERS: Record<string, DsoBot> = {
   idle: () => [],
   /** Builds a transformer wherever wanted load four years out passes the limit; buys no flexibility. */
@@ -38,6 +40,11 @@ export const PLAYERS: Record<string, DsoBot> = {
   strong: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.year === 2012 && sim.month === 1 ? [{ type: 'crews' as const, level: 'strong' as const }] : [])],
   /** Mixed, plus a peak tariff in every town that will be over its limit in four years. */
   tariffs: (sim, u) => [...PLAYERS.mixed(sim, u), ...(sim.month === 1 ? sim.towns.filter((t) => !u.peakTariff[t.spec.id] && townOutlook(sim, u, t, 4) > 1).map((t) => ({ type: 'peakTariff' as const, town: t.spec.id })) : [])],
+  /** Flex, but it grows the market where last winter's offers fell short: each bonus on its own, and both. */
+  joins: (sim, u) => [...PLAYERS.mixed(sim, u), ...thin(sim, u).map((t) => ({ type: 'joinBonus' as const, town: t.spec.id }))],
+  bonuses: (sim, u) => [...PLAYERS.mixed(sim, u), ...thin(sim, u).map((t) => ({ type: 'providerBonus' as const, town: t.spec.id }))],
+  booster: (sim, u) => [...PLAYERS.mixed(sim, u), ...thin(sim, u).flatMap((t) => [{ type: 'joinBonus' as const, town: t.spec.id }, { type: 'providerBonus' as const, town: t.spec.id }])],
+  boosterFlex: (sim, u) => [...PLAYERS.flex(sim, u), ...thin(sim, u).flatMap((t) => [{ type: 'joinBonus' as const, town: t.spec.id }, { type: 'providerBonus' as const, town: t.spec.id }])],
   /** Mixed, running transformers hot in cold snaps. */
   hot: (sim, u) => PLAYERS.mixed(sim, u),
   /** Mixed, and books Fjällkraft's hydro each July in the dam towns that are tight. */
@@ -58,7 +65,7 @@ export const POLICIES: Record<string, Policy> = {
   mixed: (c, sim) => (c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : c.kind === 'flood' ? ['sandbags'] : (c.storm?.hours ?? 0) > 12 ? ['crews', 'generators', 'overtime', 'helicopter'] : []),
   hot: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['hot'] : []),
 };
-const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot', hydro: 'mixed', rusher: 'mixed' };
+const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', hot: 'hot', hydro: 'mixed', rusher: 'mixed', joins: 'mixed', bonuses: 'mixed', booster: 'mixed', boosterFlex: 'flex' };
 
 function run(seed: number, bot: DsoBot, policy?: Policy): Simulation {
   const sim = newGridGame(seed, { level: (process.env.LEVEL as D.Difficulty) || 'medium' }); let seen = 0;

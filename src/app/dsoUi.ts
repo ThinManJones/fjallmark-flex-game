@@ -12,6 +12,7 @@ import { sheet, type Sheet } from './world.ts';
 import { bigCard, bigName, bigSites, townOverview } from './dsoTown.ts';
 import type { BigSite } from './townTypes.ts';
 import { booksSheet, type BooksPage } from './dsoBooks.ts';
+import { boostLine, boostSheet, thinAt } from './dsoBoost.ts';
 import { hydroSheet, nearDam, townNames, waterLevel } from './dsoHydro.ts';
 import { yearResult } from '../sim/dsoYears.ts';
 import './dso.css';
@@ -112,6 +113,13 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   // Fjällkraft's hydro: opened from the dam on the map, the towns it reaches and the network.
   const hydroPage = sheet('d-hydro', (s, a) => hydroSheet(s, a), (k) => { const [kind, id] = k.split(':'); if (kind === 'hydro') act({ type: 'hydro', town: id }); else if (kind === 'town') { hydroPage.close(); o.select(id); } });
   sheets.hydro = hydroPage;
+  // Growing one town's local market. The arrows go through the towns in the list's order.
+  let boostTown = '';
+  const boostPage = sheet('d-boost', (s, a) => boostSheet(s, boostTown, a), (k) => {
+    const [kind, v] = k.split(':'); if (!snap) return;
+    if (kind === 'step') { const ids = api.order(snap); boostTown = ids[(ids.indexOf(boostTown) + Number(v) + ids.length) % ids.length]; } else act({ type: kind as 'joinBonus' | 'providerBonus', town: v });
+  });
+  sheets.boost = boostPage;
   const openCustomers = (town: string): void => { custTown = town; open('customers'); };
 
   const repaint = (): void => { if (snap) { api.panels(snap, sel); o.repaint(); } };
@@ -121,6 +129,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const [kind, a, v] = b.dataset.dso!.split(':'); const g = snap.grid;
     if (kind === 'open') { open(a); return; }
     if (kind === 'customers') { openCustomers(a); return; }
+    if (kind === 'boost') { boostTown = a; open('boost'); return; }
     if (kind === 'walk') { o.walk(a); return; }
     if (kind === 'flex') { act({ type: 'offerFlex', id: Number(a) }); return; } if (kind === 'firm') { act({ type: 'makeFirm', id: Number(a) }); return; }
     if (kind === 'reinforce' || kind === 'tariff' || kind === 'rush' || kind === 'hydro') {
@@ -223,16 +232,16 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       ${capBar(t)}<div class="fine tline"><span>${t.wantedMw - t.promisedMw > 0.5 ? `Connected ${t.promisedMw.toFixed(0)} of ${mw(t.wantedMw)}` : `Connected ${mw(t.promisedMw)}`}</span><span title="Peak load against today's transformer, if everyone who has asked is connected. ${FORECAST}">${s.year}: <b class="${peakTone(t.wantedMw / t.limitMw)}">${pct(t.wantedMw / t.limitMw)}</b> · ${s.year + 3}: <b class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</b></span></div>${proj}<div class="acts2">${p ? rush : order}${tariff}</div></div>`;
     const queue = `<div class="card"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b>${mw(t.queueMw, 1)}</b></div>
       ${t.organicWaitMw > 0.05 ? `<div class="kv"><span>Homes and small firms</span><b>${mw(t.organicWaitMw, 1)}</b></div>` : ''}
-      ${!t.queueMw ? '<div class="fine">Nobody is waiting here.</div>' : ''}
-      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured for the winter (tender and hydro). Some big requests are only on paper and withdraw.">Room for more in January: ${mw(t.freeMw, 1)}${t.securedMw > 0.05 ? `, with ${mw(t.securedMw, 1)} of flexibility` : ''}</div>${t.requests.length || t.connected.length ? `<button class="order cust" data-dso="walk:${t.id}" title="Walk into town and meet them: offer flexible agreements to those who wait, and make agreements firm once there is room"><b>Big customers</b><small>${[t.requests.length ? `${t.requests.length} waiting, ${mw(t.requests.reduce((n, q) => n + q.mw, 0), 1)}` : '', t.connected.some((q) => q.flexible) ? `${mw(t.flexibleMw, 1)} flexible` : ''].filter(Boolean).join(' · ') || `${t.connected.length} connected`}</small></button>` : ''}</div>`;
+      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured for the winter (tender and hydro). Some big requests are only on paper and withdraw.">Room in January: ${mw(t.freeMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} by flexibility` : ''}</div>${t.requests.length || t.connected.length ? `<button class="order cust" data-dso="walk:${t.id}" title="Walk into town and meet them: offer flexible agreements to those who wait, and make agreements firm once there is room"><b>Big customers</b><small>${[t.requests.length ? `${t.requests.length} waiting, ${mw(t.requests.reduce((n, q) => n + q.mw, 0), 1)}` : '', t.connected.some((q) => q.flexible) ? `${mw(t.flexibleMw, 1)} flexible` : ''].filter(Boolean).join(' · ') || `${t.connected.length} connected`}</small></button>` : ''}</div>`;
     const tr = s.tenders.filter((x) => x.market === 'local' && x.key === t.id).pop();
     const won = tr ? tr.offers.reduce((n, x) => n + x.wonMw, 0) : 0;
     const paid = tr && won > 0 ? tr.offers.reduce((n, x) => n + x.wonMw * x.bid * tr.ceilingKrPerMw, 0) / won : 0;
     const over = Math.max(0, t.designMw - t.limitMw);
     const flex = g.localOpen ? `<div class="card"><div class="ctitle"><span>${icon('handshake')}Local flexibility</span><b>tender 1 Nov</b></div>
-      <div class="trow"><span title="Megawatts to buy in this winter's tender. Flexibility providers bid; what is won can be called on cold evenings, and it counts as room for new connections next January.">Buy</span><span class="stepper"><button class="mini" data-dso="tmw:${t.id}:-1" ${t.tender.mw <= 0 ? 'disabled' : ''} aria-label="One MW less">−</button><b>${mw(t.tender.mw)}</b><button class="mini" data-dso="tmw:${t.id}:1" aria-label="One MW more">+</button></span></div>
-      <div class="trow"><span title="The highest price you accept, per MW and season">Ceiling</span><span class="stepper"><button class="mini" data-dso="tceil:${t.id}:-0.1" ${t.tender.ceiling <= LOCAL_MARKET.krPerMwSeason * 0.4 + 1 ? 'disabled' : ''} aria-label="Lower">−</button><b>${money(t.tender.ceiling)}</b><button class="mini" data-dso="tceil:${t.id}:0.1" ${t.tender.ceiling >= LOCAL_MARKET.krPerMwSeason - 1 ? 'disabled' : ''} aria-label="Higher">+</button></span></div>
-      <div class="fine">${over > 0.05 ? `Peak over the limit this year: about ${mw(over, 1)}. ` : ''}${tr ? `Last tender: ${won.toFixed(1)} of ${tr.needMw.toFixed(1)} MW won${won ? ` at ${money(paid)} a MW` : ''}.` : 'No tender here yet.'}</div></div>`
+      <div class="bidrow"><span title="Megawatts to buy in this winter's tender. Flexibility providers bid; what is won can be called on cold evenings, and it counts as room for new connections next January.">Buy</span><span class="stepper"><button class="mini" data-dso="tmw:${t.id}:-1" ${t.tender.mw <= 0 ? 'disabled' : ''} aria-label="One MW less">−</button><b>${mw(t.tender.mw)}</b><button class="mini" data-dso="tmw:${t.id}:1" aria-label="One MW more">+</button></span>
+        <span title="The highest price you accept, per MW and season">at</span><span class="stepper"><button class="mini" data-dso="tceil:${t.id}:-0.1" ${t.tender.ceiling <= LOCAL_MARKET.krPerMwSeason * 0.4 + 1 ? 'disabled' : ''} aria-label="Lower price">−</button><b>${money(t.tender.ceiling)}</b><button class="mini" data-dso="tceil:${t.id}:0.1" ${t.tender.ceiling >= LOCAL_MARKET.krPerMwSeason - 1 ? 'disabled' : ''} aria-label="Higher price">+</button></span></div>
+      <div class="fine">${over > 0.05 ? `Peak over the limit this year: about ${mw(over, 1)}. ` : ''}${tr ? `Last tender: ${won.toFixed(1)} of ${tr.needMw.toFixed(1)} MW won${won ? ` at ${money(paid)} a MW` : ''}.` : 'No tender here yet.'}</div>
+      <button class="order boost${thinAt(t) ? ' pick' : ''}" data-dso="boost:${t.id}" title="Pay customers to become flexible, or pay providers more to offer it here"><b>Boost the market</b><small>${boostLine(t)}</small></button></div>`
       : `<div class="card"><div class="ctitle"><span>${icon('handshake')}Local flexibility</span><b>not yet</b></div><div class="fine">Local markets open around ${REFORMS.local.baseYear}${s.year >= G.PILOT.fromYear ? ', or now with a pilot' : ''}. <button class="link" data-dso="open:regulator">Regulator</button></div></div>`;
     const h = t.hydro;
     const hydro = h ? (() => {
@@ -318,6 +327,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const t = 'town' in a ? s.grid!.towns.find((x) => x.id === a.town) : undefined; const name = t ? townName(t.id) : '';
     if (a.type === 'reinforce' && t?.project) o.toast(`New transformer for ${name} ordered, ready in January ${t.project.readyYear}.`);
     else if (a.type === 'rush' && t?.project) o.toast(`The transformer for ${name} is now due in January ${t.project.readyYear}.`);
+    else if (a.type === 'joinBonus' && t) o.toast(`Homes and firms in ${name} can join: about ${mw(t.market.joinMw, 1)} more for providers to sign.`);
+    else if (a.type === 'providerBonus' && t) o.toast(`Providers get a quarter more for what they win in ${name}, for ${G.PROVIDER_BONUS.winters} winters.`);
     else if (a.type === 'peakTariff' && t) o.toast(`${name} gets a peak tariff from January ${t.peakTariffFrom}.`);
     else if (a.type === 'hydro' && t?.hydro?.booked) o.toast(`${mw(t.hydro.booked.mw)} of hydro booked for ${name}, November to March.`);
   };
