@@ -24,7 +24,14 @@ function reach(near: Near[], s: Snapshot): string {
   const src = thumbPoint(BACKBONE.source.x, BACKBONE.source.y); const pts = near.map((t) => ({ t, ...thumbPoint(spec(t.id).x, spec(t.id).y) }));
   const pic = mapThumb(); const river = (p: { x: number; y: number }, i: number) => { const mx = (src.x + p.x) / 2, my = (src.y + p.y) / 2; const bend = (i % 2 ? -1 : 1) * 0.12; return `M${src.x.toFixed(1)} ${src.y.toFixed(1)}Q${(mx - (p.y - src.y) * bend).toFixed(1)} ${(my + (p.x - src.x) * bend).toFixed(1)} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`; };
   const halo = pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="46" fill="#000"/>`).join('') + `<circle cx="${src.x.toFixed(1)}" cy="${src.y.toFixed(1)}" r="40" fill="#000"/>` + pts.map((p, i) => `<path d="${river(p, i)}" stroke="#000" stroke-width="30" fill="none"/>`).join('');
-  const label = (x: number, y: number, name: string, cls = '') => { const w = name.length * 10 + 16; const X = Math.max(w / 2 + 4, Math.min(THUMB.w - w / 2 - 4, x)); const Y = y + 42 > THUMB.h ? y - 38 : y + 14; return `<g class="lb ${cls}"><rect x="${(X - w / 2).toFixed(1)}" y="${Y.toFixed(1)}" width="${w}" height="25" rx="5"/><text x="${X.toFixed(1)}" y="${(Y + 18).toFixed(1)}" text-anchor="middle">${esc(name)}</text></g>`; };
+  // Names go below their town, or wherever there is room beside it: towns can lie close together on a random map.
+  const taken = [src, ...pts].map((p) => ({ x: p.x - 15, y: p.y - 15, w: 30, h: 30 }));
+  const label = (x: number, y: number, name: string): string => {
+    const w = name.length * 10 + 16, h = 25; const spots = [[x - w / 2, y + 14], [x - w / 2, y - 14 - h], [x + 19, y - h / 2], [x - 19 - w, y - h / 2], [x - w / 2, y + 42]].map(([X, Y]) => ({ x: Math.max(4, Math.min(THUMB.w - w - 4, X)), y: Math.max(4, Math.min(THUMB.h - h - 4, Y)), w, h }));
+    const cover = (r: typeof spots[0]) => taken.reduce((n, o) => n + Math.max(0, Math.min(r.x + r.w, o.x + o.w) - Math.max(r.x, o.x)) * Math.max(0, Math.min(r.y + r.h, o.y + o.h) - Math.max(r.y, o.y)), 0);
+    const at = spots.reduce((best, r) => (cover(r) < cover(best) ? r : best)); taken.push(at);
+    return `<g class="lb"><rect x="${at.x.toFixed(1)}" y="${at.y.toFixed(1)}" width="${w}" height="${h}" rx="5"/><text x="${(at.x + w / 2).toFixed(1)}" y="${(at.y + 18).toFixed(1)}" text-anchor="middle">${esc(name)}</text></g>`;
+  };
   return `<svg class="hreach" viewBox="0 0 ${THUMB.w} ${THUMB.h}" role="img" aria-label="The dam reaches ${townNames(near)}"><defs><filter id="hblur"><feGaussianBlur stdDeviation="14"/></filter><mask id="hmask"><rect width="100%" height="100%" fill="#fff"/><g filter="url(#hblur)">${halo}</g></mask></defs>
     ${pic ? `<image href="${pic}" width="${THUMB.w}" height="${THUMB.h}"/>` : ''}<rect width="100%" height="100%" class="shade" mask="url(#hmask)"/>
     ${pts.map((p, i) => `<path d="${river(p, i)}" class="riv0"/><path d="${river(p, i)}" class="riv s-${hydroState(p.t, s)}"/>`).join('')}
