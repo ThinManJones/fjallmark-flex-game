@@ -2,6 +2,7 @@
 // sim.utility (plain data, saved with the game); its decisions reach the world through playerGrid, a GridOperator.
 import * as D from './data.ts';
 import * as G from './dsoData.ts';
+import { bonusBlock, bonusOn, extraSites, joinBlock, joinCost, joinMw, marketDepth, startJoinBonus, startProviderBonus, steer, type TownBoost } from './dsoMarket.ts';
 import { MATTERS, type MatterOption, type MatterTown } from './dsoMatters.ts';
 import { careful, newGame } from './bots.ts';
 import { Rng } from './rng.ts';
@@ -20,6 +21,9 @@ export type DsoAction =
   | { type: 'pilot' }
   /** Bring in a peak tariff in a town: a one-off cost, a lower peak from next January. */
   | { type: 'peakTariff'; town: string }
+  /** Pay homes and firms in a town to become flexible, or pay providers more for what they win in its tenders. */
+  | { type: 'joinBonus'; town: string }
+  | { type: 'providerBonus'; town: string }
   /** Book Fjällkraft's hydro to hold load off a town near the dam next winter. */
   | { type: 'hydro'; town: string }
   /** Pay extra to get a transformer on order a year sooner. */
@@ -98,6 +102,8 @@ export interface UtilityState {
   coldQuiet: Record<string, number>;
   /** Year from which a town's peak tariff works. */
   peakTariff: Record<string, number>;
+  /** Bonuses that grow a town's local market. */
+  boost: Record<string, TownBoost>;
   /** Hydro support booked from Fjällkraft per town: the winter it covers (the year it starts in November) and MW. */
   hydro: Record<string, { year: number; mw: number }>;
   /** Towns whose substation was raised above the spring floods. */
@@ -209,7 +215,7 @@ function addCard(sim: Simulation, u: UtilityState, c: Omit<DsoCard, 'id' | 'hour
   u.cards.push({ ...c, id: ++u.cardSeq, hour: sim.hour });
 }
 /** A town can take a new transformer order: none on the way, and it would be ready before the end. */
-const canBuild = (sim: Simulation, t: TownState, faster = 0): string => (t.reinforceYear ? `New transformer due ${t.reinforceYear}` : sim.year + 1 + G.REINFORCE.leadYears - faster > D.END_YEAR ? 'Would not be ready before the end' : '');
+const canBuild = (sim: Simulation, t: TownState, faster = 0): string => (t.reinforceYear ? `New transformer due ${t.reinforceYear}` : sim.year + 1 + G.REINFORCE.leadYears - faster > D.END_YEAR ? 'Too late to finish' : '');
 
 /** Why a big customer cannot be put on a flexible agreement now, or its agreement made firm ('' = it can). */
 const flexBlock = (u: UtilityState, t: TownState, mw: number): string => (u.bankrupt ? 'Bankrupt' : G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw - flexibleMw(u, t.spec.id) < mw ? 'Quarter limit reached' : '');
@@ -424,7 +430,7 @@ function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): b
 
 /** Brings a grid company saved before decision cards up to date. */
 export function upgradeUtility(u: UtilityState): void {
-  u.cards ??= []; u.cardSeq ??= 0; u.townMode ??= {}; u.coldQuiet ??= {}; u.peakTariff ??= {}; u.hydro ??= {}; u.raised ??= {}; u.shaved ??= {};
+  u.cards ??= []; u.cardSeq ??= 0; u.townMode ??= {}; u.coldQuiet ??= {}; u.peakTariff ??= {}; u.boost ??= {}; u.hydro ??= {}; u.raised ??= {}; u.shaved ??= {};
   u.buried ??= {}; u.released ??= {}; u.arrivals ??= []; u.matters ??= {}; u.nextMatter ??= 0;
 }
 /** The towns closest to Fjällkraft's dam, where its small hydro stations can help and the spring floods reach. */
@@ -468,7 +474,7 @@ export function newUtility(sim: Simulation, name = 'Fjällmark Elnät', level: D
   const startDebt = G.LEVELS[level].startDebt;
   const rab = sim.towns.reduce((n, t) => n + t.limitMw * G.GRID.assetKrPerMw, 0);
   const u: UtilityState = {
-    name, level, debt: rab * startDebt, rab, monthsOverLimit: 0, bankrupt: false, crews: 'normal', connectShare: G.GRID.connectShare, requests: [], pilot: false, flexReward: 0, lobbied: 0, cards: [], cardSeq: 0, townMode: {}, coldQuiet: {}, peakTariff: {}, hydro: {}, raised: {}, shaved: {}, buried: {}, released: {}, arrivals: [G.REQUESTS.first.month], matters: {}, nextMatter: 0, startEquity: rab * (1 - startDebt),
+    name, level, debt: rab * startDebt, rab, monthsOverLimit: 0, bankrupt: false, crews: 'normal', connectShare: G.GRID.connectShare, requests: [], pilot: false, flexReward: 0, lobbied: 0, cards: [], cardSeq: 0, townMode: {}, coldQuiet: {}, peakTariff: {}, boost: {}, hydro: {}, raised: {}, shaved: {}, buried: {}, released: {}, arrivals: [G.REQUESTS.first.month], matters: {}, nextMatter: 0, startEquity: rab * (1 - startDebt),
     organic: Object.fromEntries(sim.towns.map((t) => [t.spec.id, Math.min(t.spec.peakMw, t.limitMw * D.DSO.connectionCapOverLimit)])), secured: {},
     projects: [], tender: {}, expected: 0,
     cur: undefined as unknown as DsoYear, books: [], minutes: 0, peakMw: 0, rng: (sim.seed * 2246822519 + 97) >>> 0,
@@ -488,7 +494,11 @@ export const flexCovered = (year: number): boolean => year >= G.FLEX_COVERED_FRO
 export const playerGrid: GridOperator = {
   orderReinforcement: () => undefined, // ordered by the 'reinforce' action instead
   tenderNeed: (sim, t) => (sim.reformOpen('local') ? sim.utility?.tender[t.spec.id]?.mw ?? 0 : 0),
-  tenderCeiling: (sim, t) => sim.utility?.tender[t.spec.id]?.ceiling ?? D.LOCAL_MARKET.krPerMwSeason,
+  // With a provider bonus every price in the tender is lifted by it; bids stay shares of the ceiling.
+  tenderCeiling: (sim, t) => (sim.utility?.tender[t.spec.id]?.ceiling ?? D.LOCAL_MARKET.krPerMwSeason) * (sim.utility && bonusOn(sim, sim.utility, t.spec.id) ? 1 + G.PROVIDER_BONUS.share : 1),
+  extraSites: (sim, town, asset) => extraSites(sim.utility, town, asset),
+  signingShare: (sim, town) => ((sim.utility?.boost[town]?.freeUntil ?? 0) > sim.hour ? 0 : 1),
+  steer: (sim, c) => (sim.utility ? steer(sim, sim.utility, c) : []),
   designPeak: (sim, t) => designPeak(sim, sim.utility!, t),
 
   hour(sim) {
@@ -597,7 +607,7 @@ function storms(sim: Simulation, u: UtilityState): void {
 }
 
 /** Why a town cannot get a peak tariff now ('' = it can). */
-const tariffBlock = (sim: Simulation, u: UtilityState, town: string): string => (u.bankrupt ? 'Bankrupt' : u.peakTariff[town] ? `In use from ${u.peakTariff[town]}` : sim.year >= D.END_YEAR ? 'Would start after the end' : '');
+const tariffBlock = (sim: Simulation, u: UtilityState, town: string): string => (u.bankrupt ? 'Bankrupt' : u.peakTariff[town] ? `In use from ${u.peakTariff[town]}` : sim.year >= D.END_YEAR ? 'Too late to start' : '');
 
 export function dsoAct(sim: Simulation, a: DsoAction): boolean {
   const u = sim.utility; if (!u || u.bankrupt) return false;
@@ -637,6 +647,19 @@ export function dsoAct(sim: Simulation, a: DsoAction): boolean {
   if (a.type === 'peakTariff') {
     const t = sim.towns.find((x) => x.spec.id === a.town); if (!t || tariffBlock(sim, u, a.town)) return false;
     spend(u, 'capex', G.PEAK_TARIFF.krPerMwLimit * t.limitMw); u.peakTariff[a.town] = sim.year + 1;
+    return true;
+  }
+  if (a.type === 'joinBonus' || a.type === 'providerBonus') {
+    const t = sim.towns.find((x) => x.spec.id === a.town); if (!t) return false;
+    if (a.type === 'joinBonus') {
+      if (joinBlock(sim, u, a.town)) return false;
+      spend(u, 'flex', joinCost(u, t)); startJoinBonus(sim, u, t);
+      news(sim, 'market', `${u.name} pays homes and firms in ${t.spec.name} to become flexible. About ${joinMw(t).toFixed(1)} MW more is there for providers to sign, free of charge for a year.`);
+    } else {
+      if (bonusBlock(sim, u, a.town)) return false;
+      startProviderBonus(sim, u, t);
+      news(sim, 'market', `${u.name} adds ${Math.round(G.PROVIDER_BONUS.share * 100)}% to every winning bid in ${t.spec.name} for ${G.PROVIDER_BONUS.winters} winters. Providers look at the town again.`);
+    }
     return true;
   }
   if (a.type === 'pilot') {
@@ -736,6 +759,8 @@ export interface DsoTownView {
   /** The lines here are underground: storms cannot reach them. */ buried: boolean;
   /** MW connected on flexible agreements; the peak tariff (year it works from, and its price). */
   flexibleMw: number; peakTariffFrom?: number; peakTariffCost: number; peakTariffBlock: string;
+  /** The local market here: MW that could be flexible, signed by providers, offered and won in the last tender; and the two bonuses. */
+  market: { couldMw: number; signedMw: number; offeredMw?: number; wonMw?: number; joinMw: number; joinCost: number; joinBlock: string; rounds: number; bonusBlock: string; bonusOn: boolean };
   /** Why a new transformer cannot be ordered now ('' = it can). */
   reinforceBlock: string;
 }
@@ -788,6 +813,7 @@ export function dsoView(sim: Simulation): DsoView | undefined {
       ...(p ? { project: { readyYear: p.readyYear, cost: p.cost, spent: p.spent, rushCost: p.cost * G.RUSH.share, rushBlock: u.bankrupt ? 'Bankrupt' : p.rushed ? 'Rushed already' : p.readyYear <= sim.year + 1 ? 'Due next January' : '' } } : {}),
       ...(near.includes(id) ? { hydro: { ...hydroOffer(sim, t), ...(u.hydro[id] ? { booked: u.hydro[id] } : {}), now: hydroNow(sim, u, id), block: hydroBlock(sim, u, t), raised: !!u.raised[id], spilling: sim.floodNow() } } : {}),
       reinforceCost: G.reinforceCost(t.limitMw), customers: townCustomers(sim, t), stress: t.stress, buried: !!u.buried[id],
+      market: { ...marketDepth(sim, id), joinMw: joinMw(t), joinCost: joinCost(u, t), joinBlock: joinBlock(sim, u, id), rounds: u.boost[id]?.rounds ?? 0, bonusBlock: bonusBlock(sim, u, id), bonusOn: bonusOn(sim, u, id) },
       flexibleMw: flexibleMw(u, id), peakTariffCost: G.PEAK_TARIFF.krPerMwLimit * t.limitMw, peakTariffBlock: tariffBlock(sim, u, id), ...(u.peakTariff[id] ? { peakTariffFrom: u.peakTariff[id] } : {}),
       reinforceBlock: u.bankrupt ? 'Bankrupt' : canBuild(sim, t),
     };

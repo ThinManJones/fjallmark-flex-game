@@ -542,7 +542,7 @@ export class Simulation {
   }
   freeSites(townId: string, asset: Exclude<AssetType, 'battery'>): number {
     const spec = D.TOWNS.find((t) => t.id === townId)!;
-    return spec.sites[asset] - this.companies.reduce((n, c) => n + c.holdings[townId][asset] + this.pending(c, asset, townId), 0);
+    return spec.sites[asset] + (this.grid.extraSites?.(this, townId, asset) ?? 0) - this.companies.reduce((n, c) => n + c.holdings[townId][asset] + this.pending(c, asset, townId), 0);
   }
   // ---------- named customers ----------
   /** Makes each company's share of a town's sites match what it holds and has signed, keeping everyone where they are when it can:
@@ -925,7 +925,7 @@ export class Simulation {
       const doors = this.doorsLeft(c, a.town);
       const n = Math.min(a.count, this.freeSites(a.town, a.asset), Math.max(0, cap - c.recruitsThisMonth) + doors);
       if (this.year < spec.firstYear || n <= 0) return false;
-      const cost = n * spec.recruitCost * this.feeFactor(c) * (this.branded(c, a.town) ? D.MARKETING_EFFECT.brandFees : 1);
+      const cost = n * spec.recruitCost * this.feeFactor(c) * (this.branded(c, a.town) ? D.MARKETING_EFFECT.brandFees : 1) * (this.grid.signingShare?.(this, a.town) ?? 1);
       if (c.cash - cost < -this.creditLimit(c)) return false;
       // A door-to-door campaign's signings are used first, so the team keeps its own for other towns.
       const fromDoors = Math.min(n, doors); if (fromDoors) this.marketing(c, a.town).doorsLeft -= fromDoors;
@@ -1392,7 +1392,7 @@ export class Simulation {
     if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { t.limitMw *= D.DSO.reinforceFactor; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. Capacity is up 30%.`); }
     this.grid.monthStart?.(this);
     lateMonth(this, this.entrantPool, this.late, this.monthIndex, (text) => this.say('world', text));
-    for (const c of this.companies) if (this.active(c) && c.bot) for (const a of c.bot(this, c)) this.act(c, a);
+    for (const c of this.companies) if (this.active(c) && c.bot) { for (const a of c.bot(this, c)) this.act(c, a); for (const a of this.grid.steer?.(this, c) ?? []) this.act(c, a); }
     for (const c of this.companies) if (this.active(c) && !c.bot) this.boardReview(c);
     for (const c of this.companies) if (this.active(c) && !c.bot && c.autoAssign && this.has(c, 'autopilot')) this.autopilot(c);
   }

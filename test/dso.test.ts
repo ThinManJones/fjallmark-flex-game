@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loanHistory } from '../src/sim/dsoYears.ts';
+import { marketDepth } from '../src/sim/dsoMarket.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
 
@@ -303,4 +304,14 @@ test('dso: the loan of every year can be worked back from the books alone, as fo
   const sim = newGridGame(5); const u = sim.utility!; dsoAct(sim, { type: 'reinforce', town: 'T05' }); until(sim, 2017, 5);
   const real = loanHistory([...u.books, u.cur], u.debt); assert.equal(real[real.length - 1], u.debt); assert.deepEqual(real.slice(0, -1), u.books.map((y) => y.debt));
   const old = [...u.books, u.cur].map((y) => ({ ...y, debt: undefined })); loanHistory(old, u.debt).forEach((v, i) => assert.ok(Math.abs(v - real[i]) < 1, `year ${2012 + i}: ${v} against ${real[i]}`));
+});
+
+test('dso: a join bonus brings flexible customers into a town, and a provider bonus brings their offers to its tender', () => {
+  const play = (boost: ('joinBonus' | 'providerBonus')[]) => {
+    const sim = newGridGame(2); const u = sim.utility!; until(sim, 2016, 1); assert.ok(dsoAct(sim, { type: 'pilot' })); until(sim, 2018, 1); dsoAct(sim, { type: 'tender', town: 'T10', mw: 10 });
+    const before = marketDepth(sim, 'T10').couldMw, flex = u.cur.flex; for (const type of boost) { assert.ok(dsoAct(sim, { type, town: 'T10' })); assert.equal(dsoAct(sim, { type, town: 'T10' }), false, 'not twice at once'); }
+    const after = marketDepth(sim, 'T10').couldMw, paid = u.cur.flex - flex; until(sim, 2019, 11); return { before, after, paid, end: marketDepth(sim, 'T10') };
+  };
+  const none = play([]), join = play(['joinBonus']), both = play(['joinBonus', 'providerBonus']);
+  assert.ok(join.after > join.before + 1.5 && join.paid > 0); assert.ok(join.end.signedMw > none.end.signedMw + 1); assert.ok((both.end.offeredMw ?? 0) > (none.end.offeredMw ?? 0) + 1);
 });

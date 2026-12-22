@@ -2,7 +2,7 @@
 // flexibility it tenders for each winter. In the FSP game a script makes them (scriptedGrid, the game as it
 // has always been). In the DSO game the player will make them, through another GridOperator.
 import * as D from './data.ts';
-import type { Simulation, TownState } from './sim.ts';
+import type { Action, Company, Simulation, TownState } from './sim.ts';
 
 /** Which side of the table the player sits on: the flexibility provider (FSP) or the grid company (DSO). */
 export type Role = 'fsp' | 'dso';
@@ -19,6 +19,12 @@ export interface GridOperator {
   tenderCeiling(sim: Simulation, t: TownState): number;
   /** The town's design peak this year, MW: the load connected and drawing power. Load the grid company has not let on waits in its queue. */
   designPeak(sim: Simulation, t: TownState): number;
+  /** Sites in a town that became flexible because the grid company paid them to, on top of the town's own. */
+  extraSites?(sim: Simulation, town: string, asset: string): number;
+  /** The share of the signing fee a provider pays itself in a town (1 when missing). */
+  signingShare?(sim: Simulation, town: string): number;
+  /** What the grid company's bonuses make a computer-run provider do each month, after its own plans. */
+  steer?(sim: Simulation, c: Company): Action[];
   // The grid company's own books. The scripted grid company keeps none; the player's does (dso.ts).
   /** Every hour, after the markets have run. */
   hour?(sim: Simulation): void;

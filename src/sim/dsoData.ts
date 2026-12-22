@@ -150,6 +150,11 @@ export const FAVOUR_ODDS = 0.9;
 export const STORM_CARD_HOURS = 6;
 /** Cold-snap overloads: buy emergency flexibility at a high price for a few days, or run the transformer hot and risk a failure. */
 export const COLD = { spotKrPerMwh: 9_000, days: 3, hotFailChance: 0.2, failHours: 16, repairKr: 15_000_000, quietDays: 20 };
+/** A bonus to homes and firms in a town that become flexible: each round brings forward this share of the transformer limit in small sites
+ * (split by kind), which providers sign for free for a year. A second round costs more; after that everyone has been asked. */
+export const JOIN_BONUS = { shareOfLimit: 0.08, krPerMw: 400_000, dearer: 1.6, rounds: 2, freeMonths: 12, signsPerMonth: 3, mix: { heatpump: 0.4, ev: 0.35, freezer: 0.25 } };
+/** A bonus to the providers on everything they win in a town's tender, for some winters: they bring sites there that sell elsewhere, and sign more. */
+export const PROVIDER_BONUS = { share: 0.25, winters: 2, signsPerMonth: 1 };
 /** A peak tariff in a town: one-off price per MW of transformer limit (meters, billing, information), and the share it shaves off the peak from next year. */
 export const PEAK_TARIFF = { krPerMwLimit: 150_000, cut: 0.08 };
 /** The regulator's penalty for slow connections, per MW waiting at the start of a year. */
