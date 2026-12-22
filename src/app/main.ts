@@ -602,7 +602,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
 };
 buildChrome();
 const pickTown = (id?: string): void => { map.selected = id; if (id) { if (paneHidden) setPane(false); map.focus(id, paneW()); } if (snap) { renderPanel(snap); towns.update(snap, id); } };
-const dso = createDsoUi({ send, select: (id) => { pickTown(id); if (id && townView.isOpen()) townView.open(id); }, walk: (id) => { map.selected = id; townView.open(id); }, repaint: () => { if (snap) townView.update(snap); }, restart: () => $('restart').click(), toast, running: () => speed > 0 });
+const dso = createDsoUi({ research, send, select: (id) => { pickTown(id); if (id && townView.isOpen()) townView.open(id); }, walk: (id) => { map.selected = id; townView.open(id); }, repaint: () => { if (snap) townView.update(snap); }, restart: () => $('restart').click(), toast, running: () => speed > 0 });
 { const fsp = towns.update.bind(towns); towns.update = (s, sel) => { if (s.role === 'dso') dso.townList(s, sel); else fsp(s, sel); }; }
 const townView = createTownView({ onAct: (e) => onActRef?.(e), dso: { ...dso.town, order: dso.order, click: dso.click }, onOpen: () => dso.deck(document.getElementById('townview')!), onClose: () => { dso.deck($('map')); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } }, onTown: (id) => { map.selected = id; } });
 /** Towns can be walked into in a game you run by hand: as either company. */

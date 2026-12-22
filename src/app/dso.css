@@ -36,10 +36,15 @@ body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.r
 .town-row.d .capbar { grid-column: 1 / -1; height: 4px; } .town-row.d .capbar u { top: -2px; bottom: -2px; }
 
 /* Sheets. */
-#d-net .sheet { width: min(940px, 96vw); } #d-co .sheet { width: min(900px, 96vw); } #d-reg .sheet { width: min(960px, 96vw); } #d-league .sheet { width: min(900px, 96vw); }
+#d-net .sheet { width: min(960px, 96vw); } #d-reg .sheet { width: min(960px, 96vw); } #d-league .sheet { width: min(900px, 96vw); }
 .modal .sheet .lede { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 12px; max-width: 80ch; }
 .modal .sheet h3 { margin: 4px 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--amber); font-weight: 600; }
 .modal .fine { display: block; font-size: 13px; line-height: 1.45; }
+#d-net .netset { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; margin: 0 0 12px; } #d-net .netset section { min-width: 0; padding: 9px 14px 10px; background: #151f1d; border: 1px solid var(--card-line); border-radius: 6px; } #d-net .netset h3 { margin: 0 0 7px; }
+#d-net .ns { display: flex; align-items: center; gap: 18px; min-height: 66px; } #d-net .ns .fine { flex: 1; margin: 0; } #d-net .ns .stepper b { min-width: 82px; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; } #d-net .ns .stepper b small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+#d-net .medals { display: flex; gap: 14px; }
+.modal .pickm { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); } .modal .pickm.on { color: var(--paper); } .modal .pickm b { font-weight: 500; font-size: 13px; }
+.side .labrow { display: grid; grid-template-columns: 1fr 96px; align-items: center; gap: 10px; margin-top: 5px; font-size: 13.5px; } .side .labrow > span:first-child { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.dtab { font-size: 14px; } table.dtab td { padding: 5px 0 5px 12px; } table.dtab th { padding: 4px 0 6px 12px; } table.dtab td.cb { width: 34%; } table.dtab.league th:nth-child(2), table.dtab.league td:nth-child(2) { text-align: left; } table.dtab .capbar { height: 8px; }
 table.dtab button.tlink { background: none; border: 0; padding: 0; color: var(--paper); font-weight: 600; cursor: pointer; } table.dtab button.tlink:hover { color: var(--amber); }
 table.dtab td.neg { color: #e89a86; } table.dtab td.pos { color: #9fd3a8; } table.dtab td.warnc { color: var(--amber); }
@@ -49,7 +54,6 @@ table.dtab.league tr.you td { color: var(--paper); background: #e2a94b14; } tabl
 table.dtab .lp { display: block; height: 4px; margin: 3px 0 0 auto; width: 72px; border-radius: 2px; background: linear-gradient(90deg, var(--amber) calc(var(--p) * 100%), #2a3b37 0); }
 .modal .dgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 26px; }
 .modal .dgrid section { min-width: 0; } .modal .dgrid .kv { font-size: 14px; padding: 3px 0; } .modal .dgrid .kv.tot { border-top: 1px solid var(--card-line); margin-top: 4px; padding-top: 6px; } .modal .dgrid .kv.tot span { color: var(--paper); }
-.modal .dgrid .medals { display: flex; gap: 18px; } .modal .dgrid .pickm { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); } .modal .dgrid .pickm.on { color: var(--paper); } .modal .dgrid .pickm b { font-weight: 500; font-size: 13px; }
 .modal .dacts { display: grid; gap: 8px; margin-top: 10px; }
 .modal .pers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 16px; }
 .modal .pers .per { padding: 7px 10px; border: 1px solid var(--card-line); border-radius: 6px; background: #0f1716; } .modal .pers .per b { display: block; font-size: 14px; font-weight: 600; } .modal .pers .per small { font-size: 12px; color: var(--muted); }

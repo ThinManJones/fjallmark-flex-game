@@ -114,7 +114,7 @@ export const PEERS = {
   names: ['Västkustens Nät', 'Norrdalens Elnät', 'Sjöbygdens Energi', 'Kustbandets Nät', 'Älvdalsnätet'],
   /** Mean and spread of value created for the owners over the whole run (kr), average bill per customer (kr/yr),
    * minutes without power per customer and year, share of wanted load left waiting. */
-  value: [1_070_000_000, 120_000_000], bill: [2_390, 40], saidi: [115, 20], queue: [0.035, 0.015],
+  value: [1_150_000_000, 120_000_000], bill: [2_390, 40], saidi: [110, 20], queue: [0.035, 0.015],
   /** Points per dimension: 25 for the peer average plus this many for each spread better, within 0 to 50. */
   pointsPerSpread: 10,
 };
@@ -131,7 +131,7 @@ export const MATTER_PACE = { firstDays: [95, 125] as [number, number], gapDays: 
 export const FIRST_STORM = { dayOfYear: 315, hours: [13, 20] as [number, number], towns: 3 };
 /** Connecting a big customer now on a flexible agreement: it pays part of the usual fee, does not count against the room
  * in January, and is cut first on overloaded evenings, for a small compensation per MWh instead of an outage. */
-export const FLEX_AGREEMENT = { feeShare: 0.5, cutKrPerMwh: 3_000, maxShareOfLimit: 0.25 };
+export const FLEX_AGREEMENT = { feeShare: 0.5, cutKrPerMwh: 3_000, maxShareOfLimit: 0.25, /** Lawyers and studies, paid also when the customer turns out to be only on paper. */ drawUpKr: 1_000_000 };
 /** Asking a big customer to pay part of a new transformer: it is ready a year sooner. Paper requests withdraw. */
 export const COFUND = { share: 0.4, fasterYears: 1 };
 /** Kinds of storm. `weight` is by month (Jan..Dec); hours and share multiply the usual toll; two of the `ways` are open each time. */
@@ -199,7 +199,7 @@ export const DIRECTOR_IDS = Object.keys(DIRECTORS) as DirectorPerk[];
 /** Difficulty for the grid company. Medium is the game as designed; the other companies in the league live under the same regulator, so their value and bills move with it. */
 export interface Level { /** Debt at the start as a share of the grid's value (the limit stays). */ startDebt: number; /** Added to the regulator's allowed return, in every period. */ wacc: number; /** Multipliers on the queue penalty, and on the price of repairs, storms and extra crews. */ queue: number; events: number; /** The league's typical company: value created (kr) and bill (kr/yr). */ peerValue: number; peerBill: number; about: string }
 export const LEVELS: Record<Difficulty, Level> = {
-  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_480_000_000, peerBill: 2_480, about: 'A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.' },
+  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_600_000_000, peerBill: 2_480, about: 'A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.' },
   medium: { startDebt: GRID.startDebtShare, wacc: 0, queue: 1, events: 1, peerValue: PEERS.value[0], peerBill: PEERS.bill[0], about: 'The game as designed: building and buying flexibility at the right time pays off.' },
-  hard: { startDebt: 0.72, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 450_000_000, peerBill: 2_270, about: 'Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.' },
+  hard: { startDebt: 0.72, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 500_000_000, peerBill: 2_270, about: 'Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.' },
 };

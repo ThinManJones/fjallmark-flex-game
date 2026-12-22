@@ -2,6 +2,7 @@
 import { icon as uiIcon } from './ui.ts';
 import './research.css';
 import { RESEARCH_BONUS, START_YEAR } from '../sim/data.ts';
+import type { GridTech } from '../sim/dsoResearch.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
 type Item = Snapshot['research'][number];
@@ -39,6 +40,15 @@ const ICONS: Record<string, string> = {
   onboarding: '<rect x="4" y="9" width="10" height="10" rx="1.5"/><path d="M7 9V6a2 2 0 014 0v3M14 14h3a3 3 0 003-3V5M18 7l2-2 2 2"/>',
   trading: '<rect x="3" y="8" width="15" height="9" rx="1.5"/><path d="M18 11h3v3h-3M6 14l3-3 2 2 4-3"/>',
   autopilot: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v6M5.2 15.5l5-2.5M18.8 15.5l-5-2.5"/>',
+  switches: '<path d="M3 17h5M16 17h5M8 17l7-8"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/><path d="M15 4a6 6 0 016 6M15 7a3 3 0 013 3"/>',
+  sensors: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M8 9V5M12 9V5M16 9V5M7 15h2.5l1.5-3 2 5 1.500-2H17"/>',
+  model: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>',
+  selfheal: '<path d="M20 12a8 8 0 01-14 5.300M4 12a8 8 0 0114-5.300"/><path d="M18 3v4h-4M6 21v-4h4"/><path d="M12.500 8.500l-2.500 4h4l-2.500 3.500"/>',
+  rating: '<path d="M4 17a8 8 0 1116 0M12 17l4-6M6.500 13l1.500.7M12 9v1.700"/><path d="M4 20h16"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',
+  drones: '<circle cx="5.500" cy="7" r="2.500"/><circle cx="18.500" cy="7" r="2.500"/><path d="M5.500 7l4 4M18.500 7l-4 4"/><rect x="9" y="10" width="6" height="5" rx="1.500"/><path d="M12 15v2M10 20l2-3 2 3"/>',
+  forecast: '<path d="M7 15a3.500 3.500 0 01.5-7 5 5 0 019.500 1.500A3 3 0 0117 15z"/><path d="M5 20l4-2 3 1.500 3-2.500 4 1"/>',
+  control: '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2.200" fill="#0f1716"/><circle cx="12" cy="8" r="2.200" fill="#0f1716"/><circle cx="18" cy="16" r="2.200" fill="#0f1716"/>',
   optimizer: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2.5"/><circle cx="12" cy="12" r="1.5"/><path d="M7 6.8l3.6 4M7 17.2l3.6-4M13.5 12h3"/>',
 };
 const icon = (id: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] ?? '<circle cx="12" cy="12" r="8"/>'}</svg>`;
@@ -66,17 +76,18 @@ function card(s: Snapshot, r: Item, x: number, y: number): string {
     <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
 }
 
-function render(s: Snapshot): string {
-  const items = s.research ?? []; const byId = new Map(items.map((r) => [r.id, r]));
+/** Lays cards out by requirement depth and draws the lines between them. */
+function tree<T extends { id: string; requires: string[]; availableFrom: number; state: string }>(items: T[], CARD_H: number, card: (r: T, x: number, y: number) => string): string {
+  const byId = new Map(items.map((r) => [r.id, r]));
   // Columns by depth in the requirement chain; rows ordered by where the parents sit, so lines cross as little as possible.
   const depth = new Map<string, number>();
   const d = (id: string): number => { if (!depth.has(id)) depth.set(id, Math.max(-1, ...(byId.get(id)?.requires ?? []).map(d)) + 1); return depth.get(id)!; };
   items.forEach((r) => d(r.id));
-  const cols: Item[][] = []; for (const r of items) (cols[d(r.id)] ??= []).push(r);
+  const cols: T[][] = []; for (const r of items) (cols[d(r.id)] ??= []).push(r);
   const pos = new Map<string, { x: number; y: number }>();
   const tall = Math.max(...cols.map((c) => c.length)); const H = tall * CARD_H + (tall - 1) * GAP_Y; const W = cols.length * CARD_W + (cols.length - 1) * GAP_X;
   cols.forEach((col, ci) => {
-    const mid = (r: Item) => (r.requires.length ? r.requires.reduce((n, id) => n + (pos.get(id)?.y ?? 0), 0) / r.requires.length : 0);
+    const mid = (r: T) => (r.requires.length ? r.requires.reduce((n, id) => n + (pos.get(id)?.y ?? 0), 0) / r.requires.length : 0);
     col.sort((a, b) => mid(a) - mid(b) || a.availableFrom - b.availableFrom);
     const h = col.length * CARD_H + (col.length - 1) * GAP_Y; const y0 = (H - h) / 2;
     col.forEach((r, i) => pos.set(r.id, { x: ci * (CARD_W + GAP_X), y: y0 + i * (CARD_H + GAP_Y) }));
@@ -88,7 +99,38 @@ function render(s: Snapshot): string {
     const x1 = a.x + CARD_W, y1 = a.y + CARD_H / 2, x2 = b.x, y2 = b.y + CARD_H / 2, mx = (x1 + x2) / 2;
     links += `<path class="${have(id) ? 'on' : ''}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/><circle class="${have(id) ? 'on' : ''}" cx="${x2}" cy="${y2}" r="3.5"/>`;
   }
-  const cards = items.map((r) => card(s, r, pos.get(r.id)!.x, pos.get(r.id)!.y)).join('');
+  const cards = items.map((r) => card(r, pos.get(r.id)!.x, pos.get(r.id)!.y)).join('');
+  return `<div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${links}</svg>${cards}</div>`;
+}
+
+/** The grid company's nine projects: no free lunch later, so each is simply started, under way or in use. */
+type GridItem = NonNullable<Snapshot['grid']>['research']['items'][number];
+const GRID_CARD_H = 146;
+function gridCard(s: Snapshot, r: GridItem, x: number, y: number, armed: string): string {
+  const lab = s.grid!.research.active; const price = `${Math.round(r.cost / 1e6)} Mkr`; const terms = `${price} · ${r.months} months`;
+  const share = lab ? Math.min(1, (s.hour - lab.startHour) / (lab.readyHour - lab.startHour)) : 0;
+  const foot = r.state === 'done' ? '<div class="foot ok">✓ In use</div>'
+    : r.state === 'active' ? `<div class="rbar"><i style="width:${(share * 100).toFixed(0)}%"></i></div><div class="foot"><span>${share < 0.35 ? 'Design' : share < 0.8 ? 'Development' : 'Roll-out'}</span><span>ready ${when(lab!.readyHour)}</span></div>`
+    : r.state === 'future' ? `<div class="foot muted"><span>Can start in ${r.availableFrom}</span><span>${terms}</span></div>`
+    : r.state === 'needs' ? `<div class="foot muted"><span>After the one before it</span><span>${terms}</span></div>`
+    : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${r.block ? esc(r.block) : `${r.months} months`}</em></div>`;
+  const label = { done: 'In use', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
+  return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${CARD_W}px;height:${GRID_CARD_H}px">
+    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}</span></div></div>
+    <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
+}
+function renderGrid(s: Snapshot, armed: string): string {
+  const { items, active } = s.grid!.research; const n = items.filter((r) => r.state === 'available').length; const T = active && items.find((r) => r.id === active.id);
+  const head = T ? `<span class="ico big">${icon(T.id)}</span><div class="now"><span class="muted">Under way</span><b>${esc(T.name)}</b></div><div class="rbar"><i style="width:${(Math.min(1, (s.hour - active.startHour) / (active.readyHour - active.startHour)) * 100).toFixed(0)}%"></i></div><span class="muted">ready ${when(active.readyHour)}</span>`
+    : `<span class="ico big">${uiIcon('research', 'hico')}</span><div class="now"><span class="muted">Under way</span><b>Nothing${n ? `, ${n} ready to start` : ''}</b></div>`;
+  return `<div class="sheet grid"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
+    <div class="head">${head}<span class="spacer"></span><span class="tally"><b>${items.filter((r) => r.state === 'done').length}</b> of ${items.length} in use</span></div>
+    ${tree(items, GRID_CARD_H, (r, x, y) => gridCard(s, r, x, y, armed))}
+    <div class="note">One project at a time, paid when it starts. What it gives you lasts for the rest of the run, so the order matters.</div></div>`;
+}
+
+function render(s: Snapshot): string {
+  const items = s.research ?? [];
   const count = (st: Item['state']) => items.filter((r) => r.state === st).length;
   const now = running(s);
   const head = now.length ? now.map((a) => { const f = progress(s, a); return `<span class="ico big">${icon(a.id)}</span><div class="now"><span class="muted">Under way</span><b>${esc(nameOf(s, a.id))}</b></div><div class="rbar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><span class="muted">${(f * 100).toFixed(0)}% · ready ${when(a.readyHour)}</span>`; }).join('<span class="gap"></span>')
@@ -96,25 +138,31 @@ function render(s: Snapshot): string {
     : `<div class="now"><span class="muted">Under way</span><b>Nothing${count('available') ? `, ${count('available')} ready to start` : ''}</b></div>`;
   return `<div class="sheet"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research and tools</h2>
     <div class="head${now.length > 1 ? ' two' : ''}">${head}<span class="spacer"></span><span class="tally"><b>${count('done')}</b> yours</span><span class="tally"><b>${count('standard')}</b> standard</span><span class="tally"><b>${count('future')}</b> to come</span></div>
-    <div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${links}</svg>${cards}</div>
+    ${tree(items, CARD_H, (r, x, y) => card(s, r, x, y))}
     ${s.player.techLeader ? `<div class="note leader"><b>Technology leader since ${s.player.techLeader}.</b> You hold every technology: the innovation agency paid a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr and your market income is ${Math.round(RESEARCH_BONUS.market * 100)}% higher.</div>` : `<div class="note leader todo"><b>Technology leader.</b> Hold every technology on this page and the innovation agency pays a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr, and your market income rises ${Math.round(RESEARCH_BONUS.market * 100)}% for the rest of the run.</div>`}
     <div class="note">One project at a time, paid when it starts. A research engineer runs two at once and starts each technology a year before it arrives. Every technology gets cheaper each year and becomes free for everyone five years after it arrives, so being early costs more and buys you the years in between.</div></div>`;
 }
 
 export function createResearch(send: (m: ToWorker) => void): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
   const el = document.createElement('div'); el.id = 'research'; document.body.appendChild(el);
-  let open = false; let snap: Snapshot | undefined;
+  let open = false; let snap: Snapshot | undefined; let armed = ''; let armTimer = 0; let last = '';
+  const arm = (id: string): void => { armed = id; clearTimeout(armTimer); if (id) armTimer = window.setTimeout(() => { armed = ''; paint(); }, 6000); };
   const paint = (): void => {
-    el.className = open ? 'open' : ''; if (!open || !snap) return;
+    el.className = open ? 'open' : ''; if (!open) { armed = ''; last = ''; } if (!open || !snap) return;
+    const html = snap.role === 'dso' && snap.grid ? renderGrid(snap, armed) : render(snap); if (html === last) return; last = html;
     const top = el.querySelector('.sheet')?.scrollTop ?? 0;
-    el.innerHTML = render(snap);
+    el.innerHTML = html;
     const sheet = el.querySelector('.sheet'); if (sheet) sheet.scrollTop = top;
   };
   // pointerdown, not click: the window is redrawn several times a second and a click can lose its button halfway.
   el.addEventListener('pointerdown', (e) => {
     const t = e.target as HTMLElement;
     if (t === el || t.closest('[data-close]')) { open = false; paint(); return; }
-    const b = t.closest<HTMLButtonElement>('button[data-research]'); if (!b || b.disabled) return;
+    const b = t.closest<HTMLButtonElement>('button[data-research]'); if (!b || b.disabled) { if (armed) { arm(''); paint(); } return; }
+    if (snap?.role === 'dso') {
+      const id = b.dataset.research as GridTech; if (armed !== id) { arm(id); paint(); return; }
+      arm(''); send({ type: 'dso', action: { type: 'research', id } }); paint(); return;
+    }
     send({ type: 'act', action: { type: 'research', id: b.dataset.research! } });
   });
   return {

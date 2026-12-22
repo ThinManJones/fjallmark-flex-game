@@ -40,3 +40,8 @@
 #research .card.future { border-style: dashed; background: #17211f; box-shadow: none; } #research .card.future h4 { color: #b9c4bd; }
 #research .note { color: var(--muted); font-size: 13px; margin-top: 16px; max-width: 900px; }
 #research .hico { width: 16px; height: 16px; } #research h2 .hico { width: 20px; height: 20px; color: var(--amber); }
+/* The grid company's tree: every card shows its price, also while it is locked. */
+#research .sheet.grid { padding: 16px 26px 14px; } #research .sheet.grid h2 { margin-bottom: 9px; } #research .sheet.grid .head { min-height: 40px; margin-bottom: 11px; } #research .sheet.grid .note { margin-top: 11px; }
+#research .sheet.grid .card .foot em { font-style: normal; color: var(--muted); } #research .sheet.grid .card .foot button { min-width: 158px; text-align: center; height: 30px; }
+#research .sheet.grid .card .foot button.risk { background: #3a3320; color: var(--amber); } #research .sheet.grid .card .foot.ok { font-size: 13.5px; }
+#research .sheet.grid .card .rbar { flex: none; margin: auto 0 0; } #research .sheet.grid .card .rbar + .foot { margin-top: 5px; }
