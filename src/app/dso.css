@@ -36,7 +36,7 @@ body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.r
 .town-row.d .capbar { grid-column: 1 / -1; height: 4px; } .town-row.d .capbar u { top: -2px; bottom: -2px; }
 
 /* Sheets. */
-#d-net .sheet { width: min(940px, 96vw); } #d-co .sheet { width: min(900px, 96vw); } #d-reg .sheet { width: min(960px, 96vw); } #d-books .sheet { width: min(900px, 96vw); } #d-league .sheet { width: min(900px, 96vw); }
+#d-net .sheet { width: min(940px, 96vw); } #d-co .sheet { width: min(900px, 96vw); } #d-reg .sheet { width: min(960px, 96vw); } #d-league .sheet { width: min(900px, 96vw); }
 .modal .sheet .lede { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 12px; max-width: 80ch; }
 .modal .sheet h3 { margin: 4px 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--amber); font-weight: 600; }
 .modal .fine { display: block; font-size: 13px; line-height: 1.45; }
