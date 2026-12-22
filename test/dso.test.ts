@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
+import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -252,7 +252,7 @@ test('dso: a waiting customer can be offered a flexible agreement later, and it 
 test('dso: storms never reach a town with buried lines', () => {
   const sim = newGridGame(4); const u = sim.utility!; for (const t of sim.towns.slice(1)) u.buried[t.spec.id] = true;
   const name = sim.towns[0].spec.name; const seen = new Set<number>();
-  while (sim.year < 2018) { sim.step(); for (const c of u.cards) if (c.kind === 'storm' && !seen.has(c.id)) { seen.add(c.id); assert.equal(c.title, `Storm over ${name}`); assert.equal(c.storm!.towns, 1); } }
+  while (sim.year < 2018) { sim.step(); for (const c of u.cards) if (c.kind === 'storm' && !seen.has(c.id)) { seen.add(c.id); assert.ok(c.title.endsWith(` over ${name}`), c.title); assert.equal(c.storm!.towns, 1); } }
   assert.ok(sim.events.some((e) => /underground, and nobody notices/.test(e.text)));
 });
 
@@ -278,4 +278,22 @@ test("dso: New Year's first hour reads 1 January, and news carries its month", (
   const sim = newGridGame(1); while (sim.hour < 8760) sim.step();
   assert.deepEqual([sim.year, sim.month, sim.dayOfYear], [2013, 0, 0]); assert.equal(sim.dateLabel(), '2013-01');
   until(sim, 2016); assert.ok(sim.events.every((e) => /^\d{4}-\d\d$/.test(e.date)), 'every date has the same form');
+});
+
+test('dso: storms come in kinds with different ways out; double shifts wear the crews out, and a favour makes neighbours come', () => {
+  const kinds = new Set<string>(), ways = new Set<string>();
+  for (const seed of [1, 2, 3]) {
+    const sim = newGridGame(seed); const u = sim.utility!;
+    while (sim.year < 2022) { sim.step(); for (const c of [...u.cards]) if (c.kind === 'storm') { kinds.add(c.storm!.kind!); assert.equal(c.options.length, 3); assert.equal(c.options[2].key, 'wait'); for (const o of c.options) ways.add(o.key); dsoAct(sim, { type: 'answer', id: c.id, choice: 'wait' }); } }
+  }
+  assert.deepEqual([...kinds].sort(), ['gale', 'ice', 'snow', 'thunder']); assert.equal(ways.size, 6);
+  const until2 = (want: string): { sim: Simulation; card: DsoCard } => {
+    for (let seed = 1; seed < 20; seed++) { const sim = newGridGame(seed); while (sim.year < 2018) { sim.step(); const c = sim.utility!.cards.find((x) => x.kind === 'storm' && x.options.some((o) => o.key === want)); if (c) return { sim, card: c }; } }
+    throw new Error(`no storm with ${want}`);
+  };
+  const a = until2('overtime'); const ua = a.sim.utility!; const m = ua.minutes, spent = ua.cur.storms; assert.ok(dsoAct(a.sim, { type: 'answer', id: a.card.id, choice: 'overtime' }));
+  assert.ok(ua.minutes < m && ua.cur.storms > spent && ua.tiredUntil! > a.sim.hour);
+  const b = until2('neighbour'); const ub = b.sim.utility!; ub.favour = true; const cost = ub.cur.storms; const mb = ub.minutes;
+  assert.ok(dsoAct(b.sim, { type: 'answer', id: b.card.id, choice: 'neighbour' })); assert.equal(ub.favour, undefined);
+  assert.equal(ub.cur.storms > cost, ub.minutes < mb, 'a neighbour is paid only if its crews come');
 });

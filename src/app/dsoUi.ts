@@ -8,9 +8,22 @@ import type { DsoAction } from '../sim/dso.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { $, esc, icon, MEDAL_ICONS, medalSvg, money as small, oddsBar } from './ui.ts';
 import { sheet, type Sheet } from './world.ts';
+import { bigCard, bigName, bigSites, townOverview } from './dsoTown.ts';
+import type { BigSite } from './townTypes.ts';
 import './dso.css';
 
+/** What the close-up town view shows in this game. */
+export interface DsoTown {
+  sites(s: Snapshot, town: string): BigSite[]; name(s: Snapshot, town: string, lot: string): string;
+  /** MW waiting, the header's chips, and the card for a place picked ('' = the overview). */
+  waiting(s: Snapshot, town: string): number; chips(s: Snapshot, town: string): string; card(s: Snapshot, town: string, lot: string): string;
+}
 export interface DsoUi {
+  town: DsoTown;
+  /** A press on one of this game's buttons, wherever it is drawn. */
+  click(e: PointerEvent): void;
+  /** Moves the decision cards on top of the map or the town view. */
+  deck(host: HTMLElement): void;
   /** Every snapshot of a grid company game: top bar, open sheets, the end of the run. */
   update(s: Snapshot): void;
   /** The company pane and, with a town picked, the town pane. */
@@ -53,10 +66,10 @@ function capBar(t: DsoTownView): string {
   return `<span class="capbar" title="Connected ${mw(t.promisedMw)} · wanted ${mw(t.wantedMw)} · limit ${mw(t.limitMw)}"><i class="want" style="width:${w(t.wantedMw)}"></i><i class="prom${over ? ' over' : t.designMw > t.limitMw * 0.9 ? ' warn' : ''}" style="width:${w(t.promisedMw)}"></i><u style="left:${w(t.limitMw)}"></u></span>`;
 }
 
-export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: string) => void; restart: () => void; toast: (text: string, bad?: boolean, ms?: number) => void; running: () => boolean }): DsoUi {
+export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: string) => void; restart: () => void; toast: (text: string, bad?: boolean, ms?: number) => void; running: () => boolean; /** Walk into a town's close-up. */ walk: (id: string) => void; /** Redraw what else shows this game's buttons. */ repaint: () => void }): DsoUi {
   const act = (action: DsoAction): void => o.send({ type: 'dso', action });
   let armed = ''; let armTimer = 0; let snap: Snapshot | undefined; let sel: string | undefined;
-  const arm = (k: string): void => { armed = k; clearTimeout(armTimer); if (k) armTimer = window.setTimeout(() => { armed = ''; if (snap) api.panels(snap, sel); }, 6000); };
+  const arm = (k: string): void => { armed = k; clearTimeout(armTimer); if (k) armTimer = window.setTimeout(() => { armed = ''; repaint(); }, 6000); };
 
   // Top bar: two figures and five buttons of its own; the flexibility company's are hidden by the role-dso class.
   const nav = document.querySelector('#topbar .nav')!;
@@ -96,14 +109,17 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   sheets.customers = customers;
   const openCustomers = (town: string): void => { custTown = town; open('customers'); };
 
+  const repaint = (): void => { if (snap) { api.panels(snap, sel); o.repaint(); } };
   // Panes: pointerdown, as the panes are redrawn while time runs.
   const onPane = (e: PointerEvent): void => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-dso]'); if (!b || (b as HTMLButtonElement).disabled || !snap?.grid) return;
     const [kind, a, v] = b.dataset.dso!.split(':'); const g = snap.grid;
     if (kind === 'open') { open(a); return; }
     if (kind === 'customers') { openCustomers(a); return; }
+    if (kind === 'walk') { o.walk(a); return; }
+    if (kind === 'flex') { act({ type: 'offerFlex', id: Number(a) }); return; } if (kind === 'firm') { act({ type: 'makeFirm', id: Number(a) }); return; }
     if (kind === 'reinforce' || kind === 'tariff' || kind === 'rush' || kind === 'hydro') {
-      if (armed !== b.dataset.dso) { arm(b.dataset.dso!); api.panels(snap, sel); return; }
+      if (armed !== b.dataset.dso) { arm(b.dataset.dso!); repaint(); return; }
       arm(''); act(kind === 'reinforce' ? { type: 'reinforce', town: a } : kind === 'rush' ? { type: 'rush', town: a } : kind === 'hydro' ? { type: 'hydro', town: a } : { type: 'peakTariff', town: a }); return;
     }
     const t = g.towns.find((x) => x.id === a);
@@ -111,7 +127,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     if (kind === 'tceil' && t) { const c = Math.min(1, Math.max(0.4, Math.round((t.tender.ceiling / LOCAL_MARKET.krPerMwSeason + Number(v)) * 10) / 10)); act({ type: 'tender', town: a, mw: t.tender.mw, ceiling: c * LOCAL_MARKET.krPerMwSeason }); return; }
   };
   $('panel').addEventListener('pointerdown', onPane); $('townpanel').addEventListener('pointerdown', onPane);
-  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="reinforce"], [data-dso^="tariff"], [data-dso^="rush"], [data-dso^="hydro"]')) { arm(''); if (snap) api.panels(snap, sel); } });
+  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="reinforce"], [data-dso^="tariff"], [data-dso^="rush"], [data-dso^="hydro"]')) { arm(''); repaint(); } });
 
   // ------------------------------------------------------------------ decision cards
   const deck = document.createElement('div'); deck.id = 'd-cards'; $('map').appendChild(deck);
@@ -176,8 +192,9 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     return head + moneyTile + capTile + queue + supply;
   }
 
-  function townPane(s: Snapshot, g: DsoView, t: DsoTownView, steps: string): string {
-    const spec = TOWNS.find((x) => x.id === t.id)!; const snapT = s.towns.find((x) => x.id === t.id)!;
+  /** A town's cards: its name and chips, transformer, queue, local flexibility and hydro. */
+  function townCards(s: Snapshot, g: DsoView, t: DsoTownView): { chips: string; transformer: string; queue: string; flex: string; hydro: string } {
+    const snapT = s.towns.find((x) => x.id === t.id)!;
     const load = t.demandMw / t.limitMw;
     const chips = `${snapT.marketOpen ? `<i class="mk" title="Local flexibility bought for this winter">local market · ${snapT.needMw.toFixed(1)} MW</i>` : ''}${snapT.activeNow ? '<i class="hot">flexibility called now</i>' : ''}${t.buried ? '<i title="The lines here are underground. Storms cannot reach them">buried lines</i>' : ''}`;
     const p = t.project;
@@ -202,7 +219,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const queue = `<div class="card"><div class="ctitle"><span>${icon('bolt')}Waiting to connect</span><b>${mw(t.queueMw, 1)}</b></div>
       ${t.organicWaitMw > 0.05 ? `<div class="kv"><span>Homes and small firms</span><b>${mw(t.organicWaitMw, 1)}</b></div>` : ''}
       ${!t.queueMw ? '<div class="fine">Nobody is waiting here.</div>' : ''}
-      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured for the winter (tender and hydro). Some big requests are only on paper and withdraw.">Room in January: ${mw(t.roomMw, 1)}${t.securedMw > 0.05 ? `, ${mw(t.securedMw, 1)} of it from flexibility` : ''}</div>${t.requests.length || t.connected.length ? `<button class="order cust" data-dso="customers:${t.id}" title="Offer flexible agreements to those who wait, and make agreements firm once there is room"><b>Big customers</b><small>${[t.requests.length ? `${t.requests.length} waiting, ${mw(t.requests.reduce((n, q) => n + q.mw, 0), 1)}` : '', t.connected.some((q) => q.flexible) ? `${mw(t.flexibleMw, 1)} flexible` : ''].filter(Boolean).join(' · ') || `${t.connected.length} connected`}</small></button>` : ''}</div>`;
+      <div class="fine" title="Each January new load is connected up to the connection share of the limit, plus flexibility secured for the winter (tender and hydro). Some big requests are only on paper and withdraw.">Room for more in January: ${mw(t.freeMw, 1)}${t.securedMw > 0.05 ? `, with ${mw(t.securedMw, 1)} of flexibility` : ''}</div>${t.requests.length || t.connected.length ? `<button class="order cust" data-dso="walk:${t.id}" title="Walk into town and meet them: offer flexible agreements to those who wait, and make agreements firm once there is room"><b>Big customers</b><small>${[t.requests.length ? `${t.requests.length} waiting, ${mw(t.requests.reduce((n, q) => n + q.mw, 0), 1)}` : '', t.connected.some((q) => q.flexible) ? `${mw(t.flexibleMw, 1)} flexible` : ''].filter(Boolean).join(' · ') || `${t.connected.length} connected`}</small></button>` : ''}</div>`;
     const tr = s.tenders.filter((x) => x.market === 'local' && x.key === t.id).pop();
     const won = tr ? tr.offers.reduce((n, x) => n + x.wonMw, 0) : 0;
     const paid = tr && won > 0 ? tr.offers.reduce((n, x) => n + x.wonMw * x.bid * tr.ceilingKrPerMw, 0) / won : 0;
@@ -222,7 +239,11 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
         <div class="hrow"><span class="fine" title="It counts as room for new connections in January${h.raised ? '. The substation here stands above the spring floods' : ''}">Their station by the dam takes the evening peak all winter.</span>
         <button class="order${on ? ' risk' : ''}" data-dso="${key}" ${h.block ? 'disabled' : ''} title="${esc(tip)}"><b>${on ? `${money(cost)}? Again` : h.block ? 'Book hydro' : `Book ${h.mw} MW`}</b><small>${h.block ? esc(h.block) : `${money(cost)} · Nov to Mar`}</small></button></div></div>`;
     })() : '';
-    return `<div class="phead tp"><h2>${icon('town')}${esc(spec.name)}</h2>${steps}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Households and firms on the wires here">${Math.round(t.customers / 1000)}k customers</i>${chips}</span></div>${transformer}${queue}${flex}${hydro}`;
+    return { chips, transformer, queue, flex, hydro };
+  }
+  function townPane(s: Snapshot, g: DsoView, t: DsoTownView, steps: string): string {
+    const c = townCards(s, g, t);
+    return `<div class="phead tp"><h2>${icon('town')}${esc(townName(t.id))}</h2>${steps}<button class="x" data-act="home" title="Close (Esc)" aria-label="Close">${icon('x')}</button><span class="chips"><i title="Households and firms on the wires here">${Math.round(t.customers / 1000)}k customers</i>${c.chips}</span></div>${c.transformer}${c.queue}${c.flex}${c.hydro}`;
   }
 
   // ------------------------------------------------------------------ sheets
@@ -306,6 +327,20 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     else if (a.type === 'hydro' && t?.hydro?.booked) o.toast(`${mw(t.hydro.booked.mw)} of hydro booked for ${name}, November to March.`);
   };
   const api: DsoUi = {
+    click: onPane,
+    deck: (host) => { host.appendChild(deck); },
+    town: {
+      sites: (s, id) => { const t = s.grid?.towns.find((x) => x.id === id); return t ? bigSites(t) : []; },
+      name: (s, id, lot) => { const t = s.grid?.towns.find((x) => x.id === id); return t ? bigName(t, lot) : ''; },
+      waiting: (s, id) => s.grid?.towns.find((x) => x.id === id)?.queueMw ?? 0,
+      chips: (s, id) => { const g = s.grid; const t = g?.towns.find((x) => x.id === id); return g && t ? townCards(s, g, t).chips : ''; },
+      card: (s, id, lot) => {
+        const g = s.grid; const t = g?.towns.find((x) => x.id === id); if (!g || !t) return '';
+        if (!lot) return townOverview(s, t, capBar(t), townName(id));
+        if (lot.startsWith('big:')) return bigCard(s, g, t, lot);
+        const c = townCards(s, g, t); return `<div class="tvc-h">${icon('lensLoading', 'aico')}<div><h3>Substation</h3><span>${mw(t.limitMw)} transformer, yours</span></div></div>${c.transformer}${c.flex}${c.hydro}`;
+      },
+    },
     order(s) { const g = s.grid; if (!g) return s.towns.map((t) => t.id); return [...g.towns].sort((a, b) => b.outlook3 - a.outlook3 || a.id.localeCompare(b.id)).map((t) => t.id); },
     update(s) {
       snap = s; const g = s.grid; if (!g) return;

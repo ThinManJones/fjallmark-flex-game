@@ -587,7 +587,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
     // The clock runs on at its old speed once the last card is answered.
     else if (resumeSpeed && snap.dsoResult?.ok && !snap.grid!.cards.length) { speed = resumeSpeed; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); }
     map.setSnapshot(snap); renderTop(snap); addEvents(snap); renderHud(snap);
-    const now = performance.now(); if (snap.autoPaused || snap.dsoResult || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); }
+    const now = performance.now(); if (snap.autoPaused || snap.dsoResult || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); }
     dso.update(snap); return;
   }
   { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
@@ -602,11 +602,13 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
 };
 buildChrome();
 const pickTown = (id?: string): void => { map.selected = id; if (id) { if (paneHidden) setPane(false); map.focus(id, paneW()); } if (snap) { renderPanel(snap); towns.update(snap, id); } };
-const dso = createDsoUi({ send, select: pickTown, restart: () => $('restart').click(), toast, running: () => speed > 0 });
+const dso = createDsoUi({ send, select: (id) => { pickTown(id); if (id && townView.isOpen()) townView.open(id); }, walk: (id) => { map.selected = id; townView.open(id); }, repaint: () => { if (snap) townView.update(snap); }, restart: () => $('restart').click(), toast, running: () => speed > 0 });
 { const fsp = towns.update.bind(towns); towns.update = (s, sel) => { if (s.role === 'dso') dso.townList(s, sel); else fsp(s, sel); }; }
-const townView = createTownView({ onAct: (e) => onActRef?.(e), onClose: () => { if (snap) { renderPanel(snap); towns.update(snap, map.selected); } }, onTown: (id) => { map.selected = id; } });
-createGoHere($('map'), map, () => (map.selected && snap?.player.manual && snap.role !== 'dso' && !townView.isOpen() ? map.selected : undefined), (id) => townView.open(id));
-window.addEventListener('keydown', (e) => { if (e.key === 'Enter' && map.selected && !townView.isOpen() && snap?.player.manual && snap.role !== 'dso' && !(e.target as HTMLElement).closest('input, textarea, button, select') && !document.querySelector('#intro, .modal.open')) townView.open(map.selected); });
+const townView = createTownView({ onAct: (e) => onActRef?.(e), dso: { ...dso.town, order: dso.order, click: dso.click }, onOpen: () => dso.deck(document.getElementById('townview')!), onClose: () => { dso.deck($('map')); if (snap) { renderPanel(snap); towns.update(snap, map.selected); } }, onTown: (id) => { map.selected = id; } });
+/** Towns can be walked into in a game you run by hand: as either company. */
+const canWalk = (): boolean => !!snap && (snap.role === 'dso' ? !snap.grid?.bankrupt : snap.player.manual);
+createGoHere($('map'), map, () => (map.selected && canWalk() && !townView.isOpen() ? map.selected : undefined), (id) => townView.open(id));
+window.addEventListener('keydown', (e) => { if (e.key === 'Enter' && map.selected && !townView.isOpen() && canWalk() && !(e.target as HTMLElement).closest('input, textarea, button, select') && !document.querySelector('#intro, .modal.open')) townView.open(map.selected); });
 const tutorial = createTutorial({
   town: (id) => { if (paneHidden) setPane(false); map.selected = id; map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, id); } },
   enter: (id) => { map.selected = id; townView.open(id); },
