@@ -5,6 +5,7 @@ import * as G from '../sim/dsoData.ts';
 import { MATTERS } from '../sim/dsoMatters.ts';
 import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
 import type { DsoAction } from '../sim/dso.ts';
+import type { Spot } from '../sim/dsoVisits.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { $, esc, icon, MEDAL_ICONS, medalSvg, money as small, oddsBar } from './ui.ts';
 import { founderFace, storedFounder } from './founder.ts';
@@ -141,17 +142,18 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     if (kind === 'boost') { boostTown = a; open('boost'); return; }
     if (kind === 'trafo') { trafoTown = a; open('trafo'); return; }
     if (kind === 'walk') { o.walk(a); return; }
+    if (kind === 'look') { act({ type: 'look', id: Number(a), spot: v as Spot }); return; }
     if (kind === 'flex') { act({ type: 'offerFlex', id: Number(a) }); return; } if (kind === 'firm') { act({ type: 'makeFirm', id: Number(a) }); return; }
-    if (kind === 'tariff' || kind === 'rush' || kind === 'hydro') {
+    if (kind === 'tariff' || kind === 'rush' || kind === 'hydro' || kind === 'strike') {
       if (armed !== b.dataset.dso) { arm(b.dataset.dso!); repaint(); return; }
-      arm(''); act(kind === 'rush' ? { type: 'rush', town: a } : kind === 'hydro' ? { type: 'hydro', town: a } : { type: 'peakTariff', town: a }); return;
+      arm(''); act(kind === 'strike' ? { type: 'strike', id: Number(a) } : kind === 'rush' ? { type: 'rush', town: a } : kind === 'hydro' ? { type: 'hydro', town: a } : { type: 'peakTariff', town: a }); return;
     }
     const t = g.towns.find((x) => x.id === a);
     if (kind === 'tmw' && t) { act({ type: 'tender', town: a, mw: Math.max(0, t.tender.mw + Number(v)), ceiling: t.tender.ceiling }); return; }
     if (kind === 'tceil' && t) { const c = Math.min(1, Math.max(0.4, Math.round((t.tender.ceiling / LOCAL_MARKET.krPerMwSeason + Number(v)) * 10) / 10)); act({ type: 'tender', town: a, mw: t.tender.mw, ceiling: c * LOCAL_MARKET.krPerMwSeason }); return; }
   };
   $('panel').addEventListener('pointerdown', onPane); $('townpanel').addEventListener('pointerdown', onPane);
-  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="tariff"], [data-dso^="rush"], [data-dso^="hydro"]')) { arm(''); repaint(); } });
+  window.addEventListener('pointerdown', (e) => { if (armed && !(e.target as HTMLElement).closest('[data-dso^="tariff"], [data-dso^="rush"], [data-dso^="hydro"], [data-dso^="strike"]')) { arm(''); repaint(); } });
 
   // ------------------------------------------------------------------ decision cards
   const deck = document.createElement('div'); deck.id = 'd-cards'; $('map').appendChild(deck);
@@ -194,7 +196,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   // ------------------------------------------------------------------ the company pane and the town pane
   function companyPane(s: Snapshot, g: DsoView): string {
     const me = g.league.findIndex((r) => r.you) + 1; const boss = storedFounder();
-    const head = `<div class="phead"><div><h2><span class="fhead" title="${esc(`${boss.name}, managing director`)}">${founderFace(boss)}</span>${esc(g.name)}</h2><span class="chips">${g.bankrupt ? '<i class="bad">bankrupt</i>' : g.ranked ? `<button class="chip" data-dso="open:league" title="The regulator's league table">${icon('rivals')}${ord(me)} of ${g.league.length}</button>` : ''}<i title="Households and firms on your wires">${Math.round(g.customers / 1000)}k customers</i></span></div></div>`;
+    const head = `<div class="phead"><div><h2><span class="fhead" title="${esc(`${boss.name}, managing director${g.director ? `. ${G.DIRECTORS[g.director].label}: ${G.DIRECTORS[g.director].about}` : ''}`)}">${founderFace(boss)}</span>${esc(g.name)}</h2><span class="chips">${g.bankrupt ? '<i class="bad">bankrupt</i>' : g.ranked ? `<button class="chip" data-dso="open:league" title="The regulator's league table">${icon('rivals')}${ord(me)} of ${g.league.length}</button>` : ''}<i title="Households and firms on your wires">${Math.round(g.customers / 1000)}k customers</i></span></div></div>`;
     if (g.bankrupt) return head + '<div class="card"><div class="note warn">Bankrupt. Open the game menu and start a new game to try again.</div></div>';
     const share = g.debt / Math.max(1, g.debtLimit); const last = g.books[g.books.length - 1];
     const lendWarn = g.monthsOverLimit ? `<div class="tw neg">Over the limit: bankrupt after ${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit} more month${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit === 1 ? '' : 's'}</div>` : share > 0.92 ? '<div class="tw warnc">Close to the lenders\' limit</div>' : '';
@@ -231,7 +233,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const order = p ? '' : `<button class="order" data-dso="trafo:${t.id}" title="Refurbish it, or order a new one in the size you want"><b>Renew it</b><small class="${t.trafo.condition === 'worn' ? 'worn' : ''}">${trafoLine(t)}</small></button>`;
     const tariff = (() => {
       const key = `tariff:${t.id}`; const on = armed === key; const from = s.year + 1;
-      return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.peakTariffBlock ? 'disabled' : ''} title="${esc(`Charge homes and small firms more at the peak hour. Their peak here drops ${pct(G.PEAK_TARIFF.cut)} from January ${from}, which makes room for others. Meters and billing cost ${money(t.peakTariffCost)} once.`)}"><b>${on ? `${money(t.peakTariffCost)}? Again` : 'Peak tariff'}</b><small>${t.peakTariffBlock ? esc(t.peakTariffBlock) : `${money(t.peakTariffCost)} · −${pct(G.PEAK_TARIFF.cut)} peak`}</small></button>`;
+      return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${t.peakTariffBlock ? 'disabled' : ''} title="${esc(`Charge homes and small firms more at the peak hour. Their peak here drops ${pct(g.peakCut)} from January ${from}, which makes room for others. Meters and billing cost ${money(t.peakTariffCost)} once.`)}"><b>${on ? `${money(t.peakTariffCost)}? Again` : 'Peak tariff'}</b><small>${t.peakTariffBlock ? esc(t.peakTariffBlock) : `${money(t.peakTariffCost)} · −${pct(g.peakCut)} peak`}</small></button>`;
     })();
     const transformer = `<div class="card"><div class="ctitle"><span>${icon('lensLoading')}Transformer</span><b class="${load > 1 && !o.running() ? 'neg' : ''}">${o.running() ? `${mw(t.limitMw)} limit` : `${t.demandMw.toFixed(0)} of ${t.limitMw.toFixed(0)} MW now`}</b></div>
       ${capBar(t)}<div class="fine tline"><span>${t.wantedMw - t.promisedMw > 0.5 ? `Connected ${t.promisedMw.toFixed(0)} of ${mw(t.wantedMw)}` : `Connected ${mw(t.promisedMw)}`}</span><span title="Peak load against today's transformer, if everyone who has asked is connected. ${FORECAST}">${s.year}: <b class="${peakTone(t.wantedMw / t.limitMw)}">${pct(t.wantedMw / t.limitMw)}</b> · ${s.year + 3}: <b class="${peakTone(t.outlook3)}">${pct(t.outlook3)}</b></span></div>${proj}<div class="acts2">${p ? rush : order}${tariff}</div></div>`;
@@ -284,7 +286,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     return `<h2>${icon('handshake')}Big customers${one ? `, ${esc(townName(one.id))}` : ''}</h2>
       <p class="lede">A flexible agreement connects a customer at once, even without room. It is cut first when the transformer is overloaded. ${one ? `Here ${t1(one.flexibleMw)} of at most ${mw(one.flexLimitMw, 1)} may be on such terms.` : 'At most a quarter of each transformer may be on such terms.'} ${cut >= 0.5 ? `Cut so far this year: ${Math.round(cut)} MWh.` : 'Nobody has been cut this year.'}</p>
       ${rows.length ? `<table class="dtab cust"><tr>${one ? '' : '<th>Town</th>'}<th>Customer</th><th>Size</th><th>Terms</th><th>Since</th><th></th></tr>
-      ${rows.map(({ t, q, state, key, act: label, tip }) => `<tr>${one ? '' : `<td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td>`}<td>${esc(q.name)}</td><td>${mw(q.mw, 1)}</td><td class="${state === 'Waiting' ? 'warnc' : state === 'Flexible' ? 'pos' : ''}">${state}</td><td>${q.year}</td><td>${key ? `<button class="order" data-do="${key}:${q.id}" ${q.block ? 'disabled' : ''} title="${esc(tip)}"><b>${label}</b><small>${q.block ? esc(q.block) : `pays you ${money(q.fee)}`}</small></button>` : ''}</td></tr>`).join('')}</table>` : `<div class="fine">No big customers ${one ? 'here ' : ''}yet.</div>`}
+      ${rows.map(({ t, q, state, key, act: label, tip }) => `<tr>${one ? '' : `<td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td>`}<td>${esc(q.name)}</td><td>${mw(q.mw, 1)}</td><td class="${state === 'Waiting' ? 'warnc' : state === 'Flexible' ? 'pos' : ''}">${state}${q.look?.clues.length ? `<span class="srs" title="How serious it looks, from what you have seen">${oddsBar(q.look.serious)}</span>` : ''}</td><td>${q.year}</td><td>${key ? `<button class="order" data-do="${key}:${q.id}" ${q.block ? 'disabled' : ''} title="${esc(tip)}"><b>${label}</b><small>${q.block ? esc(q.block) : `pays you ${money(q.fee)}`}</small></button>` : ''}</td></tr>`).join('')}</table>` : `<div class="fine">No big customers ${one ? 'here ' : ''}yet.</div>`}
       ${one ? '<div class="fine"><button class="link" data-do="all">Show every town</button></div>' : ''}`;
   }
 
@@ -302,7 +304,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const part = (label: string, kr: number, tip: string) => `<div class="kv" title="${tip}"><span>${label}</span><b class="${kr < 0 ? 'neg' : ''}">${kr < 0 ? '−' : ''}${money(Math.abs(kr))}</b></div>`;
     const lobbyKey = 'lobby:1'; const pilotKey = 'pilot:1'; const maxed = g.flexReward >= G.FLEX_LOBBY.max - 1e-9;
     const lobby = `<button data-confirm="${lobbyKey}" class="${a === lobbyKey ? 'risk' : ''}" ${g.bankrupt || maxed ? 'disabled' : ''} title="Argue that flexibility deserves a reward: the cap then covers more than it costs. Each attempt costs more."><b>${a === lobbyKey ? `Spend ${money(g.lobbyCost)}? Press again` : 'Lobby for a flexibility reward'}</b><small>${maxed ? 'At the most the regulator will give' : `${money(g.lobbyCost)} · ${oddsBar(G.FLEX_LOBBY.chance)}`}</small></button>`;
-    const pilot = `<button data-confirm="${pilotKey}" class="${a === pilotKey ? 'risk' : ''}" ${g.pilotBlock ? 'disabled' : ''} title="Build a market platform and open local flexibility markets in every town now. Half of what you pay for flexibility is covered by an innovation grant until ${REFORMS.local.baseYear}."><b>${a === pilotKey ? `Build for ${money(G.PILOT.platformKr)}? Press again` : 'Open a pilot local market'}</b><small>${g.pilotBlock ? esc(g.pilotBlock) : `${money(G.PILOT.platformKr)} platform · ${pct(G.PILOT.grantShare)} grant`}</small></button>`;
+    const pilot = `<button data-confirm="${pilotKey}" class="${a === pilotKey ? 'risk' : ''}" ${g.pilotBlock ? 'disabled' : ''} title="Build a market platform and open local flexibility markets in every town now. Half of what you pay for flexibility is covered by an innovation grant until ${REFORMS.local.baseYear}."><b>${a === pilotKey ? `Build for ${money(g.pilotCost)}? Press again` : 'Open a pilot local market'}</b><small>${g.pilotBlock ? esc(g.pilotBlock) : `${money(g.pilotCost)} platform · ${pct(G.PILOT.grantShare)} grant`}</small></button>`;
     return `<h2>${icon('gavel')}Regulator</h2><p class="lede">You bill your customers exactly what the regulator allows each year. Building grid raises it; outages and cut load lower it.</p>
       <div class="dgrid"><section><h3>Allowed income ${s.year}</h3>
         ${part('Grid', c.grid, `A return of ${(g.wacc * 100).toFixed(1)}% on a grid value of ${money(g.rab)}, plus its wear. The return is set every four years.`)}${part('Running costs', c.opex, `Per customer, ${pct(G.GRID.efficiencyPerYear)} less each year until the return is set again`)}
@@ -326,7 +328,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   let lastTop = ''; let pausedAt = -1; let lastMonth = -1;
   /** What came of a decision, in words. */
   const said = (s: Snapshot, r: NonNullable<Snapshot['dsoResult']>): void => {
-    const a = r.action; if (!r.ok) { o.toast('That cannot be done now.', true); return; }
+    const a = r.action; if (a.type === 'look' && r.ok) return; if (!r.ok) { o.toast('That cannot be done now.', true); return; }
     const news = s.events.filter((e) => e.own).pop(); if (news) { o.toast(news.text, news.kind === 'loss', 6000); return; }
     if (a.type === 'answer') { const quiet: Record<string, string> = { queue: 'It joins the queue.', cut: 'Load is cut in turns until the cold lets go.', wait: 'Your own crews carry on.' }; if (quiet[a.choice]) o.toast(quiet[a.choice]); return; }
     const t = 'town' in a ? s.grid!.towns.find((x) => x.id === a.town) : undefined; const name = t ? townName(t.id) : '';
@@ -349,7 +351,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       card: (s, id, lot) => {
         const g = s.grid; const t = g?.towns.find((x) => x.id === id); if (!g || !t) return '';
         if (!lot) return townOverview(s, t, capBar(t), townName(id));
-        if (lot.startsWith('big:')) return bigCard(s, g, t, lot);
+        if (lot.startsWith('big:')) return bigCard(s, g, t, lot, armed);
         const c = townCards(s, g, t); return `<div class="tvc-h">${icon('lensLoading', 'aico')}<div><h3>Substation</h3><span>${mw(t.limitMw)}, built ${t.trafo.built}</span></div></div>${c.transformer}${c.flex}${c.hydro}`;
       },
     },

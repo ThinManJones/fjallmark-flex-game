@@ -4,6 +4,7 @@ import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns
 import * as G from '../src/sim/dsoData.ts';
 import { loanHistory } from '../src/sim/dsoYears.ts';
 import { breakRisk, conditionOf, sizeCost } from '../src/sim/dsoTrafo.ts';
+import { clueOf, SPOT_IDS } from '../src/sim/dsoVisits.ts';
 import { marketDepth } from '../src/sim/dsoMarket.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
@@ -349,4 +350,31 @@ test('dso: a game saved before transformers had an age gets one', () => {
   const a = newGridGame(3); until(a, 2016, 1); const { sim: b } = loadGame(saveGame(a)); const u = b.utility!;
   delete (u as Partial<typeof u>).trafo; b.towns[0].limitMw *= 1.3; upgradeUtility(u, b);
   assert.equal(Object.keys(u.trafo).length, 10); assert.ok(u.trafo[b.towns[0].spec.id].built >= 2012); b.step();
+});
+
+test('dso: you look into a waiting customer; the signs lean the right way, and striking off a serious one costs you', () => {
+  let good = [0, 0], n = [0, 0], struck = 0, wrong = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const sim = newGridGame(seed); until(sim, 2020, 11); const u = sim.utility!;
+    for (const q of u.requests) for (const s of SPOT_IDS) { const i = q.real ? 1 : 0; n[i]++; if (clueOf(sim.seed, q, s).good) good[i]++; }
+    for (const q of u.requests.filter((x) => x.status === 'waiting').slice(0, 3)) {
+      assert.ok(!dsoAct(sim, { type: 'strike', id: q.id }), 'look first');
+      assert.ok(dsoAct(sim, { type: 'look', id: q.id, spot: 'bank' })); assert.ok(!dsoAct(sim, { type: 'look', id: q.id, spot: 'bank' }), 'once each'); assert.ok(dsoAct(sim, { type: 'look', id: q.id, spot: 'others' }));
+      assert.ok(!dsoAct(sim, { type: 'look', id: q.id, spot: 'ground' }), 'two questions');
+      const v = dsoView(sim)!.towns.flatMap((t) => t.requests).find((x) => x.id === q.id)!.look!; assert.equal(v.clues.length, 2); assert.equal(v.left, 0); assert.ok(v.serious > 0 && v.serious <= 1); if (v.serious === 1) assert.ok(q.real, 'only a serious one waits this long');
+      const { debt } = u; const queued = queueMw(sim, u); assert.ok(dsoAct(sim, { type: 'strike', id: q.id }));
+      if (q.real) { wrong++; assert.equal(q.status, 'waiting'); assert.ok(u.debt > debt); assert.ok(!dsoAct(sim, { type: 'strike', id: q.id }), 'it has proved itself'); }
+      else { struck++; assert.equal(q.status, 'withdrawn'); assert.equal(u.debt, debt); assert.ok(queueMw(sim, u) < queued); }
+    }
+  }
+  assert.ok(good[1] / n[1] > good[0] / n[0] + 0.2, `${good} of ${n}`); assert.ok(struck && wrong);
+});
+
+test('dso: the director\'s background gives a steady edge', () => {
+  const run = (director?: G.DirectorPerk) => { const sim = newGridGame(3, director ? { director } : {}); until(sim, 2013, 1); return sim; };
+  const [plain, banker, lineman, pioneer, dealer] = [run(), run('banker'), run('lineman'), run('pioneer'), run('dealer')]; const v = (s: Simulation) => dsoView(s)!; const old = (s: Simulation) => v(s).towns[0];
+  assert.ok(v(banker).interestRate < v(plain).interestRate); assert.ok(banker.utility!.debt < plain.utility!.debt);
+  assert.ok(lineman.utility!.books[0].saidi < plain.utility!.books[0].saidi); assert.ok(old(lineman).trafo.refurbish.cost < old(plain).trafo.refurbish.cost);
+  assert.ok(old(pioneer).peakTariffCost < old(plain).peakTariffCost); assert.ok(v(pioneer).peakCut > v(plain).peakCut); assert.ok(v(pioneer).pilotCost < v(plain).pilotCost);
+  assert.equal(loadGame(saveGame(dealer)).sim.utility!.director, 'dealer'); assert.equal(v(plain).director, undefined);
 });
