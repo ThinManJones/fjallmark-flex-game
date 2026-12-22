@@ -12,6 +12,8 @@ export interface GridOperator {
   /** At the close of a year, after its overload hours are counted: the year a new transformer for this town is to be
    * ready (it is energised that January), or undefined to order none. Only asked while none is on order. */
   orderReinforcement(sim: Simulation, t: TownState): number | undefined;
+  /** How much larger the transformer energised in a town this January is than the old one (DSO.reinforceFactor when missing). */
+  reinforceFactor?(sim: Simulation, t: TownState): number;
   /** In October: MW of local flexibility to tender in this town for the coming winter, before conditional agreements
    * take their share; 0 for no tender. */
   tenderNeed(sim: Simulation, t: TownState): number;

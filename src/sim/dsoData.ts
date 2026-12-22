@@ -43,7 +43,20 @@ export const CREWS: Record<CrewLevel, { label: string; opex: number; outage: num
 
 /** A new transformer for a town: a fixed part and a part per MW added. Ready in January, leadYears after the year it is ordered. */
 export const REINFORCE = { fixedKr: 40_000_000, perMwKr: 4_000_000, leadYears: 3, factor: 1.3 };
-export const reinforceCost = (limitMw: number): number => REINFORCE.fixedKr + REINFORCE.perMwKr * limitMw * (REINFORCE.factor - 1);
+export const reinforceCost = (limitMw: number, factor = REINFORCE.factor): number => REINFORCE.fixedKr + REINFORCE.perMwKr * limitMw * (factor - 1);
+/** Transformers grow old. Up to `soundYears` of age one never breaks down by itself; after that the yearly chance climbs. A new one comes in
+ * three sizes: a like-for-like one is quick to get, a larger one takes as long as REINFORCE says. Refurbishing one takes years off its age, once. */
+export type TrafoSize = 'same' | 'mid' | 'big';
+export const TRAFO = {
+  builtYears: [1966, 1970, 1973, 1977, 1981, 1985, 1988, 1992, 1997, 2003],
+  soundYears: 35, riskPerYear: 0.01, maxRisk: 0.3, /** From this yearly chance it counts as worn out. */ wornFrom: 0.08, quietStartDays: 60,
+  /** By month (Jan..Dec): cold and load break them. */ monthWeight: [2, 1.8, 1.3, 0.8, 0.6, 0.6, 0.6, 0.6, 0.8, 1, 1.3, 1.6],
+  sizes: { same: { factor: 1, leadYears: 1 }, mid: { factor: REINFORCE.factor, leadYears: REINFORCE.leadYears }, big: { factor: 1.6, leadYears: REINFORCE.leadYears } } as Record<TrafoSize, { factor: number; leadYears: number }>,
+  sameFixedKr: 20_000_000, samePerMwKr: 400_000,
+  refurbishKrPerMw: 200_000, refurbishYears: 12,
+};
+/** A transformer that breaks down: hours before a hired one stands in, and with a repair on site instead; what each costs. After a repair it holds for a year at least. */
+export const BREAKDOWN = { hours: 4, repairHours: 12, repairKr: 10_000_000, hireKr: 18_000_000, soundDays: 365 };
 
 
 /** Outage minutes and the quality incentive. */
@@ -101,7 +114,7 @@ export const PEERS = {
   names: ['Västkustens Nät', 'Norrdalens Elnät', 'Sjöbygdens Energi', 'Kustbandets Nät', 'Älvdalsnätet'],
   /** Mean and spread of value created for the owners over the whole run (kr), average bill per customer (kr/yr),
    * minutes without power per customer and year, share of wanted load left waiting. */
-  value: [1_200_000_000, 120_000_000], bill: [2_390, 40], saidi: [115, 20], queue: [0.035, 0.015],
+  value: [1_070_000_000, 120_000_000], bill: [2_390, 40], saidi: [115, 20], queue: [0.035, 0.015],
   /** Points per dimension: 25 for the peer average plus this many for each spread better, within 0 to 50. */
   pointsPerSpread: 10,
 };
@@ -110,7 +123,7 @@ export const PEERS = {
 export const FLEX_COVERED_FROM = 2021;
 
 /** Decisions put to the player as cards; a card left unanswered takes its fallback when time runs out. */
-export const CARDS = { requestDays: 20, stormDays: 2, coldDays: 1, matterDays: 10 };
+export const CARDS = { requestDays: 20, stormDays: 2, coldDays: 1, matterDays: 10, breakdownDays: 2 };
 /** Everyday matters (dsoMatters.ts): days from the start to the first, and from one to the next, before and after `lateFrom`. */
 export const MATTER_PACE = { firstDays: [95, 125] as [number, number], gapDays: [85, 150] as [number, number], lateGapDays: [140, 230] as [number, number], lateFrom: 2017,
   /** Spare connections offered, MW. */ spareMw: [2, 5] as [number, number] };
@@ -149,7 +162,7 @@ export const FAVOUR_ODDS = 0.9;
 /** Storms shorter than this, in hours, ask for no decision. */
 export const STORM_CARD_HOURS = 6;
 /** Cold-snap overloads: buy emergency flexibility at a high price for a few days, or run the transformer hot and risk a failure. */
-export const COLD = { spotKrPerMwh: 9_000, days: 3, hotFailChance: 0.2, failHours: 16, repairKr: 15_000_000, quietDays: 20 };
+export const COLD = { spotKrPerMwh: 9_000, days: 3, /** For a sound one; an old one adds its yearly chance of breaking down. */ hotFailChance: 0.1, failHours: 16, repairKr: 15_000_000, quietDays: 20 };
 /** A bonus to homes and firms in a town that become flexible: each round brings forward this share of the transformer limit in small sites
  * (split by kind), which providers sign for free for a year. A second round costs more; after that everyone has been asked. */
 export const JOIN_BONUS = { shareOfLimit: 0.08, krPerMw: 400_000, dearer: 1.6, rounds: 2, freeMonths: 12, signsPerMonth: 3, mix: { heatpump: 0.4, ev: 0.35, freezer: 0.25 } };
@@ -173,7 +186,7 @@ export const RUSH = { share: 0.1 };
 /** Difficulty for the grid company. Medium is the game as designed; the other companies in the league live under the same regulator, so their value and bills move with it. */
 export interface Level { /** Debt at the start as a share of the grid's value (the limit stays). */ startDebt: number; /** Added to the regulator's allowed return, in every period. */ wacc: number; /** Multipliers on the queue penalty, and on the price of repairs, storms and extra crews. */ queue: number; events: number; /** The league's typical company: value created (kr) and bill (kr/yr). */ peerValue: number; peerBill: number; about: string }
 export const LEVELS: Record<Difficulty, Level> = {
-  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_600_000_000, peerBill: 2_480, about: 'A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.' },
+  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_480_000_000, peerBill: 2_480, about: 'A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.' },
   medium: { startDebt: GRID.startDebtShare, wacc: 0, queue: 1, events: 1, peerValue: PEERS.value[0], peerBill: PEERS.bill[0], about: 'The game as designed: building and buying flexibility at the right time pays off.' },
-  hard: { startDebt: 0.75, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 650_000_000, peerBill: 2_270, about: 'Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.' },
+  hard: { startDebt: 0.72, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 450_000_000, peerBill: 2_270, about: 'Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.' },
 };
