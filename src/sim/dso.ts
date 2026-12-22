@@ -65,6 +65,8 @@ export interface DsoYear {
   wantedMw: number;
   /** Highest total load of the year, MW (what the subscription to Riksnätet is measured against). */
   peakMw?: number;
+  /** The loan and the lenders' limit when the year closed, kr (missing in years closed by older versions). */
+  debt?: number; debtLimit?: number;
 }
 
 export interface UtilityState {
@@ -554,7 +556,7 @@ export const playerGrid: GridOperator = {
     spend(u, 'penalty', (y.queueMw ?? 0) * queueKr(u));
     // Bills are trued up to exactly what the regulator allows.
     const settle = y.allowed - y.tariffs; u.debt -= settle; y.tariffs += settle;
-    y.peakMw = u.peakMw; u.books.push(y);
+    y.peakMw = u.peakMw; y.debt = u.debt; y.debtLimit = debtLimit(u); u.books.push(y);
     u.minutes = 0; u.peakMw = 0;
     const next = sim.year + 1;
     u.cur = newYear(sim, next);

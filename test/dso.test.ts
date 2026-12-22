@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import * as G from '../src/sim/dsoData.ts';
+import { loanHistory } from '../src/sim/dsoYears.ts';
 import { loadGame, saveGame } from '../src/sim/save.ts';
 import type { Simulation } from '../src/sim/sim.ts';
 
@@ -296,4 +297,10 @@ test('dso: storms come in kinds with different ways out; double shifts wear the 
   const b = until2('neighbour'); const ub = b.sim.utility!; ub.favour = true; const cost = ub.cur.storms; const mb = ub.minutes;
   assert.ok(dsoAct(b.sim, { type: 'answer', id: b.card.id, choice: 'neighbour' })); assert.equal(ub.favour, undefined);
   assert.equal(ub.cur.storms > cost, ub.minutes < mb, 'a neighbour is paid only if its crews come');
+});
+
+test('dso: the loan of every year can be worked back from the books alone, as for years closed by older versions', () => {
+  const sim = newGridGame(5); const u = sim.utility!; dsoAct(sim, { type: 'reinforce', town: 'T05' }); until(sim, 2017, 5);
+  const real = loanHistory([...u.books, u.cur], u.debt); assert.equal(real[real.length - 1], u.debt); assert.deepEqual(real.slice(0, -1), u.books.map((y) => y.debt));
+  const old = [...u.books, u.cur].map((y) => ({ ...y, debt: undefined })); loanHistory(old, u.debt).forEach((v, i) => assert.ok(Math.abs(v - real[i]) < 1, `year ${2012 + i}: ${v} against ${real[i]}`));
 });

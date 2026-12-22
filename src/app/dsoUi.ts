@@ -11,6 +11,8 @@ import { founderFace, storedFounder } from './founder.ts';
 import { sheet, type Sheet } from './world.ts';
 import { bigCard, bigName, bigSites, townOverview } from './dsoTown.ts';
 import type { BigSite } from './townTypes.ts';
+import { booksSheet, type BooksPage } from './dsoBooks.ts';
+import { yearResult } from '../sim/dsoYears.ts';
 import './dso.css';
 
 /** What the close-up town view shows in this game. */
@@ -51,11 +53,6 @@ const CREW_ABOUT: Record<G.CrewLevel, string> = {
 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** Costs of a year, kr: running the grid, interest, storms and flexibility (new transformers are investments, not costs). */
-export const yearCosts = (y: DsoYear): number => y.opex + y.reinvest + y.interest + y.flex + y.storms + y.compensation + (y.penalty ?? 0);
-/** A year's result, kr. */
-export const yearResult = (y: DsoYear): number => y.tariffs + y.fees - yearCosts(y);
-
 /** Colour of a peak against the limit: red well past it, amber just past it. */
 const peakTone = (share: number): string => (share > 1.1 ? 'neg' : share > 1 ? 'warnc' : '');
 const FORECAST = 'Counts steady growth and everyone who has asked so far. New big customers come on top.';
@@ -94,7 +91,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     if (kind === 'lobby') act({ type: 'lobbyFlex' });
     else if (kind === 'pilot') act({ type: 'pilot' });
   });
-  const books = sheet('d-books', (s) => booksSheet(s), () => {});
+  let booksPage: BooksPage = 'charts';
+  const books = sheet('d-books', (s) => booksSheet(s, booksPage), (k) => { booksPage = k.slice(5) as BooksPage; });
   const league = sheet('d-league', (s) => leagueSheet(s), (k) => { if (k === 'restart') { league.close(); o.restart(); } });
   const sheets: Record<string, Sheet> = { network, company, regulator, books, league };
   const open = (k: string): void => { const sh = sheets[k]; if (!sh || !snap) return; for (const x of Object.values(sheets)) if (x !== sh) x.close(); sh.update(snap); sh.open(); };
@@ -292,16 +290,6 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
         <div class="kv tot"><span>Total</span><b>${money(g.expected)}</b></div></section>
       <section><h3>Flexibility</h3><p class="fine">${g.flexCovered ? `The cap covers what you pay for local flexibility${g.flexReward ? `, at ${pct(1 + g.flexReward)}` : ''}.` : `Until ${g.flexFrom} what you pay for flexibility comes out of your result. From ${g.flexFrom} the cap covers it${g.flexReward ? `, at ${pct(1 + g.flexReward)}` : ''}.`}</p>
         <div class="dacts">${lobby}${g.localOpen && !g.pilot ? '' : pilot}</div></section></div>`;
-  }
-
-  function booksSheet(s: Snapshot): string {
-    const g = s.grid!; const ys = s.finished ? g.books : [...g.books, g.cur];
-    const k = (kr: number) => (kr ? money(kr) : '–');
-    const row = (y: DsoYear, now: boolean) => `<tr class="${now ? 'now' : ''}"><td>${y.year}${now ? ' <small>so far</small>' : ''}</td><td>${money(y.tariffs + y.fees)}</td><td>${money(y.opex + y.reinvest)}</td><td>${money(y.interest)}</td><td>${k(y.storms + y.compensation)}</td><td>${k(y.flex)}</td><td class="${y.penalty ? 'neg' : ''}">${k(y.penalty ?? 0)}</td><td class="${yearResult(y) < 0 ? 'neg' : 'pos'}">${signed(yearResult(y))}</td><td>${k(y.capex)}</td><td>${now ? '–' : Math.round(y.saidi)}</td><td class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh ? y.shedMwh.toFixed(0) : '–'}</td><td>${y.queueMw.toFixed(1)}</td></tr>`;
-    return `<h2>${icon('finance')}Books</h2>
-      <table class="dtab books"><tr><th>Year</th><th title="Bills (what the regulator allowed) and connection fees">Income</th><th title="Crews, upkeep and replacing worn grid">Running</th><th>Interest</th><th title="Repairs and compensation">Storms</th><th title="Local flexibility bought">Flexibility</th><th title="The regulator's fine for load left waiting, paid in December">Penalty</th><th>Result</th><th title="Paid for new transformers, peak tariffs and the pilot">Building</th><th title="Minutes without power per customer">Minutes off</th><th title="Load cut, MWh">Cut</th><th title="Load waiting in January, MW">Queue</th></tr>
-      ${ys.map((y, i) => row(y, !s.finished && i === ys.length - 1)).join('')}</table>
-      <div class="duo dfoot"><div><small>Value created</small><b class="${g.created < 0 ? 'neg' : ''}">${signed(g.created)}</b></div><div><small>Loan</small><b>${money(g.debt)} of ${money(g.debtLimit)}</b></div></div>`;
   }
 
   function leagueSheet(s: Snapshot): string {
