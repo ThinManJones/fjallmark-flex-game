@@ -7,6 +7,7 @@ import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
 import type { DsoAction } from '../sim/dso.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { $, esc, icon, MEDAL_ICONS, medalSvg, money as small, oddsBar } from './ui.ts';
+import { founderFace, storedFounder } from './founder.ts';
 import { sheet, type Sheet } from './world.ts';
 import { bigCard, bigName, bigSites, townOverview } from './dsoTown.ts';
 import type { BigSite } from './townTypes.ts';
@@ -169,8 +170,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
 
   // ------------------------------------------------------------------ the company pane and the town pane
   function companyPane(s: Snapshot, g: DsoView): string {
-    const me = g.league.findIndex((r) => r.you) + 1;
-    const head = `<div class="phead"><div><h2>${icon('company')}${esc(g.name)}</h2><span class="chips">${g.bankrupt ? '<i class="bad">bankrupt</i>' : g.ranked ? `<button class="chip" data-dso="open:league" title="The regulator's league table">${icon('rivals')}${ord(me)} of ${g.league.length}</button>` : ''}<i title="Households and firms on your wires">${Math.round(g.customers / 1000)}k customers</i></span></div></div>`;
+    const me = g.league.findIndex((r) => r.you) + 1; const boss = storedFounder();
+    const head = `<div class="phead"><div><h2><span class="fhead" title="${esc(`${boss.name}, managing director`)}">${founderFace(boss)}</span>${esc(g.name)}</h2><span class="chips">${g.bankrupt ? '<i class="bad">bankrupt</i>' : g.ranked ? `<button class="chip" data-dso="open:league" title="The regulator's league table">${icon('rivals')}${ord(me)} of ${g.league.length}</button>` : ''}<i title="Households and firms on your wires">${Math.round(g.customers / 1000)}k customers</i></span></div></div>`;
     if (g.bankrupt) return head + '<div class="card"><div class="note warn">Bankrupt. Open the game menu and start a new game to try again.</div></div>';
     const share = g.debt / Math.max(1, g.debtLimit); const last = g.books[g.books.length - 1];
     const lendWarn = g.monthsOverLimit ? `<div class="tw neg">Over the limit: bankrupt after ${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit} more month${G.GRID.monthsOverLimitToBankrupt - g.monthsOverLimit === 1 ? '' : 's'}</div>` : share > 0.92 ? '<div class="tw warnc">Close to the lenders\' limit</div>' : '';
