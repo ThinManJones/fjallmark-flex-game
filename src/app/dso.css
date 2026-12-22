@@ -3,7 +3,7 @@
 /* Each role sees its own top bar. */
 body:not(.role-dso) #topbar .dso { display: none; }
 body.role-dso #topbar .stat.cash, body.role-dso #topbar .stat.mw, body.role-dso #topbar .nav > button:not(.dso) { display: none; }
-body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.role-dso #advisor, body.role-dso #dambadge, body.role-dso #menu #advisor-toggle, body.role-dso #menu #reports-btn, body.role-dso #menu #scores-btn, body.role-dso #guide-card, body.role-dso #guide-ring, body.role-dso #menu #guide-restart, body.role-dso #report, body.role-dso #summary { display: none !important; }
+body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.role-dso #advisor, body.role-dso #menu #advisor-toggle, body.role-dso #menu #reports-btn, body.role-dso #menu #scores-btn, body.role-dso #guide-card, body.role-dso #guide-ring, body.role-dso #menu #guide-restart, body.role-dso #report, body.role-dso #summary { display: none !important; }
 #topbar .stat.dso b { display: inline-block; min-width: 84px; }
 
 /* The switch in the game menu. */
@@ -78,7 +78,7 @@ body:not(.role-dso) #d-cards { display: none; }
 /* Each role has its own map views. */
 body.role-dso #lenses [data-l='value'], body:not(.role-dso) #lenses [data-l='queue'] { display: none; }
 .side .acts2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; } .side .acts2 button.order { margin-top: 0; width: 100%; }
-.side .card.hyd .hrow { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 4px; } .side .card.hyd .hrow .fine { margin: 0; } .side .card.hyd button.order { margin-top: 0; width: 100%; }
+.side .card.hyd .hrow { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 4px; } .side .card.hyd .hrow .fine { display: block; margin: 0; } .side .card.hyd button.order { margin-top: 0; width: 100%; }
 @media (max-height: 745px) { .town-row.d { padding: 4px 9px 4px; gap: 1px 8px; } }
 
 /* Big customers: the button in the town pane, and the actions in the sheet. */

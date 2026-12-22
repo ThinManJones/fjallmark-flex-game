@@ -719,6 +719,8 @@ export interface DsoTownView {
   promisedMw: number; designMw: number; wantedMw: number;
   /** How far the wanted peak will be past the limit in three years (1 = at the limit). */
   outlook3: number;
+  /** The same for this winter (January to March) or the next one, before any hydro. */
+  winterPeak: number;
   /** What the January connection rule allows here: the limit times the connection share, plus secured flexibility. MW. */
   roomMw: number; securedMw: number; /** What is left of it for those who wait (flexible agreements take none), MW. */ freeMw: number;
   /** Waiting: steady growth not yet connected, and the big requests. */
@@ -779,7 +781,7 @@ export function dsoView(sim: Simulation): DsoView | undefined {
     const id = t.spec.id; const p = u.projects.find((x) => x.town === id);
     return {
       id, limitMw: t.limitMw, demandMw: t.demandMw, promisedMw: promisedMw(u, id), designMw: designPeak(sim, u, t), wantedMw: wantedMw(t, sim.year, u),
-      outlook3: townOutlook(sim, u, t, 3), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), freeMw: Math.max(0, t.limitMw * u.connectShare + (u.secured[id] ?? 0) - firmMw(u, id)), securedMw: u.secured[id] ?? 0,
+      outlook3: townOutlook(sim, u, t, 3), winterPeak: townOutlook(sim, u, t, sim.month <= 2 ? 0 : 1), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), freeMw: Math.max(0, t.limitMw * u.connectShare + (u.secured[id] ?? 0) - firmMw(u, id)), securedMw: u.secured[id] ?? 0,
       queueMw: townQueue(sim, u, t), organicWaitMw: Math.max(0, organicMw(t, sim.year, u) - (u.organic[id] ?? 0)),
       requests: waiting(u, id).sort((a, b) => a.year - b.year).map(named(t)), connected: connectedReqs(u, id).map(named(t)), flexLimitMw: G.FLEX_AGREEMENT.maxShareOfLimit * t.limitMw,
       tender: u.tender[id] ?? { mw: 0, ceiling: D.LOCAL_MARKET.krPerMwSeason },

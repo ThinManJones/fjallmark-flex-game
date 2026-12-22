@@ -5,6 +5,7 @@ import { PAINT } from './terrain.ts';
 import { loadTerrain } from './terrainLoad.ts';
 import { Ambient, type Roof } from './ambient.ts';
 import type { Snapshot } from './protocol.ts';
+import { hydroState, nearDam } from './dsoHydro.ts';
 
 export type Lens = 'loading' | 'price' | 'potential' | 'contracts' | 'value' | 'queue';
 export const COMPANY_COLORS: Record<string, number> = { player: 0xffb020, fjordflex: 0x2fa8ff, voltbjorn: 0xd05cff, kilowatt: 0x3ddc97, nordvolt: 0xff6b5c, hemkraft: 0xff8fd0, bryggan: 0xb4e05a };
@@ -285,6 +286,15 @@ export class MapView {
       this.powerLine(a, b, c, lens === 'loading' ? 1 : 0.75, 2, false);
       if (lens === 'loading') this.flow(a, b, r, 0xfff6dd, 2);
     }
+    // The grid company's game: the rivers from the dam to the towns its stations can help. Dotted while on offer, whole once booked.
+    if (s.grid) nearDam(s.grid).forEach((t, i) => {
+      const a = BACKBONE.source, b = POS[t.id]; const st = hydroState(t, s); const bend = (i % 2 ? -1 : 1) * 0.12; const cx = (a.x + b.x) / 2 - (b.y - a.y) * bend, cy = (a.y + b.y) / 2 + (b.x - a.x) * bend;
+      const at = (f: number) => ({ x: (1 - f) ** 2 * a.x + 2 * f * (1 - f) * cx + f * f * b.x, y: (1 - f) ** 2 * a.y + 2 * f * (1 - f) * cy + f * f * b.y });
+      const steps = Math.max(8, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 13)); const whole = st === 'booked' || st === 'running'; const alpha = st === 'closed' ? 0.45 : 0.95;
+      if (whole) { g.moveTo(a.x, a.y).quadraticCurveTo(cx, cy, b.x, b.y).stroke({ width: 7, color: 0x0d2530, alpha: 0.6 }); g.moveTo(a.x, a.y).quadraticCurveTo(cx, cy, b.x, b.y).stroke({ width: 3.5, color: 0x7cc4ea, alpha }); }
+      else for (let j = 1; j < steps; j++) { const p = at(j / steps); g.circle(p.x, p.y, 3.6).fill({ color: 0x0d2530, alpha: alpha * 0.6 }); g.circle(p.x, p.y, 2.3).fill({ color: 0x7cc4ea, alpha }); }
+      n.circle(b.x, b.y, this.radius(TOWNS.find((x) => x.id === t.id)!.peakMw) + 6).stroke({ width: 2, color: 0x7cc4ea, alpha });
+    });
     // Source and hubs.
     // Hydro source: a reservoir held by a dam wall.
     const src = BACKBONE.source;
