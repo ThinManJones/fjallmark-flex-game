@@ -14,7 +14,7 @@ export interface TownBoost { rounds: number; sites: Partial<Record<Small, number
 
 export const joinMw = (t: TownState): number => G.JOIN_BONUS.shareOfLimit * t.limitMw;
 /** The next round's price: later rounds have to persuade those who said no. */
-export const joinCost = (u: UtilityState, t: TownState): number => Math.round((joinMw(t) * G.JOIN_BONUS.krPerMw * G.JOIN_BONUS.dearer ** (u.boost[t.spec.id]?.rounds ?? 0)) / 10_000) * 10_000;
+export const joinCost = (u: UtilityState, t: TownState): number => Math.round((joinMw(t) * G.JOIN_BONUS.krPerMw * G.JOIN_BONUS.dearer ** (u.boost[t.spec.id]?.rounds ?? 0) * (u.director ? G.DIRECTORS[u.director].flexPrice ?? 1 : 1)) / 10_000) * 10_000;
 /** The coming winter, or the one that is running, by the year it starts in. */
 const winterOf = (sim: Simulation): number => (sim.month <= 2 ? sim.year - 1 : sim.year);
 export const bonusOn = (sim: Simulation, u: UtilityState, town: string): boolean => (u.boost[town]?.bonusTo ?? 0) >= winterOf(sim);

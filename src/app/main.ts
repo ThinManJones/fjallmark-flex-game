@@ -257,7 +257,7 @@ let toastTimer = 0; let toastPlacer = 0;
 /** Centres a toast on the open part of the map, beside the legend where there is room for it; over a sheet it is centred on the screen. */
 function placeToast(t: HTMLElement): void {
   const m = $('map').getBoundingClientRect(); const lg = $('legend').offsetWidth + 24; let left = m.left + (map.selected ? paneW() : 0) + 12; let right = m.right - 12; let wide = false;
-  if (document.querySelector('.modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #qualgame.open, #townview.open')) { left = 24; right = innerWidth - 24; }
+  if (document.querySelector('.modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #qualgame.open, #townview.open')) { left = 24; const card = document.querySelector('.modal.open') ? null : document.querySelector('#townview.open .tv-card'); right = (card ? card.getBoundingClientRect().left : innerWidth) - 24; }
   else if (right - left - lg >= 360) left += lg; else wide = true;
   document.body.classList.toggle('toast-wide', wide); t.style.left = `${(left + right) / 2}px`; t.style.maxWidth = `${Math.min(620, right - left)}px`;
   // Advice and the guided steps sit in the same corner: the toast goes above them, never over them.
@@ -349,7 +349,7 @@ function paintButtons(): void {
   const L = LENSES.find((l) => l[0] === map.lens)!;
   $('legend').innerHTML = `<b>${L[1]}</b><div>${dsoGame && L[0] === 'price' ? 'Wholesale price in each zone, and towns where you are buying local flexibility.' : L[2]}</div><div class="ramp" style="background:${L[3]}"></div><div class="ends"><span>${dsoGame ? L[4][0].replace('you', 'Norrsken') : L[4][0]}</span><span>${L[4][1]}</span></div>`;
 }
-function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName, difficulty, mapSeed: MAP_SEED, keep: started, ...(founder && role === 'fsp' ? { founder } : {}), ...(role === 'dso' ? { role } : {}) }); send({ type: 'speed', hoursPerSecond: speed }); }
+function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined; send({ type: 'start', seed, strategy, name: companyName, difficulty, mapSeed: MAP_SEED, keep: started, ...(founder ? { founder } : {}), ...(role === 'dso' ? { role } : {}) }); send({ type: 'speed', hoursPerSecond: speed }); }
 
 function renderTop(s: Snapshot): void {
   const me = s.companies[0];
@@ -657,12 +657,11 @@ function intro(): void {
   const roleBtn = (r: Role, ic: string, h: string, p: string) => `<button type="button" role="radio" data-role="${r}" class="rolep"><span class="medal">${icon(ic)}</span><span><b>${h}</b><small>${p}</small></span></button>`;
   const roles = `<div class="roles" role="radiogroup" aria-label="Who you run">${roleBtn('fsp', 'bolt', 'A flexibility company', `Start small, sign customers whose demand can bend, and sell that where the grid needs it most.`)}${roleBtn('dso', 'lensLoading', 'The grid company', `Take over the wires under all ten towns, connect everyone who asks, and keep the lights on.`)}</div>`;
   const story = `<p class="story">It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, and have until ${END_YEAR} to make it the most valuable in the region.</p>`;
-  const judged = (ic: string, h: string, tip: string) => `<div class="perk" title="${tip}">${icon(ic)}<b>${h}</b></div>`;
   // One frame for both companies: the choice and the way in span the card, the game's settings stand left and you right.
   el.innerHTML = `<div class="sheet${saved ? ' returning' : ''}"><div class="ihead"><small>An electricity tycoon, ${START_YEAR} to ${END_YEAR}</small><h1>Fjällmark</h1></div>
     ${canDso ? roles : story}
     <div class="isteps p-fsp">${step('town', 'Find strained towns', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</div>
-    <div class="isteps p-dso">${step('bolt', 'Connect the region', 'Every January new load is connected up to what your transformers allow. The rest waits in the queue.')}${step('lensLoading', 'Build or buy flexibility', 'A new transformer takes years and much money. Flexible agreements help from the start, and local markets open around 2019.')}${step('gavel', 'Live within the cap', 'The regulator caps what you may bill. Bankruptcy is the only way to lose.')}</div>
+    <div class="isteps p-dso">${step('bolt', 'Connect the region', 'Every January new load is connected up to what your transformers allow. The rest waits in the queue.')}${step('lensLoading', 'Build or buy flexibility', 'A new transformer takes years and much money. Flexible agreements help from the start, and local markets open around 2019.')}${step('gavel', 'Live within the cap', 'The regulator caps what you may bill, and ranks you against five other grid companies on value created, bills, outages and the queue. Three months with more debt than the lenders allow, and you are bankrupt.')}</div>
     <div class="icols"><div class="ileft">
     <div class="level" role="radiogroup" aria-label="Difficulty"><span class="cap">Difficulty</span><div class="medals">${DIFFICULTIES.map((d) => `<button type="button" role="radio" data-level="${d}" aria-checked="${d === difficulty}" class="pickm${d === difficulty ? ' on' : ''}" title="${about(d, pick === 'dso')}"><span class="medal">${medalSvg(MEDAL_ICONS[d])}</span><b>${DIFFICULTY[d].label}</b></button>`).join('')}</div>
       <div class="terms" id="intro-terms">${terms(difficulty, pick === 'dso')}</div></div>
@@ -671,7 +670,6 @@ function intro(): void {
     </div><div class="iright">
     <label class="name"><span class="cap">Name your company</span><input id="intro-name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${esc(idea)}" value="${esc(lastName())}"></label>
     ${fp.html}
-    <div class="bg p-dso"><span class="cap">What you are judged on</span><div class="perks">${judged('coin', 'Value created', 'What the company is worth to its owners, against the day you took over.')}${judged('finance', 'Bills', 'What an average customer pays you in a year.')}${judged('wind', 'Outages', 'Minutes without power per customer and year.')}${judged('clock', 'The queue', 'The share of wanted load left waiting to connect.')}</div><em class="fabout">The regulator ranks you against five other grid companies. The lenders watch too: three months with more debt than ${Math.round(GRID.debtLimitShare * 100)}% of the grid's value, and you are bankrupt.</em></div>
     </div></div>
     <div class="ifoot">${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map…</span></div>'}
     <div class="igo">${saved ? `<button id="intro-continue" class="continue" title="Saved ${savedAgo(saved.at)}"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${saved.meta.role === 'dso' ? 'grid company' : `${money(saved.meta.cash)} in the bank`} · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button>` : ''}<button id="intro-go" class="${saved ? 'second' : ''}"></button></div>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div></div>`;

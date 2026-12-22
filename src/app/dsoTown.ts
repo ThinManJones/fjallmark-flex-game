@@ -3,10 +3,12 @@
 import * as G from '../sim/dsoData.ts';
 import type { DsoCustomer, DsoTownView, DsoView } from '../sim/dso.ts';
 import { LAST, STAFF_MEN, STAFF_WOMEN } from '../sim/prospects.ts';
+import { SPOT_IDS, SPOTS } from '../sim/dsoVisits.ts';
 import { portrait } from './portrait.ts';
 import type { Snapshot } from './protocol.ts';
 import type { BigSite } from './townTypes.ts';
-import { esc, icon, money } from './ui.ts';
+import { esc, icon, money, oddsBar } from './ui.ts';
+import './dsoVisits.css';
 
 const ICON: Record<string, string> = { 'Data centre': 'server', 'Truck charging hub': 'ev', 'Bus depot': 'ev', 'Ferry charger': 'ev', 'Cold store': 'freezer', 'District heating boiler': 'heatpump', 'Heat pump plant': 'heatpump', 'Greenhouse park': 'temp', 'Fish farm': 'drop' };
 const iconOf = (name: string): string => ICON[name] ?? 'industry';
@@ -46,7 +48,7 @@ export function townOverview(s: Snapshot, t: DsoTownView, capBar: string, name: 
 }
 
 /** One big customer: who runs it, its terms, and the next step you can take. */
-export function bigCard(s: Snapshot, g: DsoView, t: DsoTownView, lot: string): string {
+export function bigCard(s: Snapshot, g: DsoView, t: DsoTownView, lot: string, armed = ''): string {
   const hit = find(t, lot); if (!hit) return '<div class="fine">They have given up and taken down the sign.</div>';
   const { q, phase } = hit; const who = contactOf(q); const wait = phase === 'waiting'; const years = s.year - q.year;
   const say = pick(wait && years >= 2 ? SAYS.long : SAYS[phase !== 'running' ? phase : q.flexible ? 'flexible' : 'firm'], q.id * 5 + q.year);
@@ -55,8 +57,22 @@ export function bigCard(s: Snapshot, g: DsoView, t: DsoTownView, lot: string): s
     : q.flexible ? { key: `firm:${q.id}`, label: 'Make it firm', tip: 'It pays the rest of the fee, counts against the transformer like everyone else, and is no longer cut first.' } : undefined;
   return `<div class="tvc-h">${icon(iconOf(q.name), 'aico')}<div><h3>${esc(q.name)}</h3><span>${mw1(q.mw)} · ${wait ? 'waiting to connect' : `${q.flexible ? 'on a flexible agreement' : 'firmly connected'}${phase === 'building' ? ', still building' : ''}`}</span></div></div>
     <div class="who">${portrait(who.name)}<div class="say"><div class="nm"><b>${esc(who.name)}</b><span>${who.role}</span></div><q>${esc(say)}</q></div></div>
-    <div class="kv"><span>${wait ? 'Asked in' : 'Connected in'}</span><b>${q.year}</b>${wait ? `<span title="Every December the regulator fines you for load left waiting">Fine while it waits</span><b class="neg">${money(fine)} a year</b><span title="Each January new load is connected as long as there is room for it">Room for more in January</span><b>${mw1(t.freeMw)}</b>` : `<span>On cold evenings</span><b>${q.flexible ? 'cut first' : 'never cut first'}</b>`}
+    <div class="kv"><span>${wait ? 'Asked in' : 'Connected in'}</span><b>${q.year}</b>${wait ? `<span title="Every December the regulator fines you for load left waiting">Fine while it waits</span><b class="neg">${money(fine)} a year</b><span title="Each January new load is connected as long as there is room for it">Room for more in January</span><b>${mw1(t.freeMw)}</b>${t.project ? `<span>New transformer</span><b>January ${t.project.readyYear}</b>` : ''}` : `<span>On cold evenings</span><b>${q.flexible ? 'cut first' : 'never cut first'}</b>`}
       ${wait || q.flexible ? `<span title="At most a quarter of a transformer may be on such terms">Flexible in town</span><b>${t.flexibleMw.toFixed(1)} of ${mw1(t.flexLimitMw)}</b>` : ''}</div>
-    ${act ? `<button class="order wide" data-dso="${act.key}" ${q.block ? 'disabled' : ''} title="${esc(act.tip)}"><b>${act.label}</b><small>${q.block ? esc(q.block) : `pays you ${money(q.fee)}`}</small></button>` : ''}
-    ${wait ? `<div class="tvs">${t.project ? `A new transformer is on its way, ready in January ${t.project.readyYear}.` : 'A new transformer or flexibility for the winter makes room too: see the substation.'}</div>` : ''}`;
+    ${wait && q.look ? lookInto(q, q.look) : ''}
+    <div class="tvduo">${act ? `<button class="order" data-dso="${act.key}" ${q.block ? 'disabled' : ''} title="${esc(act.tip)}"><b>${act.label}</b><small>${q.block ? esc(q.block) : `pays you ${money(q.fee)}`}</small></button>` : ''}${wait && q.look ? strike(q, q.look, armed) : ''}</div>`;
+}
+
+type Look = NonNullable<DsoCustomer['look']>;
+/** Is it serious? Six things to ask about, a few of them at most, and what you have seen so far. The rows are always there, so nothing moves when a sign comes in. */
+function lookInto(q: DsoCustomer, l: Look): string {
+  const seen = new Map(l.clues.map((c) => [c.spot, c])); const rows = Math.max(2, l.clues.length + l.left);
+  return `<div class="look"><h4>Is it serious?<em>${l.left ? `${l.left} question${l.left === 1 ? '' : 's'} left` : 'No more questions'}</em></h4>
+    <div class="spots">${SPOT_IDS.map((k) => { const c = seen.get(k); return `<button class="spot${c ? (c.good ? ' good' : ' bad') : ''}" data-dso="look:${q.id}:${k}" ${c || !l.left ? 'disabled' : ''} title="${esc(SPOTS[k].about)}">${icon(SPOTS[k].icon)}<b>${SPOTS[k].label}</b></button>`; }).join('')}</div>
+    <div class="clues">${Array.from({ length: rows }, (_, i) => { const c = l.clues[i]; return `<p class="${c ? (c.good ? 'good' : 'bad') : 'none'}">${c ? esc(c.text) : ''}</p>`; }).join('')}</div>
+    <div class="srow" title="From the signs you have seen, and the years it has waited: a project on paper gives up in the end. A little more than half of those who ask are serious."><span>${l.proven ? 'It has proved itself' : 'How serious it looks'}</span>${oddsBar(l.serious)}</div></div>`;
+}
+function strike(q: DsoCustomer, l: Look, armed: string): string {
+  const key = `strike:${q.id}`; const on = armed === key;
+  return `<button class="order${on ? ' risk' : ''}" data-dso="${key}" ${l.strikeBlock ? 'disabled' : ''} title="${esc(`Take it off the queue as only on paper: no more fines for it, and the forecast is smaller. If it is serious it appeals, keeps its place, and you are fined ${money(l.fine)}.`)}"><b>${on ? 'Sure? Again' : 'Strike it off'}</b><small>${l.strikeBlock ? esc(l.strikeBlock) : `${money(l.fine)} if wrong`}</small></button>`;
 }

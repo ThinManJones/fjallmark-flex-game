@@ -1,6 +1,7 @@
 // World and balance data for the MVP region. Money is in kronor (kr).
 // Values marked WIKI are anchored in flex-wiki (flexnavet.se); the rest are design assumptions.
 
+import type { DirectorPerk } from './dsoData.ts';
 export type AssetType = 'industry' | 'freezer' | 'heatpump' | 'ev' | 'battery';
 export const ASSET_TYPES: AssetType[] = ['industry', 'freezer', 'heatpump', 'ev', 'battery'];
 
@@ -483,7 +484,7 @@ export const PERKS: Record<Perk, { label: string; about: string; close?: number;
 };
 export const PERK_IDS = Object.keys(PERKS) as Perk[];
 /** Who runs the hand-run company: shown on the title card, in the town view and to rivals. */
-export interface Founder { name: string; face: number; woman: boolean; perk: Perk }
+export interface Founder { name: string; face: number; woman: boolean; perk: Perk; /** Their background when they run the grid company instead. */ grid?: DirectorPerk }
 
 export const TEAM = {
   /** Candidates on offer at a time; the list is renewed every month. */
