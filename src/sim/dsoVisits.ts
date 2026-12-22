@@ -2,6 +2,7 @@
 // Signs lean the right way but are never certain, and they are fixed for each customer, so looking again changes nothing.
 import * as G from './dsoData.ts';
 import type { BigRequest, UtilityState } from './dso.ts';
+import { GRID_TECH_EFFECT } from './dsoResearch.ts';
 import { Rng } from './rng.ts';
 
 export type Spot = 'ground' | 'office' | 'neighbour' | 'bank' | 'council' | 'others';
@@ -26,7 +27,8 @@ const PAPER_LEFT = [1, 1, 5 / 6, 1 / 2, 1 / 6];
 /** How likely it is that a customer is serious, from what has been seen so far and the years it has waited. */
 export function seriousness(seed: number, q: BigRequest, year: number): number {
   const left = PAPER_LEFT[Math.max(0, year - q.year)] ?? 0; if (q.proven || !left) return 1;
-  const odds = (q.looks ?? []).reduce((o, s) => { const S = SPOTS[s]; return o * (clueOf(seed, q, s).good ? S.real / S.paper : (1 - S.real) / (1 - S.paper)); }, G.REQUESTS.realShare / (1 - G.REQUESTS.realShare) / left);
+  const share = q.mapped ? GRID_TECH_EFFECT.realShare : G.REQUESTS.realShare;
+  const odds = (q.looks ?? []).reduce((o, s) => { const S = SPOTS[s]; return o * (clueOf(seed, q, s).good ? S.real / S.paper : (1 - S.real) / (1 - S.paper)); }, share / (1 - share) / left);
   return odds / (1 + odds);
 }
 export const looksFor = (u: UtilityState): number => G.VISIT.looks + (u.director ? G.DIRECTORS[u.director].looks ?? 0 : 0);

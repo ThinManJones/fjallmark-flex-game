@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
+import { GRID_TECH } from '../src/sim/dsoResearch.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loanHistory } from '../src/sim/dsoYears.ts';
 import { breakRisk, conditionOf, sizeCost } from '../src/sim/dsoTrafo.ts';
@@ -377,4 +378,30 @@ test('dso: the director\'s background gives a steady edge', () => {
   assert.ok(lineman.utility!.books[0].saidi < plain.utility!.books[0].saidi); assert.ok(old(lineman).trafo.refurbish.cost < old(plain).trafo.refurbish.cost);
   assert.ok(old(pioneer).peakTariffCost < old(plain).peakTariffCost); assert.ok(v(pioneer).peakCut > v(plain).peakCut); assert.ok(v(pioneer).pilotCost < v(plain).pilotCost);
   assert.equal(loadGame(saveGame(dealer)).sim.utility!.director, 'dealer'); assert.equal(v(plain).director, undefined);
+});
+
+test('dso: drawing up a flexible agreement costs the same for a serious customer and one on paper', () => {
+  let real = 0, paper = 0;
+  for (let seed = 1; seed <= 8 && !(real && paper); seed++) {
+    const sim = newGridGame(seed); until(sim, 2018, 3); const u = sim.utility!;
+    for (const q of u.requests.filter((x) => x.status === 'waiting')) {
+      const { opex } = u.cur; if (!dsoAct(sim, { type: 'offerFlex', id: q.id })) continue;
+      assert.equal(u.cur.opex - opex, G.FLEX_AGREEMENT.drawUpKr); if (q.real) real++; else { paper++; assert.equal(q.status, 'withdrawn'); }
+    }
+  }
+  assert.ok(real && paper);
+});
+
+test('dso: research runs one project at a time, follows its chains, and changes how the grid works', () => {
+  const sim = newGridGame(3); const plain = newGridGame(3); const u = sim.utility!; until(sim, 2012, 1); until(plain, 2012, 1);
+  assert.ok(!dsoAct(sim, { type: 'research', id: 'selfheal' }), 'not yet'); assert.ok(!dsoAct(sim, { type: 'research', id: 'model' }), 'from 2013');
+  const { debt } = u; assert.ok(dsoAct(sim, { type: 'research', id: 'sensors' })); assert.equal(u.debt - debt, GRID_TECH.sensors.cost); assert.ok(!dsoAct(sim, { type: 'research', id: 'switches' }), 'one at a time');
+  const saved = loadGame(saveGame(sim)).sim.utility!; assert.deepEqual(saved.research, u.research);
+  until(sim, 2013, 1); until(plain, 2013, 1); assert.deepEqual(u.research!.done, ['sensors']);
+  const risk = (s: Simulation) => dsoView(s)!.towns.reduce((n, t) => n + t.trafo.risk, 0); assert.ok(risk(sim) < risk(plain) * 0.7);
+  // In use from here on: more load on every transformer, a larger one a year sooner, and more on flexible agreements.
+  const t = sim.towns[0]; const limit = t.limitMw; const view = dsoView(sim)!.towns[0]; const mid = view.trafo.sizes.find((x) => x.size === 'mid')!.readyYear;
+  u.research = { done: ['sensors', 'model', 'map', 'control'], active: { id: 'rating', startHour: sim.hour, readyHour: sim.hour + 24 } }; until(sim, 2013, 2);
+  assert.ok(Math.abs(t.limitMw / limit - 1.05) < 1e-9); const v = dsoView(sim)!; assert.equal(v.towns[0].trafo.sizes.find((x) => x.size === 'mid')!.readyYear, mid - 1); assert.equal(v.flexShare, 0.4);
+  assert.ok(dsoAct(sim, { type: 'reinforce', town: t.spec.id })); assert.equal(t.reinforceYear, mid - 1);
 });

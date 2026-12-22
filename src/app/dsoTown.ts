@@ -47,20 +47,24 @@ export function townOverview(s: Snapshot, t: DsoTownView, capBar: string, name: 
     ${all.length ? '' : '<div class="fine">No factory, depot or data centre has asked for power here yet. When one does, it stakes out its field at the edge of town.</div>'}${all.length > shown.length ? `<div class="fine">And ${all.length - shown.length} more.</div>` : ''}`;
 }
 
+const drawUp = `${G.FLEX_AGREEMENT.drawUpKr / 1e6} Mkr`;
+/** What a flexible agreement means, and what its button says about the money. */
+export const flexTip = (): string => `Connect it now and take half the fee. It is the first to be cut on overloaded evenings, for ${G.FLEX_AGREEMENT.cutKrPerMwh.toLocaleString('en')} kr per MWh. Drawing up the agreement costs ${drawUp}, also if the customer turns out to be only on paper and withdraws.`;
+export const feeLine = (q: DsoCustomer, flex: boolean): string => (flex ? `costs ${G.FLEX_AGREEMENT.drawUpKr / 1e6}, pays ${money(q.fee)}` : `pays you ${money(q.fee)}`);
 /** One big customer: who runs it, its terms, and the next step you can take. */
 export function bigCard(s: Snapshot, g: DsoView, t: DsoTownView, lot: string, armed = ''): string {
   const hit = find(t, lot); if (!hit) return '<div class="fine">They have given up and taken down the sign.</div>';
   const { q, phase } = hit; const who = contactOf(q); const wait = phase === 'waiting'; const years = s.year - q.year;
   const say = pick(wait && years >= 2 ? SAYS.long : SAYS[phase !== 'running' ? phase : q.flexible ? 'flexible' : 'firm'], q.id * 5 + q.year);
   const fine = q.mw * G.QUEUE_PENALTY.krPerMwYear * G.LEVELS[g.level].queue;
-  const act = wait ? { key: `flex:${q.id}`, label: 'Flexible agreement', tip: `Connect it now and take half the fee. It is the first to be cut on overloaded evenings, for ${G.FLEX_AGREEMENT.cutKrPerMwh.toLocaleString('en')} kr per MWh. If it is only on paper it withdraws.` }
+  const act = wait ? { key: `flex:${q.id}`, label: 'Flexible agreement', tip: flexTip() }
     : q.flexible ? { key: `firm:${q.id}`, label: 'Make it firm', tip: 'It pays the rest of the fee, counts against the transformer like everyone else, and is no longer cut first.' } : undefined;
   return `<div class="tvc-h">${icon(iconOf(q.name), 'aico')}<div><h3>${esc(q.name)}</h3><span>${mw1(q.mw)} · ${wait ? 'waiting to connect' : `${q.flexible ? 'on a flexible agreement' : 'firmly connected'}${phase === 'building' ? ', still building' : ''}`}</span></div></div>
     <div class="who">${portrait(who.name)}<div class="say"><div class="nm"><b>${esc(who.name)}</b><span>${who.role}</span></div><q>${esc(say)}</q></div></div>
     <div class="kv"><span>${wait ? 'Asked in' : 'Connected in'}</span><b>${q.year}</b>${wait ? `<span title="Every December the regulator fines you for load left waiting">Fine while it waits</span><b class="neg">${money(fine)} a year</b><span title="Each January new load is connected as long as there is room for it">Room for more in January</span><b>${mw1(t.freeMw)}</b>${t.project ? `<span>New transformer</span><b>January ${t.project.readyYear}</b>` : ''}` : `<span>On cold evenings</span><b>${q.flexible ? 'cut first' : 'never cut first'}</b>`}
-      ${wait || q.flexible ? `<span title="At most a quarter of a transformer may be on such terms">Flexible in town</span><b>${t.flexibleMw.toFixed(1)} of ${mw1(t.flexLimitMw)}</b>` : ''}</div>
+      ${wait || q.flexible ? `<span title="At most ${Math.round(g.flexShare * 100)}% of a transformer may be on such terms">Flexible in town</span><b>${t.flexibleMw.toFixed(1)} of ${mw1(t.flexLimitMw)}</b>` : ''}</div>
     ${wait && q.look ? lookInto(q, q.look) : ''}
-    <div class="tvduo">${act ? `<button class="order" data-dso="${act.key}" ${q.block ? 'disabled' : ''} title="${esc(act.tip)}"><b>${act.label}</b><small>${q.block ? esc(q.block) : `pays you ${money(q.fee)}`}</small></button>` : ''}${wait && q.look ? strike(q, q.look, armed) : ''}</div>`;
+    <div class="tvduo">${act ? `<button class="order" data-dso="${act.key}" ${q.block ? 'disabled' : ''} title="${esc(act.tip)}"><b>${act.label}</b><small>${q.block ? esc(q.block) : feeLine(q, wait)}</small></button>` : ''}${wait && q.look ? strike(q, q.look, armed) : ''}</div>`;
 }
 
 type Look = NonNullable<DsoCustomer['look']>;
