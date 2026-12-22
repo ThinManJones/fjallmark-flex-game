@@ -34,25 +34,26 @@ const ARROW = (d: string) => `<svg viewBox="0 0 10 16" aria-hidden="true"><path 
 /** The founder block for the title card. Returns its markup and a function that wires it up once it is in the page. */
 export function founderPicker(): { html: string; mount(root: HTMLElement): void; value(): Founder } {
   let f = storedFounder();
-  const html = `<div class="founder"><span class="fl">You, the founder</span>
+  const html = `<div class="founder"><span class="cap"><span class="p-fsp">You, the founder</span><span class="p-dso">You, the managing director</span></span>
     <div class="frow"><div class="fface"><button type="button" class="farr" data-f="prev" title="Another face">${ARROW('M7 2L2 8l5 6')}</button><span class="fpic"></span><button type="button" class="farr" data-f="next" title="Another face">${ARROW('M3 2l5 6-5 6')}</button></div>
       <div class="fmain"><input id="f-name" maxlength="28" autocomplete="off" spellcheck="false" aria-label="Your name">
       </div>
       <button type="button" class="fdie" data-f="dice" title="Let the dice decide: name, face and background">${DIE}</button></div>
-    <span class="fl">Your background</span>
-    <div class="perks" role="radiogroup" aria-label="Your background">${PERK_IDS.map((p) => `<button type="button" role="radio" class="perk" data-perk="${p}">${perkIcon(p)}<span><b>${PERKS[p].label}</b><small>${esc(PERKS[p].about)}</small></span></button>`).join('')}</div></div>`;
+    </div>
+    <div class="bg p-fsp"><span class="cap">Your background</span><div class="perks" role="radiogroup" aria-label="Your background">${PERK_IDS.map((p) => `<button type="button" role="radio" class="perk" data-perk="${p}">${perkIcon(p)}<b>${PERKS[p].label}</b></button>`).join('')}</div><em class="fabout"></em></div>`;
   let root: HTMLElement | undefined;
   const paint = (): void => {
     if (!root) return;
     root.querySelector('.fpic')!.innerHTML = founderFace(f);
     const input = root.querySelector<HTMLInputElement>('#f-name')!; if (input.value !== f.name) input.value = f.name;
     root.querySelectorAll<HTMLElement>('[data-perk]').forEach((b) => { const on = b.dataset.perk === f.perk; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+    root.querySelector('.fabout')!.textContent = PERKS[f.perk].about;
     keep(f);
   };
   return {
     html,
     mount(el) {
-      root = el.querySelector<HTMLElement>('.founder') ?? undefined; if (!root) return;
+      root = el.querySelector<HTMLElement>('.iright') ?? undefined; if (!root) return;
       root.addEventListener('click', (e) => {
         const t = e.target as HTMLElement; const perk = t.closest<HTMLElement>('[data-perk]')?.dataset.perk as Perk | undefined;
         if (perk) { f = { ...f, perk }; paint(); return; }

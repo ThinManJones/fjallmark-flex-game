@@ -12,16 +12,6 @@ body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.r
 #menu #dso-switch.on .sw { box-shadow: inset 0 0 0 1px var(--gold-dim); } #menu #dso-switch.on .sw::after { left: 15px; background: var(--amber); }
 #menu #dso-switch.on { background: none; color: var(--paper); }
 
-/* Title card. */
-#intro .p-dso, #intro .sheet:not(.dso) .dsobrief, #intro .sheet:not(.dso) .dsteps { display: none; }
-#intro .sheet.dso .p-fsp, #intro .sheet.dso .isteps:not(.dsteps), #intro .sheet.dso .founder { display: none; }
-#intro .sheet.dso .p-dso { display: block; }
-#intro .iright .rolesel { width: 100%; margin: 0 0 14px; }
-#intro .rolesel .medals { justify-content: flex-start; gap: 22px; }
-#intro .rolesel .pickm b { font-size: 13px; }
-#intro .dsobrief { display: grid; gap: 10px; margin: 0 0 16px; padding: 12px 14px; background: #0f1716; border: 1px solid var(--card-line); border-radius: 8px; }
-#intro .dsobrief b { display: block; font-size: 14px; font-weight: 600; color: var(--paper); } #intro .dsobrief span { display: block; font-size: 13px; line-height: 1.45; color: var(--muted); }
-
 /* Capacity bar: connected load, wanted load behind it, a notch at the transformer limit. */
 .capbar { position: relative; display: block; height: 8px; border-radius: 4px; background: #0d1514; box-shadow: inset 0 0 0 1px #2a3b37; }
 .capbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }

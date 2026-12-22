@@ -142,15 +142,6 @@ button.x { display: grid; place-items: center; width: 26px; height: 26px; paddin
 #markets .sheet > .note, #portfolio .sheet > .note { line-height: 1.5; }
 
 /* ---- Title card ---- */
-#intro { position: fixed; inset: 0; display: grid; place-items: center; z-index: 20; background: radial-gradient(ellipse at 50% 40%, #16252acc, #070c0cf2 75%); backdrop-filter: blur(3px); }
-#intro .sheet { width: min(520px, 92vw); padding: 30px 36px 30px; text-align: center; background: linear-gradient(#1c2a27, #141d1b); border: 1px solid var(--gold-dim); border-radius: 10px; box-shadow: 0 0 0 1px #000, 0 30px 80px #000c, inset 0 1px 0 #ffffff12; }
-#intro .mark { width: 54px; height: 54px; margin: 0 auto 12px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--amber); background: #e2a94b1a; color: var(--amber); } #intro .mark .ico { width: 26px; height: 26px; }
-#intro small { display: block; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
-#intro h1 { margin: 2px 0 12px; font: 400 44px 'Fraunces', Georgia, serif; font-variant: small-caps; letter-spacing: .1em; color: var(--amber); }
-#intro p { margin: 0 auto 18px; max-width: 44ch; font-size: 14.5px; line-height: 1.55; color: #cfd6cf; }
-#intro ul { list-style: none; margin: 0 0 22px; padding: 14px 0 0; border-top: 1px solid var(--card-line); text-align: left; display: grid; gap: 11px; }
-#intro li { display: flex; gap: 12px; align-items: flex-start; } #intro li .ico { width: 20px; height: 20px; color: var(--amber); margin-top: 2px; } #intro li b { display: block; font-weight: 600; } #intro li span { color: var(--muted); font-size: 14px; }
-#intro button { min-width: 220px; height: 40px; font-size: 14.5px; font-weight: 600; border-radius: 6px; background: var(--amber); color: #1b1608; border-color: var(--amber); } #intro button:hover:not(:disabled) { background: #f0bd62; } #intro button:disabled { background: none; color: var(--muted); border-color: var(--card-line); font-weight: 400; font-style: italic; opacity: 1; }
 .town-row .tm .bd { margin-right: 5px; } .town-row .tn { overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- Town panel: slides over the left edge of the map, so the right pane can stay on the company ---- */
@@ -159,9 +150,6 @@ button.x { display: grid; place-items: center; width: 26px; height: 26px; paddin
 #hud, #lenses, #legend { transition: transform .18s ease-out; } #map.town-open #hud, #map.town-open #lenses, #map.town-open #legend { transform: translateX(360px); }
 
 /* ---- Company name on the title card, and the high score list ---- */
-#intro .name { display: block; margin: 0 auto 14px; width: 260px; text-align: left; } #intro .name span { display: block; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-#intro .name input { width: 100%; height: 38px; padding: 0 12px; font: 400 17px 'Fraunces', Georgia, serif; color: var(--paper); background: #0f1716; border: 1px solid var(--card-line); border-radius: 6px; text-align: center; } #intro .name input:focus { outline: none; border-color: var(--amber); } #intro .name input::placeholder { color: #6f8077; font-style: italic; }
-#intro #intro-cancel { display: block; margin: 12px auto 0; min-width: 0; height: auto; background: none; border: 0; color: var(--muted); font-size: 13.5px; font-weight: 400; } #intro #intro-cancel:hover { color: var(--paper); background: none; }
 #scores .sheet { width: min(720px, 94vw); } table.scores td, table.scores th { padding: 6px 0 6px 14px; white-space: nowrap; } table.scores td.l, table.scores th.l { text-align: left; } table.scores td.pos { font: 400 17px 'Fraunces', Georgia, serif; color: var(--muted); width: 26px; } table.scores tr:nth-child(2) td.pos { color: var(--amber); } table.scores td.dim { color: var(--muted); font-size: 13px; } table.scores tr.new td { background: #e2a94b14; }
 .rhead b small { color: var(--muted); font: 400 13px 'Figtree', 'Segoe UI', system-ui, sans-serif; }
 #topbar { overflow: hidden; min-width: 0; } #app { overflow: hidden; }
@@ -214,13 +202,7 @@ i.trait { display: inline-block; font-style: normal; font-size: 11.5px; letter-s
 @media (max-width: 1320px) { #alerts { width: 380px; } }
 
 /* Loading bar on the title card while the map is painted behind it. */
-#intro .loadbar { width: 260px; margin: 0 auto 12px; transition: opacity .4s; } #intro .loadbar.done { opacity: 0; }
-#intro .loadbar .bar { height: 6px; border-radius: 4px; background: #0b1110; box-shadow: inset 0 0 0 1px var(--card-line); overflow: hidden; }
-#intro .loadbar .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #b9822f, var(--amber)); transform-origin: 0 50%; transform: scaleX(.03); animation: introfill 7s cubic-bezier(.2, .7, .3, 1) forwards; }
-#intro .loadbar.done .bar i { animation: none; transform: scaleX(1); transition: transform .25s; }
-#intro .loadbar span { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); }
 @keyframes introfill { to { transform: scaleX(.92); } }
-@media (prefers-reduced-motion: reduce) { #intro .loadbar .bar i { animation: none; transform: scaleX(.6); } }
 
 #topbar #sound-btn.off { color: var(--muted); }
 
@@ -241,13 +223,6 @@ i.trait { display: inline-block; font-style: normal; font-size: 11.5px; letter-s
 .side .offer .opay { font-size: 12.5px; margin-top: 2px; color: var(--muted); } .side .offer .opay.good { color: var(--green); } .side .offer .opay.warn { color: var(--amber); } .side .offer .opay.bad { color: #e89a86; }
 
 /* Difficulty choice on the title card and its tag in the high scores. */
-#intro .level { width: 320px; margin: 0 auto 16px; text-align: left; } #intro .level > span { display: block; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-#intro .level .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--card-line); border-radius: 6px; overflow: hidden; background: #0f1716; }
-#intro .level .seg button { min-width: 0; height: 34px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 500; } #intro .level .seg button + button { border-left: 1px solid var(--card-line); }
-#intro .level .seg button:hover:not(.on) { background: #ffffff0d; color: var(--paper); } #intro .level .seg button.on { background: #e2a94b26; color: var(--amber); font-weight: 600; box-shadow: inset 0 -2px 0 var(--amber); }
-#intro .setup { display: flex; gap: 14px; justify-content: center; margin: 0 auto 6px; } #intro .setup .level { margin: 0; } #intro .setup .level:first-child { width: 290px; } #intro .setup .mapsel { width: 196px; }
-#intro .level .seg.two { grid-template-columns: 1fr 1fr; } #intro .mapsel em { min-height: 0; } #intro button#intro-reroll { display: inline; min-width: 0; height: auto; padding: 0 2px; background: none; border: 0; border-radius: 0; color: var(--amber); font-size: 13px; font-weight: 500; text-decoration: underline dotted; text-underline-offset: 3px; } #intro button#intro-reroll:hover { color: #f0bd62; background: none; }
-#intro .level em { display: block; margin-top: 6px; min-height: 2.9em; font-style: normal; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; }
 table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--card-line); color: var(--muted); } table.scores .lvl.easy { color: #8fc79a; border-color: #8fc79a55; } table.scores .lvl.hard { color: #e08a6a; border-color: #e08a6a55; }
 
 /* Finances window: yearly chart, income donut, cost bars (finance.ts). */
@@ -286,11 +261,6 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 @media (prefers-reduced-motion: reduce) { #floaters .floater-ring::after { animation: none; opacity: 0; } }
 
 /* Save and continue: the Continue button on the title card (savegame.ts, main.ts intro). */
-#intro button.continue { display: block; width: 320px; max-width: 100%; height: auto; margin: 0 auto 6px; padding: 10px 16px; text-align: center; }
-#intro button.continue b { display: block; font-size: 15.5px; font-weight: 600; } #intro button.continue span { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: #3a2c08; }
-#intro small.saved-at { display: block; margin: 0 auto 16px; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--muted); }
-#intro button#intro-go.second { background: none; color: var(--paper); border-color: var(--card-line); font-weight: 500; } #intro button#intro-go.second:hover { background: #ffffff0d; }
-#intro button#intro-go.risk { background: none; color: #e89a86; border-color: #e89a86; }
 
 /* Advisor: one current piece of advice, bottom right of the map above the scale bar (advisor.ts). */
 #advisor { position: absolute; right: 12px; bottom: 54px; width: min(360px, 44%); z-index: 2; display: none; padding: 11px 13px 10px; background: linear-gradient(#1c2a27f5, #151f1df5); --frame: var(--amber); border: 1px solid var(--frame); border-radius: 4px; box-shadow: inset 0 0 0 3px #0b1110cc, inset 0 0 0 4px color-mix(in srgb, var(--frame) 45%, transparent), 0 8px 22px #000a; }
@@ -317,8 +287,6 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 #hud .chip .crisis-tag { margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: #e0664f; color: #1b0d0a; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 
 /* Title card fits short screens; a returning player skips the three-step introduction. */
-#intro .sheet { max-height: calc(100vh - 24px); overflow-y: auto; }
-#intro .sheet.returning ul, #intro .sheet.returning > p { display: none; } #intro .sheet.returning h1 { margin-bottom: 18px; }
 
 /* Company panel as a dashboard that fits without scrolling: each tile opens its dialog. */
 #panel { overflow-y: auto; scrollbar-width: thin; }
@@ -475,41 +443,8 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 #gohere[hidden] { display: none; }
 #townpanel .phead.tp .tstep { color: var(--amber); } #townpanel .phead.tp .tstep .chev { width: 9px; height: 14px; }
 /* Title card, two columns: the story and the settings on the left, the company and its founder on the right. */
-#intro .sheet.wide { width: min(900px, 96vw); padding: 26px 32px 26px; }
-#intro .ihead { text-align: center; margin-bottom: 14px; } #intro .ihead h1 { margin-bottom: 0; }
-#intro .icols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; text-align: left; }
-#intro .ileft { padding-right: 30px; border-right: 1px solid var(--card-line); }
-#intro .ileft p { margin: 0 0 14px; max-width: none; } #intro .ileft ul { margin-bottom: 16px; }
-#intro .icols .setup { flex-direction: column; gap: 12px; } #intro .icols .setup .level, #intro .icols .setup .level:first-child, #intro .icols .setup .mapsel { width: 100%; }
-#intro .icols .level em { min-height: 0; text-align: left; }
-#intro .iright { display: flex; flex-direction: column; align-items: stretch; }
-#intro .iright .name { width: 100%; margin: 0 0 14px; } #intro .iright .name input { text-align: left; }
-#intro .iright button.continue { width: 100%; }
-#intro .iright #intro-go { margin-top: auto; align-self: center; }
-#intro .iright .loadbar { margin: 0 auto 10px; }
 /* The founder: face with arrows, name, four backgrounds and a die. */
-#intro .founder { margin: 0 0 16px; } #intro .founder .fl { display: block; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
-#intro .frow { display: flex; align-items: flex-start; gap: 12px; }
-#intro .fface { display: flex; align-items: center; gap: 2px; flex: none; } #intro .fpic .face { width: 76px; height: 76px; display: block; filter: drop-shadow(0 3px 5px #000a); }
-#intro button.farr { min-width: 0; width: 18px; height: 34px; padding: 0; background: none; border: 0; color: var(--muted); } #intro button.farr svg { width: 9px; height: 14px; } #intro button.farr:hover { color: var(--amber); background: none; }
-#intro .fmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-self: center; }
-#intro .fmain input { width: 100%; height: 34px; padding: 0 10px; font: 400 16px 'Fraunces', Georgia, serif; color: var(--paper); background: #0f1716; border: 1px solid var(--card-line); border-radius: 6px; } #intro .fmain input:focus { outline: none; border-color: var(--amber); }
-#intro .founder .fl + .perks, #intro .frow + .fl { margin-top: 12px; }
-#intro .perks { display: grid; grid-template-columns: 1fr; gap: 6px; }
-#intro button.perk { min-width: 0; height: auto; display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 13px; font-weight: 400; color: var(--muted); background: #18231f; border: 1px solid var(--card-line); border-radius: 8px; text-align: left; }
-#intro button.perk svg { width: 20px; height: 20px; flex: none; } #intro button.perk b { display: block; font-size: 14px; font-weight: 600; color: var(--paper); } #intro button.perk small { display: block; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--muted); line-height: 1.35; }
-#intro button.perk:hover:not(.on) { background: #22302d; border-color: var(--gold-dim); }
-#intro button.perk.on { color: #f0c36c; border-color: #e2a94b; background: linear-gradient(90deg, #3a3420, #1f1d14); box-shadow: 0 0 0 2px #e2a94b22, 0 0 10px #f0c36c22; } #intro button.perk.on b { color: #f0c36c; }
-#intro button.fdie { min-width: 0; width: 40px; height: 40px; padding: 0; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--amber); background: radial-gradient(circle at 50% 35%, #2a3a36, #121b19 75%); border: 2px solid #4a4128; box-shadow: inset 0 1px 0 #ffffff14, 0 2px 6px #0008; }
-#intro button.fdie svg { width: 22px; height: 22px; } #intro button.fdie:hover { border-color: #e2a94b; color: #f0c36c; background: radial-gradient(circle at 50% 35%, #4a4124, #1d1a10 78%); }
-#intro .fabout { display: block; margin-top: 8px; font-style: normal; font-size: 13px; line-height: 1.45; color: var(--muted); } #intro .fabout b { color: var(--paper); font-weight: 600; }
-#intro .sheet.wide .mark { display: none; } #intro .sheet.wide .ihead { margin-bottom: 18px; }
-#intro .sheet.wide.returning .ihead { margin-bottom: 10px; } #intro .sheet.wide.returning .ihead h1 { font-size: 38px; }
-#intro .iright small.saved-at { margin-bottom: 10px; } #intro .sheet.wide.returning .founder { margin-bottom: 10px; } #intro .sheet.wide.returning .iright .name { margin-bottom: 10px; }
 #panel .phead h2 .fhead .face { width: 30px; height: 30px; display: block; margin: -4px 2px -4px 0; filter: drop-shadow(0 1px 2px #000a); } #panel .phead h2 .fhead { flex: none; }
-#intro-cash { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 17px; color: var(--amber); white-space: nowrap; padding: 0 3px; text-shadow: 0 0 12px #e2a94b55; display: inline-block; }
-#intro-cash.bump { animation: cashbump .45s ease-out; }
-@keyframes cashbump { 0% { transform: scale(1.25); color: #fff1c9; } 100% { transform: scale(1); } }
 .cand .ctag { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .cand .ctag i.trait { margin-left: 0; }
 /* Courting offers: room to breathe, the chief's name readable on the parchment, three equal two-line buttons. */
 #alerts .alert:not(.more) { padding: 12px 14px 13px; }
@@ -537,10 +472,6 @@ table.scores .lvl { font-size: 12px; padding: 2px 7px; border-radius: 10px; bord
 .medal.sm { width: 30px; height: 30px; border-width: 1.5px; } .medal.sm svg { width: 17px; height: 17px; }
 button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper); border-color: var(--gold-dim); }
 .medal.on, .pickm.on .medal { color: #f0c36c; border-color: #e2a94b; background: radial-gradient(circle at 50% 35%, #4a4124, #1d1a10 78%); box-shadow: inset 0 1px 0 #fff3, 0 0 0 3px #e2a94b22, 0 0 12px #f0c36c55; }
-#intro .level .medals { display: flex; justify-content: space-around; gap: 6px; padding: 2px 0; }
-#intro .pickm { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; width: auto; height: auto; padding: 2px 6px; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
-#intro .pickm b { font-size: 13px; font-weight: 600; letter-spacing: .02em; } #intro .pickm.on b { color: var(--amber); } #intro .pickm:hover:not(.on) b { color: var(--paper); }
-#intro .pickm:disabled { opacity: .5; cursor: default; }
 #towns .sortm { display: flex; align-items: center; gap: 6px; } #towns .sortm .cap { flex: 1; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 /* Team sheet in two columns so it fits 1366×768 without scrolling: people and payroll on the left, hiring on the right. */
 #team .sheet { width: min(1220px, 97vw); }
@@ -560,35 +491,12 @@ button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper);
 #team .hunts .hb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 4px; min-height: 52px; }
 #team .hunts .hb b { font-size: 13px; font-weight: 600; } #team .hunts .hb small { font-size: 11.5px; color: var(--muted); }
 #team .hunts .hb .rb.mini { position: static; width: 20px; height: 20px; }
-/* Title card, left column: three steps, difficulty with its terms, and the map with a painted picture. */
-#intro .pickm:hover:not(:disabled), #intro .pickm.on:hover:not(:disabled) { background: none; border: 0; }
-#intro .ileft { display: flex; flex-direction: column; gap: 14px; } #intro .ileft p { margin: 0; }
-#intro .ileft .level { width: 100%; margin: 0; } #intro .ileft .level em { min-height: 0; margin-top: 7px; text-align: left; }
-#intro .isteps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--card-line); border-bottom: 1px solid var(--card-line); }
-#intro .istep { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; cursor: default; } #intro .istep .medal { color: var(--amber); } #intro .istep .medal .ico { width: 17px; height: 17px; margin: 0; }
-#intro .istep b { font-size: 13.5px; font-weight: 600; color: var(--paper); line-height: 1.25; }
-#intro .terms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
-#intro .term { padding: 5px 8px 6px; background: #0f1716; border: 1px solid var(--card-line); border-radius: 6px; text-align: center; }
-#intro .term small { display: block; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-#intro .term b { display: block; margin-top: 1px; font: 600 15px 'Fraunces', Georgia, serif; color: var(--paper); font-variant-numeric: tabular-nums; }
-#intro .term.up { border-color: #3f6a4a; } #intro .term.up b { color: #9ed39a; } #intro .term.down { border-color: #7a3e31; } #intro .term.down b { color: #f0a694; }
-#intro .mrow { display: flex; align-items: flex-start; gap: 14px; } #intro .mpick { display: flex; flex-direction: column; gap: 10px; flex: none; padding-top: 4px; }
-#intro .mthumb { flex: 1; min-width: 0; } #intro .mthumb em { margin-top: 6px; text-align: center; }
-#intro .mthumb canvas { display: block; width: 100%; aspect-ratio: 1780 / 1180; border-radius: 6px; background: radial-gradient(ellipse at 50% 45%, #2c4759, #16252a); border: 2px solid #6d5a2c; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #ffffff14, 0 6px 16px #0009; opacity: .55; transition: opacity .4s; }
-#intro .mthumb canvas.ready { opacity: 1; }
-#intro .isteps { padding: 9px 0; } #intro .istep { flex-direction: row; justify-content: center; gap: 8px; text-align: left; } #intro .istep .medal { flex: none; } #intro .istep .medal .ico { width: 18px; height: 18px; }
-#intro .mrow { align-items: center; } #intro .mthumb { flex: none; width: auto; display: flex; flex-direction: column; align-items: center; margin-left: auto; margin-right: auto; } #intro .mthumb canvas { width: auto; height: 136px; }
-#intro .mpick { flex-direction: column; }
-#intro .sheet.wide { padding: 22px 32px 22px; } #intro .sheet.wide .ihead { margin-bottom: 12px; }
-#intro .ileft { justify-content: space-between; }
 /* Steady top bar: the date, the speed buttons and the cash never change width as days pass or the speed changes. */
 #topbar .clock .date, #topbar .date { flex: none; width: 146px; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #topbar .speed button span { display: none; } #topbar .speed button { width: 36px; justify-content: center; padding: 0; }
-#intro button#intro-go { width: 300px; min-width: 0; }
 /* A running project shows its name and a progress bar in a button of fixed width, so the buttons beside it never move as it advances. */
 #topbar #research-btn.busy { width: 150px; justify-content: flex-start; } #topbar #research-btn.busy .rlabel { flex: 1; min-width: 0; display: flex; }
 #topbar #research-btn.busy #r-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#intro button#intro-go { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; }
 /* Joined button rows overlap their borders by a pixel: the hovered one comes to the front so its gold rim shows on all four sides. */
 #topbar .speed button, .seg button { position: relative; } #topbar .speed button:hover, .seg button:hover { z-index: 2; }
 

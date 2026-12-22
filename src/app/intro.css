@@ -1,0 +1,72 @@
+/* The title card. One frame for both companies: who you run on top, the game's settings on the left, you on the right,
+   the start button at the foot. Parts of one company carry .p-fsp or .p-dso and take the same room, so nothing moves on a switch. */
+#intro { position: fixed; inset: 0; display: grid; place-items: center; z-index: 20; background: radial-gradient(ellipse at 50% 40%, #16252acc, #070c0cf2 75%); backdrop-filter: blur(3px); }
+#intro .sheet { width: min(1000px, 96vw); max-height: calc(100vh - 16px); overflow-y: auto; padding: 18px 30px 20px; display: grid; gap: 14px; background: linear-gradient(#1c2a27, #141d1b); border: 1px solid var(--gold-dim); border-radius: 10px; box-shadow: 0 0 0 1px #000, 0 30px 80px #000c, inset 0 1px 0 #ffffff12; }
+#intro .sheet.dso .p-fsp, #intro .sheet:not(.dso) .p-dso { display: none; }
+#intro .ihead { text-align: center; } #intro .ihead small { display: block; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+#intro h1 { margin: 0; font: 400 42px/1.15 'Fraunces', Georgia, serif; font-variant: small-caps; letter-spacing: .1em; color: var(--amber); }
+#intro .cap { display: block; margin-bottom: 6px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+
+/* Buttons: gold ones start a game, plain ones pick. */
+#intro button { min-width: 0; font-size: 14.5px; font-weight: 600; border-radius: 6px; }
+#intro button.link { height: auto; padding: 0 2px; background: none; border: 0; color: var(--amber); font-size: 13px; font-weight: 500; text-decoration: underline dotted; text-underline-offset: 3px; } #intro button.link:hover { color: #f0c36c; }
+
+/* Who you run. */
+#intro .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#intro button.rolep { display: flex; align-items: center; gap: 14px; height: 78px; padding: 0 16px; text-align: left; font-weight: 400; color: var(--muted); background: #18231f; border: 1px solid var(--card-line); border-radius: 8px; }
+#intro .rolep .medal { flex: none; } #intro .rolep b { display: block; margin-bottom: 2px; font: 400 18px 'Fraunces', Georgia, serif; color: var(--paper); } #intro .rolep small { display: block; font-size: 13px; line-height: 1.4; color: var(--muted); }
+#intro button.rolep:hover:not(.on) { background: #22302d; border-color: var(--gold-dim); }
+#intro button.rolep.on { background: linear-gradient(90deg, #3a3420, #1f1d14); border-color: #e2a94b; box-shadow: 0 0 0 2px #e2a94b22, 0 0 10px #f0c36c22; } #intro .rolep.on b { color: #f0c36c; } #intro .rolep.on small { color: #d8cfb5; }
+#intro .rolep.on .medal { color: #f0c36c; border-color: #e2a94b; background: radial-gradient(circle at 50% 35%, #4a4124, #1d1a10 78%); box-shadow: inset 0 1px 0 #fff3, 0 0 0 3px #e2a94b22, 0 0 12px #f0c36c55; }
+#intro .story { margin: 0 auto; max-width: 78ch; font-size: 14.5px; line-height: 1.55; text-align: center; color: #cfd6cf; }
+
+/* What the game asks of you. */
+#intro .isteps { grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--card-line); border-bottom: 1px solid var(--card-line); display: grid; }
+#intro .istep { display: flex; align-items: center; justify-content: center; gap: 9px; cursor: default; } #intro .istep .medal { flex: none; color: var(--amber); } #intro .istep .medal .ico { width: 18px; height: 18px; margin: 0; } #intro .istep b { font-size: 14px; font-weight: 600; color: var(--paper); }
+
+/* Settings on the left, you on the right. */
+#intro .icols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#intro .ileft { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding-right: 28px; border-right: 1px solid var(--card-line); } #intro .iright { padding-left: 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+#intro .medals { display: flex; justify-content: space-around; gap: 6px; }
+#intro button.pickm { display: flex; flex-direction: column; align-items: center; gap: 5px; height: auto; padding: 2px 6px; background: none; border: 0; box-shadow: none; color: var(--muted); cursor: pointer; }
+#intro .pickm b { font-size: 13px; font-weight: 600; letter-spacing: .02em; } #intro .pickm.on b { color: var(--amber); } #intro .pickm:hover:not(.on) b { color: var(--paper); } #intro .pickm:disabled { opacity: .5; cursor: default; }
+#intro .terms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+#intro .term { padding: 5px 6px 6px; background: #0f1716; border: 1px solid var(--card-line); border-radius: 6px; text-align: center; }
+#intro .term small { display: block; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+#intro .term b { display: block; margin-top: 1px; font: 600 15px 'Fraunces', Georgia, serif; color: var(--paper); font-variant-numeric: tabular-nums; }
+#intro .term.up { border-color: #3f6a4a; } #intro .term.up b { color: #9ed39a; } #intro .term.down { border-color: #7a3e31; } #intro .term.down b { color: #f0a694; }
+#intro .mrow { display: flex; align-items: center; } #intro .mpick { flex: none; display: flex; flex-direction: column; gap: 8px; width: 96px; }
+#intro .mthumb { flex: 1; display: flex; flex-direction: column; align-items: center; } #intro .mthumb em { margin-top: 6px; font-style: normal; font-size: 13px; line-height: 18px; color: var(--muted); }
+#intro .mthumb canvas { display: block; width: auto; height: 152px; aspect-ratio: 1780 / 1180; border-radius: 6px; background: radial-gradient(ellipse at 50% 45%, #2c4759, #16252a); border: 2px solid #6d5a2c; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #ffffff14, 0 6px 16px #0009; opacity: .55; transition: opacity .5s; } #intro .mthumb canvas.ready { opacity: 1; }
+
+#intro input { width: 100%; height: 36px; padding: 0 12px; font: 400 16.5px 'Fraunces', Georgia, serif; color: var(--paper); background: #0f1716; border: 1px solid var(--card-line); border-radius: 6px; } #intro input:focus { outline: none; border-color: var(--amber); } #intro input::placeholder { color: #6f8077; font-style: italic; }
+#intro label.name { display: block; }
+#intro .frow { display: flex; align-items: center; gap: 12px; } #intro .fface { display: flex; align-items: center; gap: 2px; flex: none; } #intro .fpic .face { width: 72px; height: 72px; display: block; filter: drop-shadow(0 3px 5px #000a); } #intro .fmain { flex: 1; min-width: 0; }
+#intro button.farr { width: 18px; height: 34px; padding: 0; background: none; border: 0; color: var(--muted); } #intro button.farr svg { width: 9px; height: 14px; } #intro button.farr:hover { color: var(--amber); }
+#intro button.fdie { width: 38px; height: 38px; padding: 0; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--amber); background: radial-gradient(circle at 50% 35%, #2a3a36, #121b19 75%); border: 2px solid #4a4128; box-shadow: inset 0 1px 0 #ffffff14, 0 2px 6px #0008; }
+#intro button.fdie svg { width: 22px; height: 22px; } #intro button.fdie:hover { border-color: #e2a94b; color: #f0c36c; background: radial-gradient(circle at 50% 35%, #4a4124, #1d1a10 78%); }
+/* Four plaques: the founder's background to pick from, or what the grid company is judged on. */
+#intro .perks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#intro .perk { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; color: var(--muted); background: #18231f; border: 1px solid var(--card-line); border-radius: 8px; text-align: left; }
+#intro .perk svg { width: 20px; height: 20px; flex: none; margin: 0; } #intro .perk b { font-size: 14px; font-weight: 600; color: var(--paper); }
+#intro button.perk:hover:not(.on) { background: #22302d; border-color: var(--gold-dim); }
+#intro button.perk.on { color: #f0c36c; border-color: #e2a94b; background: linear-gradient(90deg, #3a3420, #1f1d14); box-shadow: 0 0 0 2px #e2a94b22, 0 0 10px #f0c36c22; } #intro button.perk.on b { color: #f0c36c; }
+#intro div.perk { background: #0f1716; cursor: default; } #intro div.perk svg { color: var(--amber); }
+#intro .fabout { display: block; margin-top: 8px; min-height: 57px; font-style: normal; font-size: 13px; line-height: 19px; color: var(--muted); }
+
+/* The foot: the map's progress on the left, the way in in the middle, the way back on the right. */
+#intro .ifoot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; }
+#intro .igo { display: flex; gap: 12px; grid-column: 2; } #intro .igo button { width: 300px; height: 44px; padding: 0 14px; background: var(--amber); color: #1b1608; border-color: var(--amber); } #intro .igo button:hover { background: #f0bd62; }
+#intro .igo button.continue { height: 52px; } #intro .igo button.continue b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #intro .igo button.continue span { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: #3a2c08; }
+#intro .igo button.second { width: 220px; height: 52px; background: none; color: var(--paper); border-color: var(--card-line); font-weight: 500; } #intro .igo button.second:hover { background: #ffffff0d; }
+#intro .igo button.risk, #intro .igo button.risk:hover { background: none; color: #e89a86; border-color: #e89a86; }
+#intro .sheet.returning .loadbar { width: 160px; }
+#intro .loadbar { grid-column: 1; grid-row: 1; width: 200px; transition: opacity .4s; } #intro .loadbar.done { opacity: 0; }
+#intro .loadbar .bar { height: 6px; border-radius: 4px; background: #0b1110; box-shadow: inset 0 0 0 1px var(--card-line); overflow: hidden; }
+#intro .loadbar .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #b9822f, var(--amber)); transform-origin: 0 50%; transform: scaleX(.03); animation: introfill 7s cubic-bezier(.2, .7, .3, 1) forwards; }
+#intro .loadbar.done .bar i { animation: none; transform: scaleX(1); transition: transform .25s; } #intro .loadbar span { display: block; margin-top: 5px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { #intro .loadbar .bar i { animation: none; transform: scaleX(.6); } }
+#intro #intro-cancel { grid-column: 3; justify-self: end; }
+
+/* Low windows (720 px high): the same card, a little tighter. */
+@media (max-height: 740px) { #intro .sheet { padding: 12px 30px 14px; gap: 10px; } #intro h1 { font-size: 36px; } #intro button.rolep { height: 72px; } #intro .icols { font-size: 14px; } #intro .ileft, #intro .iright { gap: 10px; } #intro .mthumb canvas { height: 136px; } }
