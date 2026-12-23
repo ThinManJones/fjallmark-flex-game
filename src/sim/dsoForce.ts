@@ -24,7 +24,7 @@ export const FORCE: Record<ForceRole, ForceSpec> = {
     hired: [['a map company', 'You still have cables that exist on one sheet of paper.'], ['a consultancy', 'I made these plans for your neighbours. Yours will be better.']] },
   flexdev: { label: 'Flex developer', icon: 'handshake', about: 'Gets homes and firms to become flexible, one town at a time. Draws up agreements for free.', power: [0.25, 0.4, 0.55],
     own: [['your customer service', 'They ring me about their bills. I may as well offer them something.'], ['your sales of wood and poles', 'I can sell anything to a farmer. Even waiting.']],
-    hired: [['a flexibility company in the south', 'I have signed four hundred freezers. They are nicer than people.'], ['a heat pump maker', 'I know where every heat pump in the country lives.']] },
+    hired: [['a flex company down south', 'I have signed four hundred freezers. They are nicer than people.'], ['a heat pump maker', 'I know where every heat pump in the country lives.']] },
 };
 export const FORCE_ROLES = Object.keys(FORCE) as ForceRole[];
 export const FORCE_RULES = {

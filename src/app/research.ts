@@ -2,6 +2,8 @@
 import { icon as uiIcon } from './ui.ts';
 import './research.css';
 import { RESEARCH_BONUS, START_YEAR } from '../sim/data.ts';
+import { FORCE, FORCE_RULES } from '../sim/dsoForce.ts';
+import { portrait } from './portrait.ts';
 import type { GridTech } from '../sim/dsoResearch.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
@@ -51,7 +53,7 @@ const ICONS: Record<string, string> = {
   control: '<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2.200" fill="#0f1716"/><circle cx="12" cy="8" r="2.200" fill="#0f1716"/><circle cx="18" cy="16" r="2.200" fill="#0f1716"/>',
   optimizer: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2.5"/><circle cx="12" cy="12" r="1.5"/><path d="M7 6.8l3.6 4M7 17.2l3.6-4M13.5 12h3"/>',
 };
-const icon = (id: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] ?? '<circle cx="12" cy="12" r="8"/>'}</svg>`;
+export const icon = (id: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] ?? '<circle cx="12" cy="12" r="8"/>'}</svg>`;
 
 const CARD_W = 324, CARD_H = 168, GAP_X = 56, GAP_Y = 14;
 const STATE_LABEL: Record<Item['state'], string> = { done: 'In use', standard: 'Standard for everyone', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' };
@@ -77,7 +79,8 @@ function card(s: Snapshot, r: Item, x: number, y: number): string {
 }
 
 /** Lays cards out by requirement depth and draws the lines between them. */
-function tree<T extends { id: string; requires: string[]; availableFrom: number; state: string }>(items: T[], CARD_H: number, card: (r: T, x: number, y: number) => string): string {
+function tree<T extends { id: string; requires: string[]; availableFrom: number; state: string }>(items: T[], card: (r: T, x: number, y: number) => string, size: { w: number; h: number; gap: number; left?: number }, rows: (y: number, first: T) => string = () => ''): string {
+  const CARD_W = size.w, CARD_H = size.h, GAP_X = size.gap, LEFT = size.left ?? 0;
   const byId = new Map(items.map((r) => [r.id, r]));
   // Columns by depth in the requirement chain; rows ordered by where the parents sit, so lines cross as little as possible.
   const depth = new Map<string, number>();
@@ -85,12 +88,12 @@ function tree<T extends { id: string; requires: string[]; availableFrom: number;
   items.forEach((r) => d(r.id));
   const cols: T[][] = []; for (const r of items) (cols[d(r.id)] ??= []).push(r);
   const pos = new Map<string, { x: number; y: number }>();
-  const tall = Math.max(...cols.map((c) => c.length)); const H = tall * CARD_H + (tall - 1) * GAP_Y; const W = cols.length * CARD_W + (cols.length - 1) * GAP_X;
+  const tall = Math.max(...cols.map((c) => c.length)); const H = tall * CARD_H + (tall - 1) * GAP_Y; const W = LEFT + cols.length * CARD_W + (cols.length - 1) * GAP_X;
   cols.forEach((col, ci) => {
     const mid = (r: T) => (r.requires.length ? r.requires.reduce((n, id) => n + (pos.get(id)?.y ?? 0), 0) / r.requires.length : 0);
     col.sort((a, b) => mid(a) - mid(b) || a.availableFrom - b.availableFrom);
     const h = col.length * CARD_H + (col.length - 1) * GAP_Y; const y0 = (H - h) / 2;
-    col.forEach((r, i) => pos.set(r.id, { x: ci * (CARD_W + GAP_X), y: y0 + i * (CARD_H + GAP_Y) }));
+    col.forEach((r, i) => pos.set(r.id, { x: LEFT + ci * (CARD_W + GAP_X), y: y0 + i * (CARD_H + GAP_Y) }));
   });
   const have = (id: string) => { const st = byId.get(id)?.state; return st === 'done' || st === 'standard'; };
   let links = '';
@@ -100,12 +103,22 @@ function tree<T extends { id: string; requires: string[]; availableFrom: number;
     links += `<path class="${have(id) ? 'on' : ''}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/><circle class="${have(id) ? 'on' : ''}" cx="${x2}" cy="${y2}" r="3.5"/>`;
   }
   const cards = items.map((r) => card(r, pos.get(r.id)!.x, pos.get(r.id)!.y)).join('');
-  return `<div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${links}</svg>${cards}</div>`;
+  return `<div class="tree" style="width:${W}px;height:${H}px">${LEFT ? cols[0].map((r) => rows(pos.get(r.id)!.y, r)).join('') : ''}<svg width="${W}" height="${H}">${links}</svg>${cards}</div>`;
 }
 
 /** The grid company's nine projects: no free lunch later, so each is simply started, under way or in use. */
 type GridItem = NonNullable<Snapshot['grid']>['research']['items'][number];
-const GRID_CARD_H = 146;
+const GRID_CARD_W = 300, GRID_CARD_H = 146, LEADER_W = 152;
+/** How much faster someone on the task force gets a project in their row done. */
+export const leadShare = (pips: number): string => `${Math.round((1 - FORCE_RULES.leadMonths[pips - 1]) * 100)}%`;
+/** Who leads a row: the person on the task force, or the empty desk that would. */
+function leaderPlaque(s: Snapshot, y: number, first: string): string {
+  const g = s.grid!; const d = g.force.list.find((x) => FORCE[x.role].row === first)!; const m = d.member; const role = FORCE[d.role];
+  const inside = m ? `<small>Leads this row</small>${portrait(m.name)}<b>${esc(m.name)}</b><span>${role.label}</span><em>${leadShare(m.pips)} faster</em>`
+    : `<small>Nobody leads it</small><span class="ico">${uiIcon(role.icon, 'hico')}</span><b>${role.label}</b><button data-force ${g.bankrupt ? 'disabled' : ''}>Hire</button>`;
+  return `<div class="rowband${m ? ' led' : ''}" style="top:${y - 5}px;height:${GRID_CARD_H + 10}px"></div>
+    <div class="leader${m ? ' led' : ''}" style="top:${y}px;width:${LEADER_W}px;height:${GRID_CARD_H}px" title="${m ? `${esc(m.name)} leads all three projects in this row: ${leadShare(m.pips)} faster, and beside what consultants do` : `A ${role.label.toLowerCase()} on your task force would lead this row ${leadShare(1)} to ${leadShare(3)} faster. Until then consultants do it, one project at a time`}">${inside}</div><i class="wire${m ? ' led' : ''}" style="left:${LEADER_W}px;top:${y + GRID_CARD_H / 2 - 1}px"></i>`;
+}
 function gridCard(s: Snapshot, r: GridItem, x: number, y: number, armed: string): string {
   const lab = r.run; const price = `${Math.round(r.cost / 1e6)} Mkr`; const terms = `${price} · ${r.months} months`;
   const share = lab ? Math.min(1, (s.hour - lab.startHour) / (lab.readyHour - lab.startHour)) : 0;
@@ -113,9 +126,9 @@ function gridCard(s: Snapshot, r: GridItem, x: number, y: number, armed: string)
     : r.state === 'active' ? `<div class="rbar"><i style="width:${(share * 100).toFixed(0)}%"></i></div><div class="foot"><span>${r.run?.led && r.lead ? `Led by ${esc(r.lead.split(' ')[0])}` : 'With consultants'}</span><span>ready ${when(lab!.readyHour)}</span></div>`
     : r.state === 'future' ? `<div class="foot muted"><span>Can start in ${r.availableFrom}</span><span>${terms}</span></div>`
     : r.state === 'needs' ? `<div class="foot muted"><span>After the one before it</span><span>${terms}</span></div>`
-    : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${r.block ? esc(r.block) : `${r.months} months${r.lead ? ` with ${esc(r.lead.split(' ')[0])}` : ''}`}</em></div>`;
+    : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${r.block ? esc(r.block) : `${r.months} months`}</em></div>`;
   const label = { done: 'In use', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
-  return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${CARD_W}px;height:${GRID_CARD_H}px">
+  return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${GRID_CARD_W}px;height:${GRID_CARD_H}px">
     <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}</span></div></div>
     <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
 }
@@ -126,8 +139,8 @@ function renderGrid(s: Snapshot, armed: string): string {
     : `<span class="ico big">${uiIcon('research', 'hico')}</span><div class="now"><span class="muted">Under way</span><b>Nothing${n ? `, ${n} ready to start` : ''}</b></div>`;
   return `<div class="sheet grid"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
     <div class="head">${head}<span class="spacer"></span><span class="tally"><b>${items.filter((r) => r.state === 'done').length}</b> of ${items.length} in use</span></div>
-    ${tree(items, GRID_CARD_H, (r, x, y) => gridCard(s, r, x, y, armed))}
-    <div class="note">You pay when a project starts, and what it gives you lasts for the rest of the run. Consultants run one project at a time. Your task force leads its own rows faster, beside the consultants.</div></div>`;
+    ${tree(items, (r, x, y) => gridCard(s, r, x, y, armed), { w: GRID_CARD_W, h: GRID_CARD_H, gap: 36, left: LEADER_W + 26 }, (y, first) => leaderPlaque(s, y, first.id))}
+    <div class="note">You pay when a project starts, and what it gives you lasts for the rest of the run. Each row belongs to one desk on your task force. Rows nobody leads are done by consultants, who take one project at a time.</div></div>`;
 }
 
 function render(s: Snapshot): string {
@@ -139,12 +152,12 @@ function render(s: Snapshot): string {
     : `<div class="now"><span class="muted">Under way</span><b>Nothing${count('available') ? `, ${count('available')} ready to start` : ''}</b></div>`;
   return `<div class="sheet"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research and tools</h2>
     <div class="head${now.length > 1 ? ' two' : ''}">${head}<span class="spacer"></span><span class="tally"><b>${count('done')}</b> yours</span><span class="tally"><b>${count('standard')}</b> standard</span><span class="tally"><b>${count('future')}</b> to come</span></div>
-    ${tree(items, CARD_H, (r, x, y) => card(s, r, x, y))}
+    ${tree(items, (r, x, y) => card(s, r, x, y), { w: CARD_W, h: CARD_H, gap: GAP_X })}
     ${s.player.techLeader ? `<div class="note leader"><b>Technology leader since ${s.player.techLeader}.</b> You hold every technology: the innovation agency paid a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr and your market income is ${Math.round(RESEARCH_BONUS.market * 100)}% higher.</div>` : `<div class="note leader todo"><b>Technology leader.</b> Hold every technology on this page and the innovation agency pays a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr, and your market income rises ${Math.round(RESEARCH_BONUS.market * 100)}% for the rest of the run.</div>`}
     <div class="note">One project at a time, paid when it starts. A research engineer runs two at once and starts each technology a year before it arrives. Every technology gets cheaper each year and becomes free for everyone five years after it arrives, so being early costs more and buys you the years in between.</div></div>`;
 }
 
-export function createResearch(send: (m: ToWorker) => void): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
+export function createResearch(send: (m: ToWorker) => void, /** Opens the grid company's task force. */ openForce: () => void = () => undefined): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
   const el = document.createElement('div'); el.id = 'research'; document.body.appendChild(el);
   let open = false; let snap: Snapshot | undefined; let armed = ''; let armTimer = 0; let last = '';
   const arm = (id: string): void => { armed = id; clearTimeout(armTimer); if (id) armTimer = window.setTimeout(() => { armed = ''; paint(); }, 6000); };
@@ -159,6 +172,7 @@ export function createResearch(send: (m: ToWorker) => void): { open(): void; clo
   el.addEventListener('pointerdown', (e) => {
     const t = e.target as HTMLElement;
     if (t === el || t.closest('[data-close]')) { open = false; paint(); return; }
+    if (t.closest('.leader')) { openForce(); return; }
     const b = t.closest<HTMLButtonElement>('button[data-research]'); if (!b || b.disabled) { if (armed) { arm(''); paint(); } return; }
     if (snap?.role === 'dso') {
       const id = b.dataset.research as GridTech; if (armed !== id) { arm(id); paint(); return; }

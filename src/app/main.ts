@@ -41,7 +41,7 @@ const saveNow = (): void => { if (started) send({ type: 'save' }); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 window.addEventListener('pagehide', saveNow);
 const map = new MapView();
-const markets = createMarkets(send, (t) => { toast(t, false, 9000); sound.play('ok'); }); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
+const markets = createMarkets(send, (t) => { toast(t, false, 9000); sound.play('ok'); }); const research = createResearch(send, () => dso.show('force')); const summary = createSummary(() => $('restart').click());
 const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSecond: v }); paintButtons(); }, () => speed);
 const guide = createGuide(() => snap?.role === 'dso');
 /** Income and news rising from the towns on the map. */

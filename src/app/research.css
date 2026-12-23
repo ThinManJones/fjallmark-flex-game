@@ -16,8 +16,8 @@
 #research .rbar { height: 6px; background: #2a3b37; border-radius: 3px; overflow: hidden; margin: 2px 0 4px; } #research .rbar i { display: block; height: 100%; background: linear-gradient(90deg, #c98f35, var(--amber)); }
 #research .tree { position: relative; margin: 0 auto; }
 #research .tree > svg { position: absolute; inset: 0; overflow: visible; }
-#research .tree path { fill: none; stroke: #4a5f59; stroke-width: 2; stroke-dasharray: 5 5; } #research .tree path.on { stroke: var(--green); stroke-dasharray: none; }
-#research .tree circle { fill: #4a5f59; } #research .tree circle.on { fill: var(--green); }
+#research .tree > svg path { fill: none; stroke: #4a5f59; stroke-width: 2; stroke-dasharray: 5 5; } #research .tree > svg path.on { stroke: var(--green); stroke-dasharray: none; }
+#research .tree > svg circle { fill: #4a5f59; } #research .tree > svg circle.on { fill: var(--green); }
 #research .card { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 14px 10px; border-radius: 8px; border: 1px solid var(--line); background: linear-gradient(#22312e, #1a2624); box-shadow: 0 4px 14px #0006; overflow: hidden; }
 #research .card .top { display: flex; align-items: center; gap: 10px; } #research .card .top > div { min-width: 0; flex: 1; }
 #research .card h4 { margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 400; font-size: 15px; line-height: 1.15; color: var(--paper); }
@@ -45,3 +45,9 @@
 #research .sheet.grid .card .foot em { font-style: normal; color: var(--muted); } #research .sheet.grid .card .foot button { min-width: 158px; text-align: center; height: 30px; }
 #research .sheet.grid .card .foot button.risk { background: #3a3320; color: var(--amber); } #research .sheet.grid .card .foot.ok { font-size: 13.5px; }
 #research .sheet.grid .card .rbar { flex: none; margin: auto 0 0; } #research .sheet.grid .card .rbar + .foot { margin-top: 5px; }
+/* Each row of the grid company's tree belongs to one desk on the task force: a band behind the row, its leader at the start. */
+#research .rowband { position: absolute; left: -8px; right: -8px; border-radius: 10px; background: #0f171688; border: 1px dashed #33453f; } #research .rowband.led { border: 1px solid #6b5a36; background: linear-gradient(90deg, #3a3320aa, #1a201acc 40%, #0f171688); }
+#research .leader { position: absolute; left: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 4px; text-align: center; cursor: pointer; line-height: 1.2; } #research .leader small { margin-bottom: 6px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } #research .leader.led small { color: var(--amber); }
+#research .leader .face { width: 50px; height: 50px; filter: drop-shadow(0 2px 4px #000a); } #research .leader b { margin-top: 5px; font: 400 14.5px 'Fraunces', Georgia, serif; color: var(--paper); white-space: nowrap; } #research .leader > span:not(.ico) { font-size: 12.5px; color: var(--muted); } #research .leader em { margin-top: 2px; font-style: normal; font-size: 12.5px; color: #9fd3a8; }
+#research .leader .ico { border-style: dashed; } #research .leader .ico svg { width: 19px; height: 19px; } #research .leader button { margin-top: 7px; height: 26px; padding: 0 20px; font-size: 13px; } #research .leader:hover b { color: var(--amber); }
+#research .wire { position: absolute; width: 26px; height: 0; border-top: 2px dashed #4a5f59; } #research .wire.led { border-top: 2px solid var(--amber); }
