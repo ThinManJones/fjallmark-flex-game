@@ -15,7 +15,7 @@
 #research .ico svg { width: 22px; height: 22px; } #research .ico.big { color: var(--amber); }
 #research .rbar { height: 6px; background: #2a3b37; border-radius: 3px; overflow: hidden; margin: 2px 0 4px; } #research .rbar i { display: block; height: 100%; background: linear-gradient(90deg, #c98f35, var(--amber)); }
 #research .tree { position: relative; margin: 0 auto; }
-#research .tree > svg { position: absolute; inset: 0; overflow: visible; }
+#research .tree > svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 #research .tree > svg path { fill: none; stroke: #4a5f59; stroke-width: 2; stroke-dasharray: 5 5; } #research .tree > svg path.on { stroke: var(--green); stroke-dasharray: none; }
 #research .tree > svg circle { fill: #4a5f59; } #research .tree > svg circle.on { fill: var(--green); }
 #research .card { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 14px 10px; border-radius: 8px; border: 1px solid var(--line); background: linear-gradient(#22312e, #1a2624); box-shadow: 0 4px 14px #0006; overflow: hidden; }
