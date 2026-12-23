@@ -38,7 +38,7 @@ export const GRID = {
 export type CrewLevel = 'lean' | 'normal' | 'strong';
 export const CREWS: Record<CrewLevel, { label: string; opex: number; outage: number }> = {
   lean: { label: loc('Lean'), opex: 0.94, outage: 1.5 },
-  normal: { label: loc('Normal'), opex: 1, outage: 1 },
+  normal: { label: loc('Usual'), opex: 1, outage: 1 },
   strong: { label: loc('Strong'), opex: 1.06, outage: 0.65 },
 };
 
