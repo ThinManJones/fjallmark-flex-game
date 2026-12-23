@@ -43,7 +43,7 @@ export interface ResearchSpec { name: string; description: string; effect: strin
 /** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
 export interface TenderResult { year: number; market: 'winter' | 'local'; key: string; name: string; needMw: number; ceilingKrPerMw: number; offers: { company: string; name: string; offeredMw: number; bid: number; wonMw: number; /** MW offered beyond the single-supplier cap, which could not win. */ cappedMw?: number }[] }
 export type ResearchState = 'done' | 'active' | 'available' | 'needs' | 'future' | 'standard';
-export interface ResearchView { id: ResearchId; name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; standardFrom: number; requires: ResearchId[]; state: ResearchState; /** Open before its release year (research engineer). */ early?: boolean }
+export interface ResearchView { id: ResearchId; name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; standardFrom: number; requires: ResearchId[]; state: ResearchState; /** Open before its release year (research engineer). */ early?: boolean; /** What it would touch in the company as it stands; left out once it is in use. */ fact?: string; /** Rivals that have developed it themselves. */ rivals?: string[] }
 
 export const START_YEAR = 2012;
 export const END_YEAR = 2026; // inclusive
@@ -326,14 +326,25 @@ export const GENERAL_AVAILABILITY_YEARS = 5;
 export const RESEARCH: Record<ResearchId, ResearchSpec> = {
   metering: { name: 'Hourly remote metering', description: 'Replace monthly manual readings with hourly remote meters at every customer.', effect: 'Customers deliver far more reliably when called, so fewer penalties.', cost: 600_000, months: 6, availableFrom: 2012 },
   platform: { name: 'Control platform', description: 'One system to dispatch every site instead of phone calls and spreadsheets.', effect: 'Each employee can run twice as many sites and megawatts.', cost: 1_800_000, months: 9, availableFrom: 2014, requires: ['metering'] },
-  baseline: { name: 'Verified baselines and submetering', description: 'A meter on the flexible load itself, and a baseline method the buyers have signed off.', effect: 'Buyers can no longer claw back part of a season\'s pay from the winter reserve or a local market, and delivery audits become mild.', cost: 500_000, months: 6, availableFrom: 2015, requires: ['metering'] },
-  forecasting: { name: 'Load and weather forecasting', description: 'Predict what each customer can deliver before promising it.', effect: 'Halves delivery shortfalls and the customer fatigue from activations.', cost: 400_000, months: 5, availableFrom: 2015, requires: ['metering'] },
-  fastPrequal: { name: 'Frequency reserve prequalification for loads', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads.', effect: 'Freezers, heat pumps and EV chargers may be assigned to the frequency containment reserve (FCR). Batteries never need this.', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
-  onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers.', effect: 'Installation and testing of new customers take 40% less time and tests fail half as often.', cost: 500_000, months: 5, availableFrom: 2018, requires: ['platform'] },
-  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Trading earns 2.5 times more, and batteries in the frequency reserve also trade on the side.', cost: 400_000, months: 4, availableFrom: 2018, requires: ['forecasting'] },
-  autopilot: { name: 'Market autopilot', description: 'Rules that watch prices and tenders and move each group of sites without anyone lifting a finger.', effect: 'Each month every group moves to the product that pays best, and into the seasonal tenders in October. Switch it on or off in Markets.', cost: 500_000, months: 4, availableFrom: 2017, requires: ['platform'] },
-  optimizer: { name: 'Portfolio optimiser', description: 'Co-optimises each site across products hour by hour.', effect: 'Groups in the frequency reserve or a local market also earn half of their tariff savings: true value stacking.', cost: 2_000_000, months: 9, availableFrom: 2019, requires: ['platform', 'forecasting'] },
+  baseline: { name: 'Verified baselines', description: 'A meter on the flexible load itself, and a baseline method the buyers have signed off. Covers the winter reserve and the local markets.', effect: 'Buyers can no longer claw back a season\'s pay, and audits become mild.', cost: 500_000, months: 6, availableFrom: 2015, requires: ['metering'] },
+  forecasting: { name: 'Load forecasting', description: 'Predict what each customer can deliver, from the weather and their habits, before promising it.', effect: 'Halves delivery shortfalls and the customer fatigue from activations.', cost: 400_000, months: 5, availableFrom: 2015, requires: ['metering'] },
+  fastPrequal: { name: 'Frequency prequalification', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads. Batteries never need this.', effect: 'Freezers, heat pumps and EV chargers may join the frequency reserve (FCR).', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
+  onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers.', effect: 'New customers are installed and tested 40% sooner, and tests fail half as often.', cost: 500_000, months: 5, availableFrom: 2018, requires: ['baseline'] },
+  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Trading earns 2.5 times more, and batteries in the reserve also trade on the side.', cost: 400_000, months: 4, availableFrom: 2018, requires: ['forecasting'] },
+  autopilot: { name: 'Market autopilot', description: 'Rules that watch prices and tenders and move each group of sites without anyone lifting a finger, into the seasonal tenders in October too.', effect: 'Each month every group moves to the product that pays best. Switch it in Markets.', cost: 500_000, months: 4, availableFrom: 2017, requires: ['fastPrequal'] },
+  optimizer: { name: 'Portfolio optimiser', description: 'Co-optimises each site across products hour by hour: true value stacking.', effect: 'Sites in the frequency reserve or a local market also earn half their tariff savings.', cost: 2_000_000, months: 9, availableFrom: 2019, requires: ['trading'] },
 };
+/** The lab's three chains, top to bottom as the research window shows them. Remote metering, in the middle one, starts all three. A specialist of the row's role leads its projects. */
+export const LAB_ROWS: { name: string; role: Role; techs: ResearchId[] }[] = [
+  { name: 'Control', role: 'operator', techs: ['platform', 'fastPrequal', 'autopilot'] },
+  { name: 'Customers', role: 'sales', techs: ['metering', 'baseline', 'onboarding'] },
+  { name: 'Trading', role: 'analyst', techs: ['forecasting', 'trading', 'optimizer'] },
+];
+/** Share of the usual months a project takes when the row has a leader. */
+export const LAB_LEAD: Record<Level, number> = { junior: 0.8, senior: 0.65 };
+export const labRow = (id: ResearchId) => LAB_ROWS.find((r) => r.techs.includes(id))!;
+/** Who on the team leads a row: the most senior of its role, the longest serving first. */
+export const labLeader = <M extends { role: Role; level: Level }>(team: M[], role: Role): M | undefined => team.find((m) => m.role === role && m.level === 'senior') ?? team.find((m) => m.role === role);
 export const RESEARCH_IDS: ResearchId[] = Object.keys(RESEARCH);
 /** The year a technology becomes standard for everyone, free of charge. */
 export const standardFrom = (id: ResearchId): number => RESEARCH[id].availableFrom + GENERAL_AVAILABILITY_YEARS;

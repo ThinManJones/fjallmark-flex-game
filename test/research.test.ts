@@ -50,3 +50,28 @@ test('a research engineer runs two projects at once and opens technologies a yea
   while (p.research.active || p.research.also) s.step();
   assert.ok(p.research.done.includes('baseline') && p.research.done.includes('forecasting'));
 });
+
+test('the lab has three rows of three, each a chain, and every technology is in one of them', () => {
+  assert.deepEqual(D.LAB_ROWS.flatMap((r) => r.techs).sort(), [...D.RESEARCH_IDS].sort());
+  for (const row of D.LAB_ROWS) {
+    assert.equal(row.techs.length, 3);
+    row.techs.forEach((id, i) => { if (i) assert.deepEqual(D.RESEARCH[id].requires, [row.techs[i - 1]], id); });
+  }
+});
+
+test('a specialist leads their own row only: faster, at the same price', () => {
+  const s = fresh(); const p = s.companies[0]; const view = (id: string) => s.researchView(p).find((r) => r.id === id)!;
+  const before = { platform: view('platform'), metering: view('metering') };
+  s.join(p, 'operator', 'junior'); const junior = view('platform').months; s.join(p, 'operator', 'senior');
+  assert.ok(junior < before.platform.months); assert.ok(view('platform').months < junior, 'the senior takes over');
+  assert.equal(view('platform').cost, before.platform.cost); assert.equal(view('metering').months, before.metering.months);
+  s.join(p, 'sales', 'senior'); assert.ok(view('metering').months < before.metering.months);
+});
+
+test('each card says what it touches today, until it is in use', () => {
+  const s = fresh(); const p = s.companies[0];
+  for (const r of s.researchView(p)) assert.ok(r.fact && r.fact.length <= 42 && !/undefined|NaN/.test(r.fact), `${r.id}: ${r.fact}`);
+  p.holdings.T04.freezer = 2; assert.match(s.researchView(p).find((r) => r.id === 'fastPrequal')!.fact!, /^2 of your sites/);
+  s.companies[1].research.done.push('metering'); assert.deepEqual(s.researchView(p).find((r) => r.id === 'metering')!.rivals, ['Fjordflex']);
+  p.research.done.push('metering'); assert.equal(s.researchView(p).find((r) => r.id === 'metering')!.fact, undefined);
+});

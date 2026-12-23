@@ -78,7 +78,7 @@ export function autoResearch(sim: Simulation, me: Company, order: D.ResearchId[]
   }
   return [];
 }
-const RESEARCH_ORDER: D.ResearchId[] = ['metering', 'platform', 'fastPrequal', 'forecasting', 'baseline', 'optimizer', 'onboarding', 'trading'];
+const RESEARCH_ORDER: D.ResearchId[] = ['metering', 'platform', 'fastPrequal', 'forecasting', 'baseline', 'trading', 'optimizer', 'onboarding'];
 /** Grid-aware customers, plus the running work: reassign every group to its best product, bid to win, and invest in tools. */
 export const careful: Bot = (sim, me) => [
   ...carefulStatic(sim, me),
@@ -131,7 +131,7 @@ export const rivalAggregator: Bot = (sim, me) => [
   ...rivalPick(sim, me, 'ev', 12, 1_000_000),
   ...autoAssign(sim, me),
   ...autoBid(sim, me, 0.03),
-  ...autoResearch(sim, me, ['metering', 'platform', 'fastPrequal', 'forecasting', 'onboarding', 'optimizer'], 2_000_000),
+  ...autoResearch(sim, me, ['metering', 'platform', 'fastPrequal', 'forecasting', 'baseline', 'onboarding', 'trading', 'optimizer'], 2_000_000),
   // Its loads earn in the winter reserve and local markets; batteries in the frequency reserve are competition it would rather meet later.
   ...(sim.month === 0 && sim.year === 2015 && !sim.reformOpen('fast') && me.cash > 6_000_000 ? [{ type: 'lobby', reform: 'fast', direction: 'slower' } as Action] : []),
 ];
@@ -175,7 +175,7 @@ export const entrantBatteryBuilder: Bot = (sim, me) => {
 export const entrantHouseholds: Bot = (sim, me) => {
   const grab = (asset: Small, target: number) => recruitUpTo(sim, me, asset, target, 2, 800_000, townsByStress, 30_000);
   return [staffUp(sim, me), ...grab('heatpump', 36), ...grab('ev', 30), ...grab('freezer', 10), ...autoAssign(sim, me), ...autoBid(sim, me, 0.05),
-    ...autoResearch(sim, me, ['metering', 'platform', 'onboarding', 'forecasting', 'fastPrequal', 'baseline'], 2_000_000)];
+    ...autoResearch(sim, me, ['metering', 'platform', 'baseline', 'onboarding', 'forecasting', 'fastPrequal'], 2_000_000)];
 };
 /** Bryggan Flex: a trading house. A few batteries in the dearer southern zone, traded hard against the hourly price. */
 export const entrantTrader: Bot = (sim, me) => {

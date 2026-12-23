@@ -71,13 +71,13 @@ export const pips = (level: number, n = 4) => `<span class="pips lv${level}">${A
 export const gvLevel = (v: number) => (v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3);
 export const gvWord = (v: number) => ['low', 'medium', 'high', 'very high'][gvLevel(v)];
 
-import { ROLES, SALES, TOWNS, TRAITS, type Role } from '../sim/data.ts';
+import { LAB_LEAD, LAB_ROWS, ROLES, SALES, TOWNS, TRAITS, type Level, type Role } from '../sim/data.ts';
 /** The kind of customer a sales person knows best, in words. */
 const KNACK_LABEL: Record<string, string> = { industry: 'industrial sites', freezer: 'cold stores', heatpump: 'housing co-ops', ev: 'charging depots' };
 /** A team role as a round badge: its own icon and its own colour, so neither carries the meaning alone. */
 export const roleBadge = (role: Role | 'all' | 'founder', cls = '') => `<span class="rb r-${role} ${cls}" title="${role === 'all' ? 'All-rounder' : role === 'founder' ? 'Founder' : ROLES[role].label}">${icon(role === 'all' || role === 'founder' ? 'who' : ROLES[role].icon)}</span>`;
 /** What a specialist adds, in plain numbers. */
-export function brings(m: { role?: Role; ops: number; signs: number; market: number; fees: number; research?: number; close?: number; knack?: string; reads?: boolean; won?: number }): string[] {
+export function brings(m: { role?: Role; level?: Level; ops: number; signs: number; market: number; fees: number; research?: number; close?: number; knack?: string; reads?: boolean; won?: number }): string[] {
   const out: string[] = [];
   if (m.ops) out.push(`Runs as much portfolio as ${m.ops} all-rounders`);
   if (m.role === 'sales') {
@@ -90,6 +90,7 @@ export function brings(m: { role?: Role; ops: number; signs: number; market: num
   if (m.market) out.push(`+${Math.round(m.market * 100)}% income from reserves, local markets and trading`);
   if (m.fees) out.push(`−${Math.round(m.fees * 100)}% on signing fees and lobbying`);
   if (m.research) out.push(`Research projects cost ${Math.round(m.research * 100)}% less and finish ${Math.round(m.research * 100)}% sooner`);
+  const row = LAB_ROWS.find((r) => r.role === m.role); if (row && m.level) out.push(`Leads ${row.name.toLowerCase()} research: ${Math.round((1 - LAB_LEAD[m.level]) * 100)}% less time`);
   return out;
 }
 export const memberTitle = (m: { role: Role; level: string }) => `${m.level === 'senior' ? 'Senior' : 'Junior'} ${ROLES[m.role].label.toLowerCase()}`;
