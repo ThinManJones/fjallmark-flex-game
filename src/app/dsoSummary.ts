@@ -35,6 +35,7 @@ function story(g: DsoView, ys: DsoYear[]): string {
   const built = g.towns.filter((t) => t.trafo.built > START_YEAR).map((t) => townName(t.id)); out.push(built.length ? `New transformers hum in ${and(built)}.` : 'Not one transformer was replaced.');
   const flex = sum(ys, (y) => y.flex); const fines = sum(ys, (y) => y.penalty ?? 0);
   if (flex > 1e6 || fines > 1e6) out.push(`${flex > 1e6 ? `Flexibility cost ${money(flex)} over the run` : 'You hardly bought any flexibility'}${fines > 1e6 ? `, and fines for the queue ${money(fines)}` : ', and the queue cost next to nothing in fines'}.`);
+  const moves = g.league.flatMap((r) => r.moves ?? []); const first = [...moves].sort((a, b) => a.year - b.year)[0]; if (moves.length) out.push(`The others made ${moves.length} ${moves.length === 1 ? 'move' : 'moves'} to catch up with you. The first came in ${first.year}: ${esc(first.name)} ${esc(first.text)}.`);
   return out.map((x) => `<p>${x}</p>`).join('');
 }
 

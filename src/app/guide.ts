@@ -117,7 +117,7 @@ const TOPICS: Topic[] = [
   { id: 'research', group: 'Running the company', title: 'Research and general availability',
     text: 'New control methods start as costly in-house development and later become something anyone can buy. An early mover pays more and gains a few years of advantage. A late mover gets the same tool cheaply once it is standard.',
     game: 'Each tool in Research can be developed from a certain year, and from a later year it becomes standard for every company at no cost.',
-    grid: 'You have nine projects of your own, from remote-controlled switches to direct control. Consultants run one at a time; people on your task force lead those in their own row beside them.' },
+    grid: 'There are nine projects, from remote-controlled switches to direct control, and room for six of them, so pick the ones that suit how you run the grid. Consultants run one at a time; people on your task force lead those in their own row beside them.' },
   { id: 'reforms', group: 'Running the company', title: 'Reforms', slug: 'electricity-market-design-reform-2024',
     text: 'Flexibility markets exist because rules allow them. Over the past decade, European rules have given aggregators the right to take part, told grid companies to consider flexibility before building, and opened reserves to new kinds of resources. Each change created a market that was not there the year before.',
     game: 'Reforms arrive around an expected year, earlier or later in each game and moved further by lobbying, and open new markets, and the annual report tells you when one has taken effect.',

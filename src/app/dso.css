@@ -92,3 +92,4 @@ body.role-dso #lenses [data-l='value'], body:not(.role-dso) #lenses [data-l='que
 #d-cust .sheet { width: 820px; }
 table.dtab.cust td, table.dtab.cust th { text-align: left; vertical-align: middle; } table.dtab.cust td { white-space: nowrap; } table.dtab.cust td:last-child { width: 190px; text-align: right; } table.dtab.cust button.order { width: 178px; }
 table.dtab.cust button.order { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 40px; padding: 2px 10px; } table.dtab.cust button.order b { font-size: 13.5px; font-weight: 600; } table.dtab.cust button.order small { font-size: 12px; color: var(--muted); } table.dtab.cust button.order:disabled small { color: #a6b2ab; }
+table.dtab.league td small { display: block; font-size: 12.5px; font-weight: 400; color: var(--amber); max-width: 250px; }

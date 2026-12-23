@@ -67,7 +67,7 @@ export const PLAYERS: Record<string, DsoBot> = {
   /** Tariffs, and always a research project under way: LAB names them in order, or all in the order they can be started. */
   lab: (sim, u) => [...PLAYERS.tariffs(sim, u), ...(process.env.LAB ? process.env.LAB.split(',') as GridTech[] : GRID_TECH_IDS).filter((id) => !techBlock(sim, u, id)).slice(0, 1).map((id) => ({ type: 'research' as const, id }))],
   /** Lab, with a task force: FORCE names the desks in order, OWN=1 takes people from the own staff, else from outside. */
-  force: (sim, u) => [...((process.env.FORCE?.split(',') ?? FORCE_ROLES) as ForceRole[]).filter((role) => !hireBlock(u, role)).slice(0, 1).map((role) => ({ type: 'hireForce' as const, role, own: !!process.env.OWN })), ...PLAYERS.tariffs(sim, u), ...GRID_TECH_IDS.map((id) => ({ type: 'research' as const, id }))],
+  force: (sim, u) => [...((process.env.FORCE?.split(',') ?? FORCE_ROLES) as ForceRole[]).filter((role) => !hireBlock(u, role)).slice(0, 1).map((role) => ({ type: 'hireForce' as const, role, own: !!process.env.OWN })), ...PLAYERS.tariffs(sim, u), ...(process.env.LAB ? process.env.LAB.split(',') as GridTech[] : GRID_TECH_IDS).map((id) => ({ type: 'research' as const, id }))],
   /** Builds everywhere in its first months. */
   reckless: (sim, u) => [...(sim.year === 2012 && sim.month === 1 ? [...sim.towns.map((t) => ({ type: 'reinforce' as const, town: t.spec.id }))] : [])],
 };

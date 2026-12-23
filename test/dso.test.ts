@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
-import { GRID_TECH } from '../src/sim/dsoResearch.ts';
+import { GRID_TECH, GRID_TECH_IDS, NO_ROOM } from '../src/sim/dsoResearch.ts';
+import { PEER_MOVES, peerMoves } from '../src/sim/dsoPeers.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loanHistory } from '../src/sim/dsoYears.ts';
 import { breakRisk, conditionOf, sizeCost } from '../src/sim/dsoTrafo.ts';
@@ -434,4 +435,23 @@ test('dso: a flex developer wins over customers in one town at a time, and peopl
 test('dso: a game saved with one research project at a time carries on', () => {
   const sim = newGridGame(3); until(sim, 2012, 2); const u = sim.utility!; (u as { research?: unknown }).research = { done: ['switches'], active: { id: 'sensors', startHour: 0, readyHour: sim.hour + 48 } };
   upgradeUtility(u, sim); assert.equal(u.research!.runs.length, 1); until(sim, 2012, 3); assert.deepEqual(u.research, { done: ['switches', 'sensors'], runs: [] });
+});
+
+test('dso: the control room has room for six of the nine projects, and an older game keeps the ones it has', () => {
+  const sim = newGridGame(2); until(sim, 2019, 1); const u = sim.utility!; u.research = { done: ['switches', 'selfheal', 'sensors', 'rating', 'model'], runs: [] };
+  assert.ok(dsoAct(sim, { type: 'research', id: 'map' })); const items = dsoView(sim)!.research.items; for (const id of ['drones', 'forecast', 'control']) assert.equal(items.find((x) => x.id === id)!.block, NO_ROOM);
+  assert.equal(items.find((x) => x.id === 'map')!.block, 'Under way'); assert.ok(!dsoAct(sim, { type: 'research', id: 'drones' }));
+  u.research = { done: [...GRID_TECH_IDS], runs: [] }; const back = loadGame(saveGame(sim)).sim.utility!; assert.equal(back.research!.done.length, 9);
+});
+
+test('dso: the closest companies answer whoever leads the table, each only so many times, and it moves the table', () => {
+  const sim = newGridGame(4); until(sim, 2012, 2); const u = sim.utility!; u.research = { done: ['switches', 'drones', 'map'], runs: [] };
+  const table = dsoLeague(sim); const led = [...table].map((r) => (r.you ? { ...r, total: 200, points: { value: 50, bill: 50, saidi: 50, queue: 50 } } : r)).sort((a, b) => b.total - a.total);
+  assert.deepEqual(peerMoves(u, led, 2013), [], 'not before the third January'); assert.deepEqual(peerMoves(u, [...led].reverse(), 2018), [], 'nor when you are behind');
+  const L = PEER_MOVES.level.medium; const all: ReturnType<typeof peerMoves> = [];
+  for (let y = 2014; y <= 2026; y++) { const now = peerMoves(u, led, y); assert.ok(now.length <= L.movers); all.push(...now); u.peerMoves = [...all]; }
+  assert.equal(new Set(all.map((m) => m.text)).size, all.length, 'never the same move twice'); for (const m of all) assert.ok(all.filter((x) => x.name === m.name).length <= L.most); assert.ok(all.length >= 4);
+  assert.ok(all.some((m) => m.tech), 'somebody copies your research'); const after = dsoLeague(sim); const m = all[0]; const row = (rows: typeof table, name: string) => rows.find((r) => r.name === name)!;
+  assert.ok(row(after, m.name).total > row(table, m.name).total); assert.ok(row(after, m.name).moves!.length > 0); assert.deepEqual(loadGame(saveGame(sim)).sim.utility!.peerMoves, u.peerMoves);
+  assert.ok(PEER_MOVES.level.easy.most < L.most && L.most < PEER_MOVES.level.hard.most);
 });
