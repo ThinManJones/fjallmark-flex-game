@@ -191,9 +191,9 @@ export const entrantTrader: Bot = (sim, me) => {
 /** Newcomers that may take a fallen rival's place, in the order this game will call on them. */
 export function entrants(seed: number): EntrantSpec[] {
   const all: EntrantSpec[] = [
-    { id: 'nordvolt', name: 'Nordvolt', bot: entrantBatteryBuilder, cash: 12_000_000, from: 2019, pitch: 'Backed by a southern utility, it plans to build grid batteries "for as long as the grid needs them".' },
-    { id: 'hemkraft', name: 'Hemkraft', bot: entrantHouseholds, cash: 8_000_000, aggression: 1.5, from: 2020, pitch: 'An app that pays households to let it steer their heat pumps and car chargers. It wants ten thousand homes by Christmas.' },
-    { id: 'bryggan', name: 'Bryggan Flex', bot: entrantTrader, cash: 9_000_000, from: 2021, pitch: 'A trading house from the coast that buys batteries to trade the hourly price. "Volatility is our friend," says its founder.' },
+    { id: 'nordvolt', name: 'Nordvolt', bot: entrantBatteryBuilder, cash: 12_000_000, from: 2019, pitch: loc('Backed by a southern utility, it plans to build grid batteries "for as long as the grid needs them".') },
+    { id: 'hemkraft', name: 'Hemkraft', bot: entrantHouseholds, cash: 8_000_000, aggression: 1.5, from: 2020, pitch: loc('An app that pays households to let it steer their heat pumps and car chargers. It wants ten thousand homes by Christmas.') },
+    { id: 'bryggan', name: 'Bryggan Flex', bot: entrantTrader, cash: 9_000_000, from: 2021, pitch: loc('A trading house from the coast that buys batteries to trade the hourly price. "Volatility is our friend," says its founder.') },
   ];
   const k = seed % all.length; return [...all.slice(k), ...all.slice(0, k)];
 }

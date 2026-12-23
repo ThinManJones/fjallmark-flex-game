@@ -413,7 +413,7 @@ function dealCard(s: Snapshot, i: Snapshot['player']['incidents'][number], days:
   const others = d.others.length > 1 ? loc`${d.others.slice(0, -1).join(', ')} and ${d.others[d.others.length - 1]}` : d.others[0] ?? loc('Nobody'); const [pass, ...bids] = i.options;
   return loc`<div class="alert ops scene deal"><div class="sc-head">${face}<div><em>Big project · game paused</em><span class="who">${esc(i.who?.label ?? '')}</span></div><span class="due" title="If you do not answer in time, you stay out">${icon('clock')}${days} ${days === 1 ? loc('day') : loc('days')}</span></div>
     ${i.quote ? `<blockquote>“${esc(i.quote)}”</blockquote>` : ''}<b>${esc(i.title.replace(NEWS.bigProject, ''))}</b><small>${esc(i.text)}</small>
-    <div class="figs">${fig(loc('Price'), money(d.price), loc('list price'))}${fig(loc('Earns'), `${money(d.yearly)}/yr`, loc`from ${d.from}`)}${fig(loc('Still worth'), money(d.end), loc('when 2026 ends'))}</div>
+    <div class="figs">${fig(loc('Price'), money(d.price), loc('list price'))}${fig(loc('Earns'), loc`${money(d.yearly)}/yr`, loc`from ${d.from}`)}${fig(loc('Still worth'), money(d.end), loc('when 2026 ends'))}</div>
     <div class="dline ${d.fits ? 'yes' : ''}">${icon(d.fits ? 'handshake' : 'who')}<span>${esc(d.fit)}</span></div><div class="dline">${icon('rivals')}<span>Also bidding: ${esc(others)}</span></div>
     <div class="opts bids">${bids.map((o) => { const poor = cash - (o.cost ?? 0) < -s.player.creditLimit;
       return loc`<button data-inc="${i.id}:${o.key}" ${poor ? 'disabled' : ''} title="${esc(poor ? loc('Not enough cash and credit') : o.detail)}"><span>${esc(o.label)}</span><b>${money(o.cost ?? 0)}</b><i class="odds" title="Chance that nobody bids more"><u><u style="width:${o.odds ?? 0}%"></u></u></i></button>`; }).join('')}</div>
@@ -559,7 +559,7 @@ function townSummary(s: Snapshot, townId: string): string {
     const next = cool ? Math.min(...waiting.map((p) => p.coolUntil!)) : 0;
     const note = ready ? loc`${ready} ready${cool ? loc` · ${cool} later` : ''}` : cool ? loc`none ready until ${readyLabel(next)}` : loc('none free');
     return `<button class="trow2${!ready && cool ? ' cool' : ''}" data-act="visit:${townId}:${a}" title="${esc(!ready && cool ? loc`Every free ${inText(short(A.label))} here has said no or asked you to wait. The first will see you again in ${readyLabel(next)}.` : loc`Open the town at a ${inText(short(A.label))}`)}">${icon(a, 'aico')}<span class="tn"><b>${short(A.label)}</b>${siteDots(mine[a], pend, free, total, cool)}</span>
-      <span class="tv"><b class="${!ready ? '' : t.estimate[a] < 0 ? 'neg' : 'pos'}">${ready ? `${t.estimate[a] < 0 ? '−' : '+'}${money(Math.abs(t.estimate[a]))}/yr` : '–'}</b><small>${note}${mine[a] + pend ? loc` · ${mine[a] + pend} yours` : ''}</small></span></button>`;
+      <span class="tv"><b class="${!ready ? '' : t.estimate[a] < 0 ? 'neg' : 'pos'}">${ready ? loc`${t.estimate[a] < 0 ? '−' : '+'}${money(Math.abs(t.estimate[a]))}/yr` : '–'}</b><small>${note}${mine[a] + pend ? loc` · ${mine[a] + pend} yours` : ''}</small></span></button>`;
   };
   const B = ASSETS.battery; const used = t.plots.reduce((n, p) => n + p.mine, 0) * MODULE_MW; const room = t.plots.reduce((n, p) => n + p.cap, 0) * MODULE_MW;
   const battery = s.year < B.firstYear ? loc`<div class="trow2 off">${icon('battery', 'aico')}<b>Battery plots</b><span>from ${B.firstYear}</span></div>`
