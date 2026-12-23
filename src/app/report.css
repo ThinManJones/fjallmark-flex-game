@@ -35,3 +35,4 @@
 #report .foot button.lnk { padding: 0; margin-left: 6px; background: none; color: #1c2321; border: 0; text-decoration: underline; font: 600 13px 'Figtree', 'Segoe UI', system-ui, sans-serif; }
 #report .foot button.lnk:hover { background: none; color: #6a4a12; }
 #report .sheet.archive .foot { gap: 12px; }
+body.role-dso #report td { padding: .5px 0; } body.role-dso #report .cols > div + div h3 { margin-top: 10px; } body.role-dso #report .cols > div + div h3:first-child { margin-top: 0; }

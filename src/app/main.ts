@@ -5,7 +5,7 @@ import { randomMapNumber } from '../sim/world.ts';
 // The terrain picture is fetched or painted from the first moment, while the rest of the page starts up.
 import { loadTerrain } from './terrainLoad.ts';
 import { paintMapThumb } from './introMap.ts';
-import { createDsoUi, dsoNews, dsoStop, dsoSwitchOn, DSO_SWITCH } from './dsoUi.ts';
+import { createDsoUi, dsoNews, dsoStop } from './dsoUi.ts';
 import type { Role } from '../sim/grid.ts';
 import { salesEdge } from '../sim/staff.ts';
 loadTerrain();
@@ -43,7 +43,7 @@ window.addEventListener('pagehide', saveNow);
 const map = new MapView();
 const markets = createMarkets(send, (t) => { toast(t, false, 9000); sound.play('ok'); }); const research = createResearch(send); const summary = createSummary(() => $('restart').click());
 const report = createReport((v) => { speed = v; send({ type: 'speed', hoursPerSecond: v }); paintButtons(); }, () => speed);
-const guide = createGuide();
+const guide = createGuide(() => snap?.role === 'dso');
 /** Income and news rising from the towns on the map. */
 const floaters = createFloaters($('map'), (id) => map.screenOf(id), () => speed, () => sound.play('coin'));
 const scores = createScores(); const qualGame = createQualGame((id, choice, score) => send({ type: 'act', action: { type: 'respond', id, choice, ...(score !== undefined ? { score } : {}) } })); const rivals = createRivals(send); const policy = createPolicy(send); const team = createTeam(send); const dam = createDam(send); const damBadge = createDamBadge($('map'), (x, y) => map.screenAt(x, y), () => { if (snap?.role === 'dso') dso.hydro(); else if (snap) { dam.open(); dam.update(snap); } }); const goals = sheet('goals', (s) => goalsSheet(s), () => {});
@@ -95,7 +95,7 @@ function buildChrome(): void {
     <span class="nav">${nav('portfolio-btn', 'assets', 'Assets', 'Every group of assets you hold, worst first')}${nav('markets-btn', 'markets', 'Markets', 'Choose which product each asset group serves, and set your bids')}<button id="research-btn" title="Tools and technology">${navIcon('research')}<span class="rlabel"><span id="r-name">Research</span><i class="rprog" id="r-prog"><i></i></i></span><em id="r-badge"></em></button>${nav('finance-btn', 'finance', 'Finances', 'Income, costs and cash year by year')}${nav('rivals-btn', 'rivals', 'Rivals', 'League table and takeovers')}${nav('policy-btn', 'policy', 'Policy', 'Reforms, lobbying and the frequency reserve market')}</span>
     <span class="tools"><button id="bell-btn" class="icon-only" title="Dispatches: news from the region" aria-label="Dispatches">${navIcon('bell')}<em></em></button><button id="sound-btn" class="icon-only" aria-haspopup="true" title="Music and sound: ${sound.isOn() ? 'on' : 'off'}" aria-label="Music and sound">${navIcon(sound.isOn() ? 'soundOn' : 'soundOff')}</button><button id="menu-btn" class="icon-only" title="Game menu" aria-label="Game menu">${navIcon('gear')}</button></span>`;
   const menu = document.createElement('div'); menu.id = 'menu';
-  menu.innerHTML = `<button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="reports-btn">${navIcon('news')}Yearly reports</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button><button id="dso-switch" title="Test version: lets the title card start a game as the grid company">${navIcon('town')}<span>Grid company game</span><i class="sw"></i></button>`;
+  menu.innerHTML = `<button id="guide-btn">${navIcon('guide')}Encyclopedia</button><button id="reports-btn">${navIcon('news')}Yearly reports</button><button id="scores-btn">${navIcon('rivals')}High scores</button><button id="restart" title="Start again from 2012 with new weather and luck">${navIcon('restart')}New game</button>`;
   document.body.appendChild(menu);
   const drawer = document.createElement('div'); drawer.id = 'bell'; document.body.appendChild(drawer);
   bell = createBell($('bell-btn'), drawer);
@@ -135,7 +135,6 @@ function buildChrome(): void {
   lenses.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; map.lens = b.dataset.l as Lens; paintButtons(); });
   $('restart').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); if (speed) { speed = 0; send({ type: 'speed', hoursPerSecond: 0 }); paintButtons(); } intro(); });
   $('reports-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); if (report.hasArchive()) report.openArchive(); else toast('No yearly report yet. Energibladet comes out every 1 January.', false, 4500); });
-  { const b = $('dso-switch'); const paint = () => b.classList.toggle('on', dsoSwitchOn()); paint(); b.addEventListener('click', () => { localStorage.setItem(DSO_SWITCH, dsoSwitchOn() ? '0' : '1'); paint(); toast(dsoSwitchOn() ? 'The grid company can now be picked on the title card (New game).' : 'The title card starts flexibility companies only.', false, 5000); }); }
   $('scores-btn').addEventListener('click', () => { menu.className = ''; $('menu-btn').classList.remove('on'); scores.open(); });
   $('menu-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('open'); $('menu-btn').classList.toggle('on', menu.classList.contains('open')); });
   window.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu, #menu-btn')) { menu.className = ''; $('menu-btn').classList.remove('on'); } });
@@ -261,7 +260,7 @@ function placeToast(t: HTMLElement): void {
   else if (right - left - lg >= 360) left += lg; else wide = true;
   document.body.classList.toggle('toast-wide', wide); t.style.left = `${(left + right) / 2}px`; t.style.maxWidth = `${Math.min(620, right - left)}px`;
   // Advice and the guided steps sit in the same corner: the toast goes above them, never over them.
-  const box = left > 24 ? [...document.querySelectorAll('#advisor, #tutorial')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0 && r.right > left).sort((a, b) => a.top - b.top)[0] : undefined;
+  const box = left > 24 ? [...document.querySelectorAll('#advisor, #guide-card')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0 && r.right > left).sort((a, b) => a.top - b.top)[0] : undefined;
   t.style.bottom = box ? `${innerHeight - box.top + 10}px` : '';
 }
 function toast(text: string, bad = false, ms = 2600): void {
@@ -588,7 +587,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
     else if (resumeSpeed && snap.dsoResult?.ok && !snap.grid!.cards.length) { speed = resumeSpeed; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); }
     map.setSnapshot(snap); renderTop(snap); addEvents(snap); renderHud(snap);
     const now = performance.now(); if (snap.autoPaused || snap.dsoResult || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); damBadge.update(snap); }
-    dso.update(snap); return;
+    dso.update(snap); scores.record(snap); report.update(snap); advisor.update(snap); tutorial.update(snap); return;
   }
   { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   { const k = snap.year * 12 + snap.month; if (hist[hist.length - 1]?.k !== k) hist.push({ k, cash: snap.companies[0].cash }); }
@@ -614,11 +613,12 @@ const tutorial = createTutorial({
   enter: (id) => { map.selected = id; townView.open(id); },
   townOpen: () => (townView.isOpen() ? townView.town() : null),
   markets: () => { if (snap) { markets.open(); markets.update(snap); } },
+  selected: () => map.selected, force: () => dso.show('force'),
 });
 const advisor = createAdvisor($('map'), {
   quiet: () => tutorial.active(),
   town: (id) => { if (paneHidden) setPane(false); map.selected = id; map.focus(id, paneW()); if (snap) { renderPanel(snap); towns.update(snap, id); } },
-  open: (w) => { if (!snap) return; if (w === 'markets') { markets.open(); markets.update(snap); } else if (w === 'research') { research.open(); research.update(snap); } else if (w === 'team') { team.open(); team.update(snap); } else { financeOpen = true; renderFinance(); } },
+  open: (w) => { if (!snap) return; if (snap.role === 'dso') { dso.show(w); return; } if (w === 'markets') { markets.open(); markets.update(snap); } else if (w === 'research') { research.open(); research.update(snap); } else if (w === 'team') { team.open(); team.update(snap); } else { financeOpen = true; renderFinance(); } },
 });
 if (import.meta.env.DEV) (window as unknown as { dev: (fn: string) => void }).dev = (fn) => send({ type: 'dev', fn });
 if (import.meta.env.DEV) (window as unknown as { townView: typeof townView }).townView = townView;
@@ -652,14 +652,12 @@ function intro(): void {
   const step = (ic: string, h: string, p: string) => `<div class="istep" title="${h}: ${p}"><span class="medal sm">${icon(ic)}</span><b>${h}</b></div>`;
   const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   const fp = founderPicker();
-  // The grid company is a test: it shows on the title card only while its switch in the game menu is on.
-  const canDso = dsoSwitchOn(); let pick: Role = canDso && localStorage.getItem('fjallmark.role') === 'dso' ? 'dso' : 'fsp';
+  let pick: Role = localStorage.getItem('fjallmark.role') === 'dso' ? 'dso' : 'fsp';
   const roleBtn = (r: Role, ic: string, h: string, p: string) => `<button type="button" role="radio" data-role="${r}" class="rolep"><span class="medal">${icon(ic)}</span><span><b>${h}</b><small>${p}</small></span></button>`;
   const roles = `<div class="roles" role="radiogroup" aria-label="Who you run">${roleBtn('fsp', 'bolt', 'A flexibility company', `Start small, sign customers whose demand can bend, and sell that where the grid needs it most.`)}${roleBtn('dso', 'lensLoading', 'The grid company', `Take over the wires under all ten towns, connect everyone who asks, and keep the lights on.`)}</div>`;
-  const story = `<p class="story">It is ${START_YEAR}. Meters are read once a month and hydro plants keep the frequency. You start a small company that sells flexibility, and have until ${END_YEAR} to make it the most valuable in the region.</p>`;
   // One frame for both companies: the choice and the way in span the card, the game's settings stand left and you right.
   el.innerHTML = `<div class="sheet${saved ? ' returning' : ''}"><div class="ihead"><small>An electricity tycoon, ${START_YEAR} to ${END_YEAR}</small><h1>Fjällmark</h1></div>
-    ${canDso ? roles : story}
+    ${roles}
     <div class="isteps p-fsp">${step('town', 'Find strained towns', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</div>
     <div class="isteps p-dso">${step('bolt', 'Connect the region', 'Every January new load is connected up to what your transformers allow. The rest waits in the queue.')}${step('lensLoading', 'Build or buy flexibility', 'A new transformer takes years and much money. Flexible agreements help from the start, and local markets open around 2019.')}${step('gavel', 'Live within the cap', 'The regulator caps what you may bill, and ranks you against five other grid companies on value created, bills, outages and the queue. Three months with more debt than the lenders allow, and you are bankrupt.')}</div>
     <div class="icols"><div class="ileft">

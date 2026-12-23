@@ -7,7 +7,7 @@ import type { DsoTownView, DsoView, DsoYear, LeagueRow } from '../sim/dso.ts';
 import type { DsoAction } from '../sim/dso.ts';
 import type { Spot } from '../sim/dsoVisits.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
-import { $, esc, icon, MEDAL_ICONS, medalSvg, money as small, oddsBar } from './ui.ts';
+import { $, esc, icon, MEDAL_ICONS, medalSvg, money as small, oddsBar, townName } from './ui.ts';
 import { founderFace, storedFounder } from './founder.ts';
 import { sheet, type Sheet } from './world.ts';
 import { bigCard, bigName, bigSites, feeLine, flexTip, townOverview } from './dsoTown.ts';
@@ -42,6 +42,7 @@ export interface DsoUi {
   townList(s: Snapshot, selected?: string): void;
   /** Fjällkraft's hydro, from the dam on the map. */
   hydro(): void;
+  /** Opens one of the grid company's pages. */ show(sheet: string): void;
   /** The town order for the steppers in the town pane. */
   order(s: Snapshot): string[];
 }
@@ -49,7 +50,6 @@ export interface DsoUi {
 /** Money, with whole millions once the sums are large (a grid company deals in hundreds of them). */
 const t1 = (x: number): string => x.toFixed(1);
 const money = (kr: number): string => (Math.abs(kr) >= 1e8 ? `${Math.round(kr / 1e6).toLocaleString('en')} Mkr` : small(kr));
-const townName = (id: string): string => TOWNS.find((t) => t.id === id)?.name ?? id;
 const mw = (x: number, d = 0): string => `${x.toFixed(d)} MW`;
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 const signed = (kr: number): string => `${kr < 0 ? '−' : '+'}${money(Math.abs(kr))}`;
@@ -383,10 +383,8 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       lastMonth = s.month;
       if (s.autoPaused && s.hour !== pausedAt && dsoStop(s)) {
         pausedAt = s.hour;
-        if (s.month === 0) {
-          const y = g.books[g.books.length - 1]; const queued = g.towns.reduce((n, t) => n + t.requests.length, 0);
-          o.toast(`${s.year} begins. ${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}${queued ? ` ${queued} big customer${queued === 1 ? '' : 's'} waiting.` : ''}`, false, 8000);
-        } else { const free = nearDam(g).filter((t) => !t.hydro.block); const hydro = free.length ? `This is the last month to book hydro for ${townNames(free)}.` : ''; o.toast(`Winter is coming. ${g.localOpen ? 'Set the local tenders before 1 November. ' : ''}${hydro}`.trim(), false, 8000); }
+        // On 1 January the newspaper opens instead (report.ts).
+        if (s.month !== 0) { const free = nearDam(g).filter((t) => !t.hydro.block); const hydro = free.length ? `This is the last month to book hydro for ${townNames(free)}.` : ''; o.toast(`Winter is coming. ${g.localOpen ? 'Set the local tenders before 1 November. ' : ''}${hydro}`.trim(), false, 8000); }
       } else if (!s.dsoResult) { const bad = s.events.find((e) => e.own && e.kind === 'loss'); const lab = bad ? undefined : s.events.find((e) => e.own && /^(Research done|Task force)/.test(e.text)); if (bad) o.toast(bad.text, true, 7000); else if (lab) o.toast(lab.text, false, 8000); }
       if (s.dsoResult) said(s, s.dsoResult);
       showEnd(s);
@@ -403,6 +401,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
       const html2 = townPane(s, g, t, steps); if (el.dataset.h !== html2) { const top2 = el.scrollTop; el.dataset.h = html2; el.innerHTML = html2; el.scrollTop = top2; }
     },
     hydro(): void { open('hydro'); },
+    show(sheet): void { open(sheet); },
     townList(s, selected) {
       const g = s.grid; const list = document.getElementById('town-list'); if (!g || !list) return;
       const html = api.order(s).map((id) => {
@@ -422,7 +421,3 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
 export const dsoStop = (s: Snapshot): boolean => s.day === 1 && (s.month === 0 || s.month === 9);
 /** The news a grid company cares about: its own, the grid's, the weather's and the results of its tenders, not who signed which freezer. */
 export const dsoNews = (e: Snapshot['events'][number]): boolean => !!e.own || (e.kind === 'grid' && !/^The grid company (orders|will)/.test(e.text)) || (e.kind === 'world' && !/standard equipment/.test(e.text)) || (e.kind === 'market' && !/^(Winter peak reserve|The grid company will tender)/.test(e.text));
-
-/** The switch in the game menu that shows the grid company on the title card (a test of the new role). */
-export const DSO_SWITCH = 'fjallmark.dso.v1';
-export const dsoSwitchOn = (): boolean => localStorage.getItem(DSO_SWITCH) === '1';
