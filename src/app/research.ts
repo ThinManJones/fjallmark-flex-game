@@ -4,7 +4,7 @@ import './research.css';
 import { LAB_LEAD, LAB_ROWS, RESEARCH_BONUS, ROLES, START_YEAR, labLeader, type Level, type ResearchId } from '../sim/data.ts';
 import { FORCE, FORCE_RULES } from '../sim/dsoForce.ts';
 import { portrait } from './portrait.ts';
-import type { GridTech } from '../sim/dsoResearch.ts';
+import { GRID_ROOM, NO_ROOM, type GridTech } from '../sim/dsoResearch.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 
 type Item = Snapshot['research'][number];
@@ -116,23 +116,24 @@ function gridCard(s: Snapshot, r: GridItem, x: number, y: number, armed: string)
   const share = lab ? Math.min(1, (s.hour - lab.startHour) / (lab.readyHour - lab.startHour)) : 0;
   const foot = r.state === 'done' ? '<div class="foot ok">✓ In use</div>'
     : r.state === 'active' ? `<div class="rbar"><i style="width:${(share * 100).toFixed(0)}%"></i></div><div class="foot"><span>${r.run?.led && r.lead ? `Led by ${esc(r.lead.split(' ')[0])}` : 'With consultants'}</span><span>ready ${when(lab!.readyHour)}</span></div>`
+    : r.block === NO_ROOM ? '<div class="foot muted"><span>All six places are taken</span></div>'
     : r.state === 'future' ? `<div class="foot muted"><span>Can start in ${r.availableFrom}</span><span>${terms}</span></div>`
     : r.state === 'needs' ? `<div class="foot muted"><span>After the one before it</span><span>${terms}</span></div>`
     : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${r.block ? esc(r.block) : `${r.months} months`}</em></div>`;
-  const label = { done: 'In use', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
-  return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${GRID_CARD_W}px;height:${GRID_CARD_H + air().card}px">
+  const out = r.block === NO_ROOM; const label = out ? 'Left out' : { done: 'In use', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
+  return `<div class="card ${out ? 'needs' : r.state}" style="left:${x}px;top:${y}px;width:${GRID_CARD_W}px;height:${GRID_CARD_H + air().card}px">
     <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}</span></div></div>
     <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
 }
 function renderGrid(s: Snapshot, armed: string): string {
-  const { items, runs } = s.grid!.research; const n = items.filter((r) => r.state === 'available' && !r.block).length;
+  const { items, runs } = s.grid!.research; const n = items.filter((r) => r.state === 'available' && !r.block).length; const used = items.filter((r) => r.state === 'done').length; const taken = used + runs.length;
   const one = (r: GridItem): string => `<span class="ico big">${icon(r.id)}</span><div class="now"><span class="muted">ready ${when(r.run!.readyHour)}</span><b>${esc(r.name)}</b></div>`;
   const head = runs.length ? items.filter((r) => r.run).map(one).join('<span class="gap"></span>')
     : `<span class="ico big">${uiIcon('research', 'hico')}</span><div class="now"><span class="muted">Under way</span><b>Nothing${n ? `, ${n} ready to start` : ''}</b></div>`;
   return `<div class="sheet grid"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
-    <div class="head">${head}<span class="spacer"></span><span class="tally"><b>${items.filter((r) => r.state === 'done').length}</b> of ${items.length} in use</span></div>
+    <div class="head">${head}<span class="spacer"></span><span class="places" title="Your control room and your people can run ${GRID_ROOM} of the ${items.length} projects. What you start stays, so choose what suits the way you run the grid"><span class="muted">Places taken</span><span class="dots">${items.slice(0, Math.max(GRID_ROOM, taken)).map((_, i) => `<i class="${i < used ? 'on' : i < taken ? 'half' : ''}"></i>`).join('')}</span><b>${taken} of ${Math.max(GRID_ROOM, taken)}</b></span></div>
     ${tree(items, (r, x, y) => gridCard(s, r, x, y, armed), { w: GRID_CARD_W, h: GRID_CARD_H + air().card, gap: 36, left: LEADER_W + 26 }, (y, first) => leaderPlaque(s, y, first.id))}
-    <div class="note">You pay when a project starts, and keep what it gives you. Rows nobody leads are done by consultants, who take one project at a time.</div></div>`;
+    <div class="note">There is room for ${GRID_ROOM} of the ${items.length}, and what you start stays. Rows nobody leads are done by consultants, who take one project at a time.</div></div>`;
 }
 
 /** The flexibility company's nine technologies, in three rows that a specialist each can lead. */

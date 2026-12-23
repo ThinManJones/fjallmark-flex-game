@@ -27,16 +27,20 @@ export const GRID_TECH: Record<GridTech, GridTechSpec> = {
   forecast: { name: 'Load forecasts', about: 'Weather, prices and sensors together tell you which hour will be the worst, so you call on flexibility just then.', effect: `Each MW of flexibility bought for the winter, hydro too, does the work of ${1 + E.forecast} MW.`, done: `From next winter each MW of flexibility does the work of ${1 + E.forecast} MW.`, cost: 15_000_000, months: 8, from: 2018, needs: ['rating'] },
   control: { name: 'Direct control', about: 'The control room can turn down customers with flexible agreements itself, second by second.', effect: `Up to ${pct(E.flexShare)} of a transformer may be on flexible agreements, not just a quarter.`, done: `Up to ${pct(E.flexShare)} of a transformer may be on flexible agreements.`, cost: 15_000_000, months: 8, from: 2018, needs: ['map'] },
 };
+/** How many of the nine your control room and your people can run: which ones is your choice. */
+export const GRID_ROOM = 6;
+export const NO_ROOM = 'No place left';
 export const GRID_TECH_IDS = Object.keys(GRID_TECH) as GridTech[];
 export interface GridRun { id: GridTech; startHour: number; readyHour: number; /** Led by someone on the task force, not by consultants. */ led?: boolean }
 export interface GridResearch { done: GridTech[]; runs: GridRun[] }
 
 export const has = (u: UtilityState | undefined, id: GridTech): boolean => !!u?.research?.done.includes(id);
+export const placesTaken = (u: UtilityState): number => (u.research?.done.length ?? 0) + (u.research?.runs.length ?? 0);
 /** Why a project cannot be started now ('' = it can). Consultants take one at a time; someone on the task force runs their own row beside that. */
 export function techBlock(sim: Simulation, u: UtilityState, id: GridTech): string {
   const T = GRID_TECH[id]; const runs = u.research?.runs ?? []; if (!T) return 'Unknown'; const led = !!leaderFor(u, id);
   const missing = (T.needs ?? []).filter((x) => !has(u, x));
-  return u.bankrupt ? 'Bankrupt' : has(u, id) ? 'In use' : runs.some((x) => x.id === id) ? 'Under way' : sim.year < T.from ? `From ${T.from}` : missing.length ? `Needs ${missing.map((x) => GRID_TECH[x].name).join(' and ')}` : !led && runs.some((x) => !x.led) ? 'Consultants are busy' : sim.hour + monthsFor(u, id) * 730 >= (D.END_YEAR + 1 - D.START_YEAR) * 8760 ? 'Too late to finish' : '';
+  return u.bankrupt ? 'Bankrupt' : has(u, id) ? 'In use' : runs.some((x) => x.id === id) ? 'Under way' : placesTaken(u) >= GRID_ROOM ? NO_ROOM : sim.year < T.from ? `From ${T.from}` : missing.length ? `Needs ${missing.map((x) => GRID_TECH[x].name).join(' and ')}` : !led && runs.some((x) => !x.led) ? 'Consultants are busy' : sim.hour + monthsFor(u, id) * 730 >= (D.END_YEAR + 1 - D.START_YEAR) * 8760 ? 'Too late to finish' : '';
 }
 /** One project on the screen. */
 export interface GridTechView { id: GridTech; name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; requires: GridTech[]; state: 'done' | 'active' | 'available' | 'needs' | 'future'; block: string; /** Who on the task force leads this row. */ lead?: string; run?: GridRun }

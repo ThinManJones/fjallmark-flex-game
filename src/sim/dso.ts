@@ -5,6 +5,7 @@ import * as G from './dsoData.ts';
 import { bonusBlock, bonusOn, extraSites, joinBlock, joinCost, joinMw, marketDepth, startJoinBonus, startProviderBonus, steer, type TownBoost } from './dsoMarket.ts';
 import { MATTERS, type MatterOption, type MatterTown } from './dsoMatters.ts';
 import { breakRisk, breaksToday, type Condition, conditionOf, dealTrafos, enoughTo, refurbishCost, sizeCost, wearYears, type Trafo, type TrafoSize } from './dsoTrafo.ts';
+import { PEER_MOVES, movesOf, peerMoves, type PeerMove } from './dsoPeers.ts';
 import { GRID_TECH, GRID_TECH_EFFECT, has, researchView, techBlock, type GridResearch, type GridTech } from './dsoResearch.ts';
 import { candidate, desksOf, develop, devFull, devIn, FORCE, FORCE_ROLES, FORCE_RULES, forcePay, hireBlock, leaderFor, memberOf, monthsFor, powerOf, rowIds, type ForceMember, type ForceRole, type TaskForce } from './dsoForce.ts';
 import { clueOf, lookBlock, looksFor, seriousness, strikeBlock, type Clue, type Spot } from './dsoVisits.ts';
@@ -128,6 +129,8 @@ export interface UtilityState {
   buried: Record<string, boolean>; released: Record<string, number>;
   /** Months in which big customers ask this year; the year each everyday matter last came up, and the hour the next is due. */
   arrivals: number[]; matters: Record<string, number>; nextMatter: number;
+  /** What the other grid companies have done to catch up. */
+  peerMoves?: PeerMove[];
   /** The hour before which nobody on the task force gets another offer. */
   nextOffer?: number;
   /** An autumn storm has already asked for a decision in the first year. */
@@ -635,6 +638,8 @@ export const playerGrid: GridOperator = {
       u.projects = u.projects.filter((p) => p.readyYear > sim.year);
       planRequests(sim, u);
       connect(sim, u);
+      const moves = peerMoves(u, dsoLeague(sim), sim.year);
+      if (moves.length) { u.peerMoves = [...(u.peerMoves ?? []), ...moves]; news(sim, 'market', `You lead the regulator's table, and the others answer. ${moves.map((m) => `${m.name} ${m.text}`).join('. ')}.`); }
       u.cur.queueMw = queueMw(sim, u); u.cur.wantedMw = sim.towns.reduce((n, t) => n + wantedMw(t, sim.year, u), 0); u.cur.customers = customers(sim);
     }
     for (const m of u.arrivals) if (m === sim.month) newRequest(sim, u);
@@ -875,7 +880,7 @@ export function dsoScore(u: UtilityState): { equity: number; created: number; bi
   return { equity: equity(u), created: valueCreated(u), queueMw: b.reduce((s, y) => s + y.queueMw, 0) / n, billPerCustomer: b.reduce((s, y) => s + y.tariffs / y.customers, 0) / n, saidi: b.reduce((s, y) => s + y.saidi, 0) / n, shedMwh: b.reduce((s, y) => s + y.shedMwh, 0) };
 }
 
-export interface LeagueRow { name: string; you: boolean; value: number; bill: number; saidi: number; queue: number; points: { value: number; bill: number; saidi: number; queue: number }; total: number }
+export interface LeagueRow { name: string; you: boolean; value: number; bill: number; saidi: number; queue: number; points: { value: number; bill: number; saidi: number; queue: number }; total: number; /** What this company has done to catch up with you, oldest first. */ moves?: PeerMove[] }
 
 /** The end of a run as the regulator's league table: you and the other grid companies, scored on value created for the
  * owners (kr), the average bill, minutes without power and the share of wanted load left waiting. */
@@ -893,7 +898,10 @@ export function dsoLeague(sim: Simulation): LeagueRow[] {
   const mine = u.bankrupt ? { ...row(u.name, true, 0, s.billPerCustomer, s.saidi, 1), points: { value: 0, bill: 0, saidi: 0, queue: 0 }, total: 0 } : row(u.name, true, s.created, s.billPerCustomer, s.saidi, b.reduce((q, y) => q + (y.wantedMw ? y.queueMw / y.wantedMw : 0), 0) / n);
   const r = new Rng(sim.seed * 7727 + 3);
   const draw = ([mean, sd]: number[]): number => mean + sd * r.normal();
-  const peers = P.names.map((name) => row(name, false, draw(PW) * done, draw(PB), Math.max(40, draw(P.saidi)), Math.max(0, draw(P.queue))));
+  const peers = P.names.map((name) => {
+    const moves = movesOf(u, name); const step = (c: keyof LeagueRow['points'], sd: number): number => (moves.filter((m) => m.column === c).length * PEER_MOVES.points * sd) / P.pointsPerSpread;
+    return { ...row(name, false, (draw(PW) + step('value', PW[1])) * done, draw(PB) - step('bill', PB[1]), Math.max(40, draw(P.saidi) - step('saidi', P.saidi[1])), Math.max(0, draw(P.queue) - step('queue', P.queue[1]))), ...(moves.length ? { moves } : {}) };
+  });
   return [mine, ...peers].sort((a, b2) => b2.total - a.total);
 }
 
