@@ -38,7 +38,7 @@
 #research .card.available { border-color: #c9b98a; } #research .card.available .ico { color: var(--paper); } #research .card.available .state { color: var(--paper); }
 #research .card.needs .effect, #research .card.future .effect { color: #b9c4bd; }
 #research .card.future { border-style: dashed; background: #17211f; box-shadow: none; } #research .card.future h4 { color: #b9c4bd; }
-#research .note { color: var(--muted); font-size: 13px; margin-top: 16px; max-width: 900px; }
+#research .note { color: var(--muted); font-size: 13px; margin-top: 16px; }
 #research .hico { width: 16px; height: 16px; } #research h2 .hico { width: 20px; height: 20px; color: var(--amber); }
 /* The grid company's tree: every card shows its price, also while it is locked. */
 #research .sheet.grid { padding: 16px 26px 14px; } #research .sheet.grid h2 { margin-bottom: 9px; } #research .sheet.grid .head { min-height: 40px; margin-bottom: 11px; } #research .sheet.grid .note { margin-top: 11px; }
@@ -46,7 +46,7 @@
 #research .sheet.grid .card .foot button.risk { background: #3a3320; color: var(--amber); } #research .sheet.grid .card .foot.ok { font-size: 13.5px; }
 #research .sheet.grid .card .rbar { flex: none; margin: auto 0 0; } #research .sheet.grid .card .rbar + .foot { margin-top: 5px; }
 /* Each row of the grid company's tree belongs to one desk on the task force: a band behind the row, its leader at the start. */
-#research .rowband { position: absolute; left: -8px; right: -8px; border-radius: 10px; background: #0f171688; border: 1px dashed #33453f; } #research .rowband.led { border: 1px solid #6b5a36; background: linear-gradient(90deg, #3a3320aa, #1a201acc 40%, #0f171688); }
+#research .rowband { position: absolute; left: -10px; right: -10px; border-radius: 10px; background: #0f171688; border: 1px dashed #33453f; } #research .rowband.led { border: 1px solid #6b5a36; background: linear-gradient(90deg, #3a3320aa, #1a201acc 40%, #0f171688); }
 #research .leader { position: absolute; left: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 4px; text-align: center; cursor: pointer; line-height: 1.2; } #research .leader small { margin-bottom: 6px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } #research .leader.led small { color: var(--amber); }
 #research .leader .face { width: 50px; height: 50px; filter: drop-shadow(0 2px 4px #000a); } #research .leader b { margin-top: 5px; font: 400 14.5px 'Fraunces', Georgia, serif; color: var(--paper); white-space: nowrap; } #research .leader > span:not(.ico) { font-size: 12.5px; color: var(--muted); } #research .leader em { margin-top: 2px; font-style: normal; font-size: 12.5px; color: #9fd3a8; }
 #research .leader .ico { border-style: dashed; } #research .leader .ico svg { width: 19px; height: 19px; } #research .leader button { margin-top: 7px; height: 26px; padding: 0 20px; font-size: 13px; } #research .leader:hover b { color: var(--amber); }
@@ -63,3 +63,8 @@
 #research .leader .ico.full { border-style: solid; color: var(--green); }
 /* The team page's research tile opens the lab. */
 #team button.tstat { font: inherit; text-align: left; color: inherit; border-color: #6b5a36; cursor: pointer; } #team button.tstat u { margin-left: auto; text-decoration: none; font-size: 18px; color: var(--amber); }
+/* Margins of the two trees: the rows line up with the head above them, and nothing touches. */
+#research .sheet.grid { max-width: 98vw; max-height: 98vh; padding: 16px 26px 18px; } #research .sheet.grid .tree { margin: 0 10px; } #research .sheet.grid .head { margin-bottom: 20px; } #research .sheet.grid .note { margin-top: 18px; }
+@media (min-height: 800px) { #research .sheet.grid { padding: 22px 30px 26px; } #research .sheet.grid h2 { margin-bottom: 14px; } #research .sheet.grid .head { margin-bottom: 26px; } #research .sheet.grid .note { margin-top: 24px; } }
+#research .sheet.lab { padding-bottom: 24px; } #research .lab .card p.effect { margin-top: 8px; } #research .lab .card .fact { margin-top: 8px; }
+@media (min-height: 800px) { #research .sheet.lab { padding-bottom: 38px; } #research .sheet.grid .card { padding: 14px 14px 13px; } #research .sheet.grid .card p.effect { margin-top: 10px; } #research .lab .card .fact { margin-top: 10px; } }
