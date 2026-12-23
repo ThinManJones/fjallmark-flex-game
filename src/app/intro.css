@@ -69,3 +69,6 @@
 
 /* Low windows (720 px high): the same card, a little tighter. */
 @media (max-height: 740px) { #intro .sheet { padding: 12px 30px 14px; gap: 10px; } #intro h1 { font-size: 36px; } #intro button.rolep { height: 72px; } #intro .icols { font-size: 14px; } #intro .ileft, #intro .iright { gap: 10px; } #intro .mthumb canvas { height: 136px; } }
+/* A company with a run to return to carries a tag; the way in keeps its height whether or not there is one. */
+#intro button.rolep { position: relative; } #intro .rolep em { position: absolute; top: 8px; right: 10px; padding: 1px 8px; border: 1px solid var(--gold-dim); border-radius: 9px; font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--amber); background: #0f1716; }
+#intro .igo { min-height: 52px; align-items: center; } #intro .igo button[hidden] { display: none; }

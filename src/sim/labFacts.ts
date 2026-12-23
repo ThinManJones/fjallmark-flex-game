@@ -13,17 +13,17 @@ export function labFact(sim: Simulation, c: Company, id: D.ResearchId): string {
   const last = c.ledger[sim.year - 1]; const count = (list: D.AssetType[]) => list.reduce((n, a) => n + sim.count(c, a), 0);
   switch (id) {
     case 'metering': { const p = -(last?.penalties ?? 0); return p >= 500 ? `You paid ${kr(p)} in penalties last year` : 'You paid no penalties last year'; }
-    case 'forecasting': { const m = loadsIn(c, ['winter', 'local', 'conditional']); return m ? `Buyers can call on ${mw(m)} of yours` : 'No buyer can call on your sites yet'; }
-    case 'baseline': { const p = (last?.winter ?? 0) + (last?.local ?? 0); return p >= 500 ? `${kr(p)} of last year's pay was at risk` : 'No season\'s pay at risk last year'; }
+    case 'forecasting': { const p = (last?.winter ?? 0) + (last?.local ?? 0); return p >= 500 ? `${kr(p)} of last year's pay was at risk` : 'No season\'s pay at risk last year'; }
     case 'platform': {
       const need = sim.staffRequired(c); const then = D.FINANCE.founders + Math.floor(sim.sites(c) / (D.FINANCE.sitesPerStaff * 2)) + Math.floor(sim.totalMw(c) / (D.FINANCE.mwPerStaff * 2));
       return then < need ? `You need ${need} people, with it ${then}` : 'Your founders manage without it';
     }
     case 'fastPrequal': { const n = count(LOADS); return n ? `${n} of your sites could join` : 'You have none of these sites yet'; }
     case 'onboarding': { const n = c.pipeline.filter((p) => p.asset !== 'battery').reduce((m, p) => m + p.count, 0); return n ? `${n} new ${n === 1 ? 'customer is' : 'customers are'} waiting to start` : 'No new customers waiting right now'; }
-    case 'trading': { const n = count(['battery']); return n ? `You own ${mw(n * D.MODULE_MW)} of batteries` : 'You own no batteries yet'; }
-    case 'autopilot': { const n = D.TOWNS.reduce((m, t) => m + D.ASSET_TYPES.filter((a) => c.holdings[t.id][a] > 0).length, 0); return n ? `You place ${n} ${n === 1 ? 'group' : 'groups'} by hand` : 'You have no groups to place yet'; }
+    case 'trading': { const n = count(['battery']); const m = loadsIn(c, [...D.PRODUCTS]); return n || m ? `You run ${n ? `${mw(n * D.MODULE_MW)} of batteries` : 'no batteries'}${m ? `, ${mw(m)} of sites` : ''}` : 'You have nothing to trade with yet'; }
     case 'optimizer': { const m = loadsIn(c, ['fast', 'local', 'conditional']); return m ? `${mw(m)} of yours would earn both` : 'None of your sites serve these yet'; }
+    case 'cloud': { const n = count(D.CLOUD.assets); return n ? `You have signed ${n} of these so far` : 'You have signed none of these yet'; }
+    case 'twoWay': { const p = last?.fast ?? 0; return p >= 500 ? `The reserve paid you ${kr(p)} last year` : 'The reserve paid you nothing last year'; }
     default: return '';
   }
 }

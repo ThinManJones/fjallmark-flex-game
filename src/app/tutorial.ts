@@ -4,6 +4,7 @@
 // lives in localStorage per run and is cleared when a new game starts). Only for a company run by a person. The grid company
 // has four steps of its own (gridView): its tightest town, that town's transformer, the task force, and the loan.
 import { START_YEAR, TOWNS } from '../sim/data.ts';
+import { runKey } from './savegame.ts';
 import type { Snapshot } from './protocol.ts';
 import { esc } from './ui.ts';
 import './tutorial.css';
@@ -12,9 +13,9 @@ const KEY = 'fjallmark.guide.v1';
 const STEPS = 4; const HOURS_MONTH = 730;
 interface State { step: number; done: boolean; town?: string; since?: number; sawMarkets?: boolean; /** The grid company's pages opened: a town's transformer, and the task force. */ sawTrafo?: boolean; sawForce?: boolean }
 export interface TutorialHooks { town(id: string): void; enter(id: string): void; townOpen(): string | null; markets(): void; /** The town whose pane is open. */ selected(): string | undefined; force(): void }
-export interface Tutorial { update(s: Snapshot): void; clear(): void; active(): boolean }
+export interface Tutorial { update(s: Snapshot): void; clear(): void; /** Reads this run's own progress. */ reload(): void; active(): boolean }
 
-const load = (): State | null => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return v && typeof v.step === 'number' ? (v as State) : null; } catch { return null; } };
+const load = (): State | null => { try { const v = JSON.parse(localStorage.getItem(runKey(KEY)) ?? 'null'); return v && typeof v.step === 'number' ? (v as State) : null; } catch { return null; } };
 const COMPASS = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>';
 const townName = (id?: string) => TOWNS.find((t) => t.id === id)?.name ?? 'the town';
 
@@ -22,7 +23,7 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
   const el = document.createElement('div'); el.id = 'guide-card'; el.setAttribute('role', 'status'); document.body.appendChild(el);
   const ring = document.createElement('div'); ring.id = 'guide-ring'; ring.innerHTML = '<i></i><i></i><i></i><i></i>'; document.body.appendChild(ring);
   let st: State | null = load(); let last: Snapshot | undefined; let html = ''; let target = '';
-  const keep = (): void => { try { if (st) localStorage.setItem(KEY, JSON.stringify(st)); else localStorage.removeItem(KEY); } catch { /* storage blocked: this page only */ } };
+  const keep = (): void => { try { if (st) localStorage.setItem(runKey(KEY), JSON.stringify(st)); else localStorage.removeItem(runKey(KEY)); } catch { /* storage blocked: this page only */ } };
   const hide = (): void => { el.className = ''; html = ''; ring.className = ''; target = ''; };
 
   // A way back in from the gear menu, above New game.
@@ -112,6 +113,7 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
 
   const api: Tutorial = {
     active: () => !!st && !st.done,
+    reload(): void { st = load(); last = undefined; hide(); },
     clear(): void { st = { step: 0, done: false }; keep(); hide(); },
     update(s: Snapshot): void {
       last = s;

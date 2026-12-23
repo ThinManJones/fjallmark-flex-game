@@ -3,6 +3,7 @@
 import { inText, ASSETS, RESEARCH, START_YEAR, TOWNS, type AssetType, type Product } from '../sim/data.ts';
 import type { LedgerKey } from '../sim/sim.ts';
 import { gridTips } from './dsoAdvisor.ts';
+import { runKey } from './savegame.ts';
 import type { Snapshot } from './protocol.ts';
 import { esc, gvWord, money } from './ui.ts';
 
@@ -17,7 +18,7 @@ const HOURS_DAY = 24; const HOURS_MONTH = 730; const HOURS_YEAR = 8760;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
 /** Research worth doing first, in the order a good player tends to take it. */
-const RESEARCH_ORDER = ['metering', 'platform', 'fastPrequal', 'forecasting', 'baseline', 'optimizer', 'onboarding', 'autopilot', 'trading'];
+const RESEARCH_ORDER = ['metering', 'platform', 'fastPrequal', 'forecasting', 'optimizer', 'onboarding', 'twoWay', 'trading', 'cloud'];
 const PRODUCT_NAME: Record<Product, string> = { tariff: 'tariff savings', winter: 'the winter reserve', fast: 'the frequency reserve', local: 'a local market', conditional: 'a conditional agreement', trade: 'trading and balancing' };
 const SHORT: Record<AssetType, string> = { industry: 'industrial load', freezer: 'freezer warehouse', heatpump: 'heat pump cluster', ev: 'EV charger cluster', battery: 'grid battery' };
 const REFORM_TEXT: Record<string, string> = {
@@ -45,7 +46,7 @@ function bestOffer(s: Snapshot): { town: string; asset: AssetType; est: number; 
   let best: ReturnType<typeof bestOffer>;
   for (const t of s.towns) for (const a of ['industry', 'freezer', 'heatpump', 'ev'] as const) {
     if (s.year < ASSETS[a].firstYear || (t.freeSites[a] ?? 0) <= 0) continue;
-    const est = t.estimate[a]; const fee = ASSETS[a].recruitCost * s.player.feeFactor; if (est <= 0) continue;
+    const est = t.estimate[a]; const fee = ASSETS[a].recruitCost * s.player.feeFactor * s.player.techFees[a]; if (est <= 0) continue;
     const payback = (fee / est) * 12;
     if (!best || payback < best.payback) best = { town: t.id, asset: a, est, fee, payback, gv: t.gridValue };
   }
@@ -126,12 +127,13 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
 
 /** Tips already answered, kept per run so a reloaded game does not repeat them; cleared when a new game starts. */
 const SNOOZE_KEY = 'fjallmark.advisor.snooze.v1';
-export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update(s: Snapshot): void; clear(): void } {
+export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update(s: Snapshot): void; clear(): void; /** Reads this run's own answered tips. */ reload(): void } {
   const el = document.createElement('div'); el.id = 'advisor'; el.setAttribute('role', 'status'); mapEl.appendChild(el);
   let on = (() => { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } })();
   /** Tip keys and the game hour until which each stays quiet. */
-  const snooze = new Map<string, number>((() => { try { const v = JSON.parse(localStorage.getItem(SNOOZE_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })());
-  const keep = (): void => { try { localStorage.setItem(SNOOZE_KEY, JSON.stringify([...snooze])); } catch { /* storage blocked: remembered for this page only */ } };
+  const stored = (): [string, number][] => { try { const v = JSON.parse(localStorage.getItem(runKey(SNOOZE_KEY)) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const snooze = new Map<string, number>(stored());
+  const keep = (): void => { try { localStorage.setItem(runKey(SNOOZE_KEY), JSON.stringify([...snooze])); } catch { /* storage blocked: remembered for this page only */ } };
   let quietGrowUntil = 0; let lastHour = -1; let html = ''; let current: Tip | undefined; let lastPaint = 0; let last: Snapshot | undefined;
 
   // A switch in the gear menu, above New game.
@@ -154,6 +156,7 @@ export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update
   const blocked = (): boolean => !!document.querySelector('#intro, .modal.open, #finance.open, #portfolio.open, #markets.open, #research.open, #guide.open, #report.open, #summary.open, #postmortem.open');
   const api = {
     clear(): void { snooze.clear(); keep(); quietGrowUntil = 0; lastHour = -1; },
+    reload(): void { snooze.clear(); for (const [k, v] of stored()) snooze.set(k, v); quietGrowUntil = 0; lastHour = -1; },
     update(s: Snapshot): void {
       last = s;
       if (s.hour < lastHour) { snooze.clear(); keep(); quietGrowUntil = 0; } // a new game has started

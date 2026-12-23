@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as D from '../src/sim/data.ts';
 import { Simulation } from '../src/sim/sim.ts';
+import { newGame } from '../src/sim/bots.ts';
+import { loadGame, saveGame } from '../src/sim/save.ts';
 
 const fresh = () => { const sim = new Simulation({ seed: 5, companies: [{ id: 'player', name: 'You', cash: 20_000_000 }, { id: 'fjordflex', name: 'Fjordflex' }] }); for (const c of sim.companies) c.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 }; sim.step(); return sim; };
 
@@ -34,21 +36,22 @@ test('hiring a research engineer mid-project speeds up the time left, keeping pr
 
 test('a research engineer runs two projects at once and opens technologies a year early', () => {
   const s = fresh(); const p = s.companies[0];
-  assert.equal(s.act(p, { type: 'research', id: 'baseline' }), false, 'baseline arrives 2015');
+  assert.equal(s.act(p, { type: 'research', id: 'fastPrequal' }), false, 'arrives 2016');
   assert.ok(s.act(p, { type: 'research', id: 'metering' }));
   assert.equal(s.act(p, { type: 'research', id: 'forecasting' }), false, 'one slot without an engineer');
   s.join(p, 'researcher', 'junior');
   while (!p.research.done.includes('metering')) s.step();
   while (s.year < 2014) s.step();
-  // Baseline and forecasting arrive in 2015; with an engineer both open in 2014 and run side by side.
-  assert.equal(s.researchView(p).find((r) => r.id === 'baseline')!.early, true);
-  assert.ok(s.act(p, { type: 'research', id: 'baseline' }), 'baseline a year early');
-  assert.ok(s.act(p, { type: 'research', id: 'forecasting' }), 'second slot');
+  // Baselines and forecasts arrive in 2015; with an engineer they open in 2014 and run beside the control platform.
+  assert.equal(s.researchView(p).find((r) => r.id === 'forecasting')!.early, true);
+  p.cash = 20_000_000;
+  assert.ok(s.act(p, { type: 'research', id: 'forecasting' }), 'a year early');
+  assert.ok(s.act(p, { type: 'research', id: 'platform' }), 'second slot');
   assert.ok(p.research.active && p.research.also, 'two at once');
   const third = s.researchView(p).find((r) => r.state === 'available');
   if (third) assert.equal(s.act(p, { type: 'research', id: third.id }), false, 'no third');
   while (p.research.active || p.research.also) s.step();
-  assert.ok(p.research.done.includes('baseline') && p.research.done.includes('forecasting'));
+  assert.ok(p.research.done.includes('platform') && p.research.done.includes('forecasting'));
 });
 
 test('the lab has three rows of three, each a chain, and every technology is in one of them', () => {
@@ -74,4 +77,23 @@ test('each card says what it touches today, until it is in use', () => {
   p.holdings.T04.freezer = 2; assert.match(s.researchView(p).find((r) => r.id === 'fastPrequal')!.fact!, /^2 of your sites/);
   s.companies[1].research.done.push('metering'); assert.deepEqual(s.researchView(p).find((r) => r.id === 'metering')!.rivals, ['Fjordflex']);
   p.research.done.push('metering'); assert.equal(s.researchView(p).find((r) => r.id === 'metering')!.fact, undefined);
+});
+
+test('the technologies of the 2020s pay as their cards say', () => {
+  const at = (year: number) => { const s = fresh(); const p = s.companies[0]; while (s.year < year) { p.cash = 20_000_000; s.step(); } return { s, p }; };
+  const { s, p } = at(2022); const T = 'T04'; const est = (a: D.AssetType) => s.estimateByProduct(T, a, p);
+  p.research.done.push('fastPrequal'); const fee = s.signingFee(p, T, 'ev'); const plain = { fast: est('freezer').fast!, ev: est('ev').tariff!, freezer: est('freezer').tariff! };
+  p.research.done.push('twoWay'); assert.ok(est('freezer').fast! > plain.fast); assert.equal(est('freezer').tariff, plain.freezer, 'only the reserve pays more');
+  p.research.done.push('cloud'); assert.equal(s.signingFee(p, T, 'ev'), fee * D.CLOUD.fees); assert.ok(Math.abs(est('ev').tariff! - plain.ev - D.SERVICE_COST.ev) < 1, 'nothing to run');
+  assert.equal(est('freezer').tariff, plain.freezer, 'only heat pumps and chargers');
+  p.research.done.push('trading'); assert.ok(est('freezer').tariff! > plain.freezer, 'balancing energy on the side');
+  // What the estimate promises is what the month pays.
+  p.holdings[T].freezer = 4; p.assign[T].freezer = 'tariff'; const before = p.ledger[s.year]?.arbitrage ?? 0; const m = s.month; while (s.month === m) s.step(); const m2 = s.month; const a0 = p.ledger[s.year]?.arbitrage ?? 0; while (s.month === m2) s.step();
+  const got = (p.ledger[s.year].arbitrage - a0) * 12; const want = 4 * s.balancingSide(p, 'freezer') * (1 + s.marketBonus(p)); assert.ok(before <= a0 && Math.abs(got - want) < want * 0.05, `${got} vs ${want}`);
+});
+
+test('a save with technologies that were merged keeps what they gave', () => {
+  const s = newGame(7, undefined, 'Old'); const p = s.companies[0]; p.research.done.push('metering', 'baseline', 'autopilot'); p.research.active = { id: 'autopilot', startHour: 0, readyHour: 9999 }; p.research.also = { id: 'trading', startHour: 0, readyHour: 9999 };
+  const c = loadGame(saveGame(s)).sim.companies[0];
+  assert.deepEqual(c.research.done, ['metering', 'forecasting', 'optimizer']); assert.equal(c.research.active, undefined); assert.equal(c.research.also?.id, 'trading');
 });

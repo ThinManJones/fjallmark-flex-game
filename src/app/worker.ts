@@ -4,7 +4,7 @@ import * as D from '../sim/data.ts';
 import { goalPerks, goalViews } from '../sim/goals.ts';
 import type { Action, Simulation } from '../sim/sim.ts';
 import type { MarketingSnap, SaveMessage, Snapshot, ToWorker } from './protocol.ts';
-import { loadGame, saveGame } from '../sim/save.ts';
+import { loadGame, readSaveMeta, saveGame } from '../sim/save.ts';
 import { autumnPause, dsoAct, dsoView, newGridGame } from '../sim/dso.ts';
 
 let sim: Simulation | undefined; let seenCard = 0; let seenIncident = 0; let seenOffer = 0; let seenOutcome = 0; let manual = true; let speed = 0; let carry = 0; let sent = 0; let last = performance.now();
@@ -14,7 +14,7 @@ let difficulty: D.Difficulty = 'medium'; let savedMonth = -1; let ended = false;
 function over(s: Simulation): boolean { return s.finished || (s.utility ? s.utility.bankrupt : !!s.companies[0].acquiredBy); }
 function autosave(force = false): void {
   if (!sim || !manual || !keep) return;
-  if (over(sim) || (!sim.utility && sim.companies[0].bankrupt)) { if (!ended) { ended = true; postMessage({ save: null } satisfies SaveMessage); } return; }
+  if (over(sim) || (!sim.utility && sim.companies[0].bankrupt)) { if (!ended) { ended = true; postMessage({ save: null, role: sim.role } satisfies SaveMessage); } return; }
   const k = sim.year * 12 + sim.month; if (!force && k === savedMonth) return; savedMonth = k;
   postMessage({ save: saveGame(sim, difficulty) } satisfies SaveMessage);
 }
@@ -49,7 +49,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
       return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: s.headcount(c), bankrupt: c.bankrupt, active: s.active(c), income12, value: s.companyValue(c), assetValue: s.assetValue(c), startYear: c.startYear, distressed: c !== me && s.distressed(c), takeoverPrice: c !== me && s.active(c) ? s.takeoverCost(c) : 0, ownersPrice: c !== me && s.active(c) ? s.takeoverPrice(c) : 0, orders: c.pipeline.reduce((n, p) => n + p.count, 0), acquiredBy: c.acquiredBy };
     }),
     player: { manual, ...(me.founder ? { founder: me.founder } : {}), marketing: Object.fromEntries(D.TOWNS.map((t) => { const m = me.marketing?.[t.id]; return [t.id, { loyalUntil: m?.loyalUntil ?? 0, brandUntil: m?.brandUntil ?? 0, doors: s.doorsLeft(me, t.id), goodwill: me.ops.goodwill[t.id] ?? 0,
-      options: Object.fromEntries(D.MARKETING_KINDS.map((k) => [k, { cost: s.marketingCost(me, k), block: s.marketingBlock(me, t.id, k), nextHour: m?.next[k] ?? 0 }])) as MarketingSnap['options'] }]; })), staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.min(Math.max(0, s.signCap(me) - me.recruitsThisMonth), s.foundersLeft(me) + me.team.reduce((n, m) => n + (m.role === 'sales' ? Math.max(0, m.signs - (m.used ?? 0)) : 0), 0)), foundersLeft: s.foundersLeft(me), team: me.team, candidates: me.candidates, headcount: s.headcount(me), opsCap: s.opsCap(me), signCap: s.signCap(me), wages: s.wageBill(me), feeFactor: s.feeFactor(me), researchFactor: s.researchFactor(me), researchSlots: s.researchSlots(me), marketBonus: s.marketBonus(me), payFrozen: me.payFrozen, backPay: me.backPay, frozenMonths: me.frozenMonths, outcome: manual ? me.outcome : undefined, creditLimit: s.creditLimit(me), creditNext: s.ratedCredit(me), interestRate: s.interestRate(me), clawbacks: me.stats.clawbacks, lobbyCost: s.lobbyCost(me), batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations, incidents: manual ? me.incidents : [], stats: { ...me.stats, peakMw: Math.max(me.stats.peakMw, s.totalMw(me)) }, autopilot: { has: s.has(me, 'autopilot'), on: !!me.autoAssign }, readyUntil: me.ops.readyUntil, pushUntil: me.ops.pushUntil,
+      options: Object.fromEntries(D.MARKETING_KINDS.map((k) => [k, { cost: s.marketingCost(me, k), block: s.marketingBlock(me, t.id, k), nextHour: m?.next[k] ?? 0 }])) as MarketingSnap['options'] }]; })), staff: me.staff, staffRequired: s.staffRequired(me), recruitsLeft: Math.min(Math.max(0, s.signCap(me) - me.recruitsThisMonth), s.foundersLeft(me) + me.team.reduce((n, m) => n + (m.role === 'sales' ? Math.max(0, m.signs - (m.used ?? 0)) : 0), 0)), foundersLeft: s.foundersLeft(me), team: me.team, candidates: me.candidates, headcount: s.headcount(me), opsCap: s.opsCap(me), signCap: s.signCap(me), wages: s.wageBill(me), feeFactor: s.feeFactor(me), techFees: Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.techFees(me, a)])) as Record<D.AssetType, number>, researchFactor: s.researchFactor(me), researchSlots: s.researchSlots(me), marketBonus: s.marketBonus(me), payFrozen: me.payFrozen, backPay: me.backPay, frozenMonths: me.frozenMonths, outcome: manual ? me.outcome : undefined, creditLimit: s.creditLimit(me), creditNext: s.ratedCredit(me), interestRate: s.interestRate(me), clawbacks: me.stats.clawbacks, lobbyCost: s.lobbyCost(me), batteryPrice: D.batteryCapex(s.year), pipeline: me.pipeline, negotiations: me.negotiations, incidents: manual ? me.incidents : [], stats: { ...me.stats, peakMw: Math.max(me.stats.peakMw, s.totalMw(me)) }, autopilot: { has: s.has(me, 'optimizer'), on: !!me.autoAssign }, readyUntil: me.ops.readyUntil, pushUntil: me.ops.pushUntil,
       assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { ...me.assign[t.id], ...me.assignNext[t.id] }])) as Record<string, Record<D.AssetType, D.Product>>,
       assignNow: me.assign, bids: me.bids,
       placement: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.filter((a) => me.holdings[t.id][a] > 0 && !s.locked(me, t.id, a)).map((a) => [a, s.placementNow(me, t.id, a)]))])) as Record<string, Partial<Record<D.AssetType, { best: D.Product; gain: number }>>>,
@@ -74,7 +74,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       sent = Math.max(0, sim.events.length - 30); const me = sim.companies[0];
       seenIncident = me.incidents.reduce((n, i) => Math.max(n, i.id), 0); seenOffer = me.negotiations.reduce((n, x) => Math.max(n, x.id), 0); seenOutcome = me.outcome?.id ?? 0;
       savedMonth = sim.year * 12 + sim.month; seenCard = sim.utility?.cardSeq ?? 0; postMessage(snapshot(sim));
-    } catch (err) { postMessage({ save: null, error: err instanceof Error ? err.message : String(err) } satisfies SaveMessage); }
+    } catch (err) { postMessage({ save: null, role: readSaveMeta(m.data)?.role ?? 'fsp', error: err instanceof Error ? err.message : String(err) } satisfies SaveMessage); }
   }
   else if (m.type === 'save') autosave(true);
   else if (m.type === 'dev') { if (import.meta.env.DEV && sim) { new Function('sim', 'D', m.fn)(sim, D); postMessage(snapshot(sim)); } }

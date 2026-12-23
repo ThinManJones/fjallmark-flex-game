@@ -324,21 +324,33 @@ export const balancingKrPerMwYear = byYear({ 2019: 0, 2020: 150_000, 2022: 350_0
 // ---------- research ----------
 export const GENERAL_AVAILABILITY_YEARS = 5;
 export const RESEARCH: Record<ResearchId, ResearchSpec> = {
-  metering: { name: 'Hourly remote metering', description: 'Replace monthly manual readings with hourly remote meters at every customer.', effect: 'Customers deliver far more reliably when called, so fewer penalties.', cost: 600_000, months: 6, availableFrom: 2012 },
+  metering: { name: 'Hourly remote metering', description: 'Replace monthly manual readings with hourly remote meters at every customer.', effect: 'Customers deliver far more reliably when called, so fewer penalties.', cost: 400_000, months: 6, availableFrom: 2012 },
   platform: { name: 'Control platform', description: 'One system to dispatch every site instead of phone calls and spreadsheets.', effect: 'Each employee can run twice as many sites and megawatts.', cost: 1_800_000, months: 9, availableFrom: 2014, requires: ['metering'] },
-  baseline: { name: 'Verified baselines', description: 'A meter on the flexible load itself, and a baseline method the buyers have signed off. Covers the winter reserve and the local markets.', effect: 'Buyers can no longer claw back a season\'s pay, and audits become mild.', cost: 500_000, months: 6, availableFrom: 2015, requires: ['metering'] },
-  forecasting: { name: 'Load forecasting', description: 'Predict what each customer can deliver, from the weather and their habits, before promising it.', effect: 'Halves delivery shortfalls and the customer fatigue from activations.', cost: 400_000, months: 5, availableFrom: 2015, requires: ['metering'] },
+  forecasting: { name: 'Baselines and forecasts', description: 'A baseline method the buyers have signed off, and a forecast of what each customer can deliver before it is promised. Halves shortfalls and customer fatigue, buyers can no longer dispute a season afterwards, and you can promise more from the same sites.', effect: 'Halves missed deliveries, ends clawbacks, and buyers pay 5% more.', cost: 700_000, months: 6, availableFrom: 2015, requires: ['metering'] },
   fastPrequal: { name: 'Frequency prequalification', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads. Batteries never need this.', effect: 'Freezers, heat pumps and EV chargers may join the frequency reserve (FCR).', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
-  onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers.', effect: 'New customers are installed and tested 40% sooner, and tests fail half as often.', cost: 500_000, months: 5, availableFrom: 2018, requires: ['baseline'] },
-  trading: { name: 'Battery trading algorithms', description: 'Automated bidding of batteries against hourly prices.', effect: 'Trading earns 2.5 times more, and batteries in the reserve also trade on the side.', cost: 400_000, months: 4, availableFrom: 2018, requires: ['forecasting'] },
-  autopilot: { name: 'Market autopilot', description: 'Rules that watch prices and tenders and move each group of sites without anyone lifting a finger, into the seasonal tenders in October too.', effect: 'Each month every group moves to the product that pays best. Switch it in Markets.', cost: 500_000, months: 4, availableFrom: 2017, requires: ['fastPrequal'] },
-  optimizer: { name: 'Portfolio optimiser', description: 'Co-optimises each site across products hour by hour: true value stacking.', effect: 'Sites in the frequency reserve or a local market also earn half their tariff savings.', cost: 2_000_000, months: 9, availableFrom: 2019, requires: ['trading'] },
+  onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers. Tests fail half as often.', effect: 'New customers cost 25% less to sign, and are installed 40% sooner.', cost: 500_000, months: 5, availableFrom: 2017, requires: ['metering'] },
+  optimizer: { name: 'Portfolio optimiser', description: 'Watches prices and tenders, moves each group of sites to the product that pays best every month, and stacks tariff savings on top of a reserve or a local market. Switch the autopilot on or off in Markets.', effect: 'Moves groups for you, and sites in a reserve or local market keep half their tariff savings.', cost: 1_200_000, months: 8, availableFrom: 2018, requires: ['forecasting'] },
+  trading: { name: 'Automated balancing', description: 'Algorithms that trade batteries against hourly prices and sell short bursts from every other site as balancing energy, whatever product it is in.', effect: 'Batteries trade 2.5 times better, and all other sites sell balancing energy on the side.', cost: 1_500_000, months: 7, availableFrom: 2020, requires: ['optimizer'] },
+  cloud: { name: 'Cloud connections', description: 'Heat pumps and chargers join through their makers\' own cloud services, with no box to install and no service visits.', effect: 'Heat pumps and EV chargers cost half as much to sign, and nothing to run.', cost: 500_000, months: 6, availableFrom: 2020, requires: ['onboarding'] },
+  twoWay: { name: 'Two-way control', description: 'Riksnätet starts to buy the reserve in both directions. Sites that can also use more power when the grid has too much are paid twice for the same hour.', effect: 'Everything you have in the frequency reserve earns 20% more.', cost: 1_200_000, months: 8, availableFrom: 2021, requires: ['fastPrequal'] },
 };
+/** Automated balancing: what a load earns on the side, as a share of the balancing price a battery gets. */
+export const BALANCING_SIDE = 0.1;
+/** Baselines and forecasts: what buyers pay on top, as a share of market income. */
+export const FORECAST_BONUS = 0.05;
+/** Digital onboarding: signing fees and installation time against the usual. */
+export const ONBOARDING = { fees: 0.75, months: 0.6 };
+/** Cloud connections: signing fees and running costs against the usual, for these customers. */
+export const CLOUD = { fees: 0.5, service: 0, assets: ['heatpump', 'ev'] as AssetType[] };
+/** Two-way control: the frequency reserve bought in both directions. */
+export const TWO_WAY = 1.2;
+/** Technologies from older saves that are now part of another one. */
+export const MERGED_TECH: Record<string, ResearchId> = { baseline: 'forecasting', autopilot: 'optimizer' };
 /** The lab's three chains, top to bottom as the research window shows them. Remote metering, in the middle one, starts all three. A specialist of the row's role leads its projects. */
 export const LAB_ROWS: { name: string; role: Role; techs: ResearchId[] }[] = [
-  { name: 'Control', role: 'operator', techs: ['platform', 'fastPrequal', 'autopilot'] },
-  { name: 'Customers', role: 'sales', techs: ['metering', 'baseline', 'onboarding'] },
-  { name: 'Trading', role: 'analyst', techs: ['forecasting', 'trading', 'optimizer'] },
+  { name: 'Control', role: 'operator', techs: ['platform', 'fastPrequal', 'twoWay'] },
+  { name: 'Customers', role: 'sales', techs: ['metering', 'onboarding', 'cloud'] },
+  { name: 'Trading', role: 'analyst', techs: ['forecasting', 'optimizer', 'trading'] },
 ];
 /** Share of the usual months a project takes when the row has a leader. */
 export const LAB_LEAD: Record<Level, number> = { junior: 0.8, senior: 0.65 };
@@ -407,10 +419,10 @@ export const TAKEOVER = {
   /** A rival bids for a hand-run company once it has used this share of its bank credit; at most one bid per cooldown. */
   bidWhenCreditUsed: 0.5, bidCooldownDays: 300, bidValueShare: 0.6,
 };
-/** Without verified baselines, a buyer may dispute a season's deliveries afterwards and take back part of what it paid for that season. */
+/** Without agreed baselines (Baselines and forecasts), a buyer may dispute a season's deliveries afterwards and take back part of what it paid for that season. */
 export const CLAWBACK = { chance: 0.4, share: [0.1, 0.3] as [number, number], minKr: 15_000,
   reasons: ['the meters could not tell the response from the ordinary swings in load', 'the baseline was set from too few days', 'the rebound after each activation was counted against the delivery', 'two sites behind one meter were paid as if each had delivered'] };
-/** How much milder a delivery audit is for a company with verified baselines. */
+/** How much milder a delivery audit is for a company with agreed baselines. */
 export const AUDIT_WITH_BASELINE = { costFactor: 0.35, luck: 0.85, outFactor: 0.33 };
 export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid' | 'raise' | 'chance' | 'qual';
 /** odds: chance in 100 that an uncertain option goes well. needs: the team role that opened or improved the option. */

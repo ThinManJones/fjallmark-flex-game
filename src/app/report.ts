@@ -1,6 +1,7 @@
 import './report.css';
 import { persona, personaLine } from '../sim/rivals.ts';
 import type { Snapshot } from './protocol.ts';
+import { runKey } from './savegame.ts';
 import { ALMANAC, CLOSERS, TAGLINES, deg, esc, hash, money, pick, signed, town } from './paper.ts';
 import { gridIssue, limitsOf } from './dsoReport.ts';
 type Ev = Snapshot['events'][number];
@@ -147,10 +148,10 @@ function letters(f: Facts): Letter[] {
 /** The annual report: pauses the game at each new year and shows the year just closed as a newspaper front page. */
 const ARCHIVE_KEY = 'fjallmark.reports.v1';
 /** Every issue of this run, kept so the player can read last year's paper again, also after a reload. */
-function loadArchive(): { year: number; html: string }[] { try { const a = JSON.parse(localStorage.getItem(ARCHIVE_KEY) ?? '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
-function storeArchive(a: { year: number; html: string }[]): void { try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(a)); } catch { /* storage full or blocked: the archive lives for this page only */ } }
+function loadArchive(): { year: number; html: string }[] { try { const a = JSON.parse(localStorage.getItem(runKey(ARCHIVE_KEY)) ?? '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
+function storeArchive(a: { year: number; html: string }[]): void { try { localStorage.setItem(runKey(ARCHIVE_KEY), JSON.stringify(a)); } catch { /* storage full or blocked: the archive lives for this page only */ } }
 
-export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpeed: () => number): { update(s: Snapshot): void; isOpen(): boolean; openArchive(year?: number): void; clearArchive(): void; hasArchive(): boolean } {
+export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpeed: () => number): { update(s: Snapshot): void; isOpen(): boolean; openArchive(year?: number): void; clearArchive(): void; /** Reads this run's own issues, once it is known which company is played. */ reload(): void; hasArchive(): boolean } {
   const el = document.createElement('div'); el.id = 'report'; document.body.appendChild(el);
   let lastHour = -1; let lastYear = -1; let seen: Ev[] = []; let lostAtStart = 0; let wonAtStart = 0; let limits: Record<string, number> = {}; let speedBefore = 0; let open = false;
   let facts: Facts | undefined; let last: Snapshot | undefined; let body = ''; let issue = '';
@@ -241,6 +242,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
     isOpen: () => open,
     hasArchive: () => archive.length > 0,
     clearArchive(): void { archive = []; storeArchive(archive); },
+    reload(): void { archive = loadArchive(); },
     openArchive(year?: number): void {
       if (open || !archive.length) return;
       speedBefore = getSpeed(); setSpeed(0); open = true; reading = year ?? archive[archive.length - 1].year; paintArchive(); el.classList.add('open');

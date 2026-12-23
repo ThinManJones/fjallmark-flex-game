@@ -19,7 +19,7 @@ import type { Action, LedgerKey } from '../sim/sim.ts';
 import { COMPANY_COLORS, MapView, type Lens } from './mapview.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { createMarkets } from './markets.ts';
-import { clearSave, savedAgo, storeSave, storedSave } from './savegame.ts';
+import { clearSave, lastRole, rememberRole, savedAgo, storeSave, storedSave, useRun } from './savegame.ts';
 import type { SaveMessage } from './protocol.ts';
 import { createResearch } from './research.ts';
 import { createSummary } from './summary.ts';
@@ -284,7 +284,7 @@ function announce(s: Snapshot): void {
   if (a.type === 'pitch') { const e = s.events[s.events.length - 1]; const no = / turns you down/.test(e?.text ?? ''); toast(r.ok && e ? e.text : 'That visit could not be made.', !r.ok || no, 6500); if (r.ok) sound.play(/ signs with /.test(e?.text ?? '') ? 'ok' : no ? 'bad' : 'click'); return; }
   if (a.type === 'market') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'That campaign could not be paid for here now.', !r.ok, 5000); if (r.ok) sound.play('coin'); return; }
   if (a.type === 'lobby') { const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'The lobbying could not be paid for, or the reform has already happened.', !r.ok, 6000); return; }
-  if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Market autopilot research first.', !r.ok); return; }
+  if (a.type === 'autoAssign') { toast(r.ok ? (a.on ? 'Autopilot on: groups move to the best-paying product each month.' : 'Autopilot off: you assign groups yourself.') : 'You need the Portfolio optimiser research first.', !r.ok); return; }
   if (a.type === 'respond') { if (!r.ok) toast('You cannot afford that.', true, 5000); else resumeIfClear(s); return; }
   if (a.type === 'negotiate') { resumeIfClear(s); const e = s.events[s.events.length - 1]; toast(r.ok && e ? e.text : 'You cannot afford that bonus.', !r.ok || e?.kind === 'loss', 4500); return; }
   if (a.type === 'research') { const r0 = s.research.find((x) => x.id === a.id); toast(r.ok ? `Research started: ${r0?.name ?? a.id}, ready in about ${r0?.months ?? '?'} months.` : 'That research could not be started.', !r.ok); return; }
@@ -298,7 +298,7 @@ function announce(s: Snapshot): void {
   else { const e = s.events[s.events.length - 1]; toast(r.ok ? (a.plot !== undefined && e ? e.text : `Grid battery ordered for ${town}, delivery ~${leadMonths('battery', s.year)} months.`) : 'The battery could not be bought.', !r.ok); }
 }
 
-const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Battery price trading'],
+const LEDGER_ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Trading and balancing'],
   ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['capex', 'Batteries bought'], ['grants', 'Board bonuses and grants']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 function renderFinance(): void { drawFinance($('finance'), snap, financeOpen, renderFinance); }
@@ -579,7 +579,7 @@ function renderPanel(s: Snapshot): void {
 let panelKey = '';
 
 worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
-  if ('save' in e.data) { const m = e.data; if (afterSave) setTimeout(afterSave, 0); if (m.error) { toast(`The saved game could not be loaded: ${m.error}`, true, 8000); clearSave(); intro(); } else if (m.save) storeSave(m.save); else clearSave(); return; }
+  if ('save' in e.data) { const m = e.data; if (afterSave) setTimeout(afterSave, 0); if (m.error) { toast(`The saved game could not be loaded: ${m.error}`, true, 8000); clearSave(m.role ?? 'fsp'); intro(); } else if (m.save) storeSave(m.save); else clearSave(m.role ?? 'fsp'); return; }
   snap = e.data; document.body.classList.toggle('role-dso', snap.role === 'dso');
   if (snap.role === 'dso') {
     if (snap.autoPaused) { sound.play('alert'); resumeSpeed = snap.grid!.cards.length && !dsoStop(snap) ? speed || resumeSpeed : 0; speed = 0; paintButtons(); }
@@ -647,16 +647,19 @@ function terms(d: Difficulty, dsoRole = false): string {
 function intro(): void {
   clearTimeout(toastTimer); clearInterval(toastPlacer); $('toast').className = ''; document.body.classList.remove('toast-wide');
   document.getElementById('intro')?.remove();
-  const el = document.createElement('div'); el.id = 'intro'; const again = !!snap && mapReady && started; const saved = again ? undefined : storedSave();
+  const el = document.createElement('div'); el.id = 'intro'; const again = !!snap && mapReady && started;
   const about = (d: Difficulty, dsoRole: boolean) => `${DIFFICULTY[d].label}: ${dsoRole ? LEVELS[d].about : DIFFICULTY[d].about}`;
   const step = (ic: string, h: string, p: string) => `<div class="istep" title="${h}: ${p}"><span class="medal sm">${icon(ic)}</span><b>${h}</b></div>`;
   const idea = NAME_IDEAS[Math.floor(Math.random() * NAME_IDEAS.length)];
   const fp = founderPicker();
-  let pick: Role = localStorage.getItem('fjallmark.role') === 'dso' ? 'dso' : 'fsp';
-  const roleBtn = (r: Role, ic: string, h: string, p: string) => `<button type="button" role="radio" data-role="${r}" class="rolep"><span class="medal">${icon(ic)}</span><span><b>${h}</b><small>${p}</small></span></button>`;
+  let pick: Role = lastRole();
+  // Each company has its own save. The one being played right now is not offered: "Back to the current game" leads there.
+  const saves = { fsp: storedSave('fsp'), dso: storedSave('dso') }; if (again) saves[role] = undefined;
+  let saved = saves[pick];
+  const roleBtn = (r: Role, ic: string, h: string, p: string) => `<button type="button" role="radio" data-role="${r}" class="rolep"><span class="medal">${icon(ic)}</span><span><b>${h}</b><small>${p}</small></span>${again && r === role ? '<em>Playing now</em>' : saves[r] ? '<em>Saved game</em>' : ''}</button>`;
   const roles = `<div class="roles" role="radiogroup" aria-label="Who you run">${roleBtn('fsp', 'bolt', 'A flexibility company', `Start small, sign customers whose demand can bend, and sell that where the grid needs it most.`)}${roleBtn('dso', 'lensLoading', 'The grid company', `Take over the wires under all ten towns, connect everyone who asks, and keep the lights on.`)}</div>`;
   // One frame for both companies: the choice and the way in span the card, the game's settings stand left and you right.
-  el.innerHTML = `<div class="sheet${saved ? ' returning' : ''}"><div class="ihead"><small>An electricity tycoon, ${START_YEAR} to ${END_YEAR}</small><h1>Fjällmark</h1></div>
+  el.innerHTML = `<div class="sheet"><div class="ihead"><small>An electricity tycoon, ${START_YEAR} to ${END_YEAR}</small><h1>Fjällmark</h1></div>
     ${roles}
     <div class="isteps p-fsp">${step('town', 'Find strained towns', 'Towns with a high grid value pay more for the same customer.')}${step('markets', 'Place your megawatts', 'Reserves, tariffs and local markets pay differently, and the rules change over the years.')}${step('coin', 'Stay solvent', 'Customers take months to qualify and batteries are bought on credit. The only way to lose is bankruptcy.')}</div>
     <div class="isteps p-dso">${step('bolt', 'Connect the region', 'Every January new load is connected up to what your transformers allow. The rest waits in the queue.')}${step('lensLoading', 'Build or buy flexibility', 'A new transformer takes years and much money. Flexible agreements help from the start, and local markets open around 2019.')}${step('gavel', 'Live within the cap', 'The regulator caps what you may bill, and ranks you against five other grid companies on value created, bills, outages and the queue. Three months with more debt than the lenders allow, and you are bankrupt.')}</div>
@@ -670,22 +673,28 @@ function intro(): void {
     ${fp.html}
     </div></div>
     <div class="ifoot">${mapReady ? '' : '<div class="loadbar" id="intro-load" role="status"><div class="bar"><i></i></div><span>Painting the map…</span></div>'}
-    <div class="igo">${saved ? `<button id="intro-continue" class="continue" title="Saved ${savedAgo(saved.at)}"><b>Continue ${esc(saved.meta.name)}</b><span>${esc(saved.meta.date)} · ${saved.meta.role === 'dso' ? 'grid company' : `${money(saved.meta.cash)} in the bank`} · ${DIFFICULTY[saved.meta.difficulty]?.label ?? 'Medium'}</span></button>` : ''}<button id="intro-go" class="${saved ? 'second' : ''}"></button></div>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div></div>`;
+    <div class="igo"><button id="intro-continue" class="continue"></button><button id="intro-go"></button></div>${again ? '<button class="link" id="intro-cancel">Back to the current game</button>' : ''}</div></div>`;
   document.body.appendChild(el); fp.mount(el); paintMapThumb(el.querySelector<HTMLCanvasElement>('#intro-thumb')!);
   const input = el.querySelector<HTMLInputElement>('#intro-name')!;
   let replaceArmed = false;
   const go = (): void => {
     // A saved game is only replaced on a second press.
-    if (saved && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace ${saved.meta.name}? Press again`; return; }
-    if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level); founder = fp.value(); role = pick; if (role === 'dso' && !typed) companyName = 'Fjällmark Elnät';
-    if (saved) clearSave(); rememberMap();
-    el.remove(); started = true; townView.close(); report.clearArchive(); markets.clearTricks(); advisor.clear(); tutorial.clear(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
+    const loses = saved?.meta.name ?? (again && pick === role ? companyName : '');
+    if (loses && !replaceArmed) { replaceArmed = true; const b = el.querySelector<HTMLButtonElement>('#intro-go')!; b.classList.add('risk'); b.textContent = `Replace ${loses}? Press again`; return; }
+    if (!mapReady) { startWhenReady = true; (el.querySelector('#intro-go') as HTMLButtonElement).textContent = 'Starting when the map is ready…'; return; } const typed = input.value.trim().replace(/\s+/g, ' ').slice(0, 24); companyName = typed || idea; if (typed) rememberName(typed); difficulty = level; rememberDifficulty(level); founder = fp.value(); const wasRole = role; role = pick; if (role === 'dso' && !typed) companyName = 'Fjällmark Elnät';
+    // The run being left is saved where its company's save lives, before the new one takes the clock.
+    if (again && role !== wasRole) send({ type: 'save' });
+    clearSave(role); rememberRole(role); useRun(role); rememberMap();
+    el.remove(); started = true; townView.close(); report.clearArchive(); if (role === 'fsp') markets.clearTricks(); advisor.clear(); tutorial.clear(); seed = 1 + Math.floor(Math.random() * 9999); speed = 0; resumeSpeed = 0; $('postmortem').className = ''; start(); paintButtons();
     toast(role === 'dso' ? `${companyName} owns the grid. Paused: pick a town, then press space or 2 to 5 to let time run.` : `${companyName} is in business. Paused: pick a town, then press space or 2 to 5 to let time run.`, false, 7000);
   };
   let level: Difficulty = carried.level && carried.level in DIFFICULTY ? (carried.level as Difficulty) : difficulty;
   el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) => b.addEventListener('click', () => { level = b.dataset.level as Difficulty; el.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((o) => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', String(o === b)); }); el.querySelector('#intro-terms')!.innerHTML = terms(level, pick === 'dso'); }));
   el.querySelector('#intro-go')!.addEventListener('click', go);
   const paintRole = (): void => {
+    saved = saves[pick]; el.querySelector('.sheet')!.classList.toggle('returning', !!saved);
+    const c = el.querySelector<HTMLButtonElement>('#intro-continue')!; c.hidden = !saved; el.querySelector('#intro-go')!.classList.toggle('second', !!saved); el.querySelector('#intro-go')!.classList.remove('risk');
+    if (saved) { const m = saved.meta; const tip = `Saved ${savedAgo(saved.at)}`; if (c.dataset.tip) c.dataset.tip = tip; else c.title = tip; c.innerHTML = `<b>Continue ${esc(m.name)}</b><span>${esc(m.date)} · ${m.role === 'dso' ? `${Math.round(-m.cash / 1e6).toLocaleString('en-GB')} Mkr in debt` : `${money(m.cash)} in the bank`} · ${DIFFICULTY[m.difficulty]?.label ?? 'Medium'}</span>`; }
     el.querySelector('.sheet')!.classList.toggle('dso', pick === 'dso');
     el.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => { b.classList.toggle('on', b.dataset.role === pick); b.setAttribute('aria-checked', String(b.dataset.role === pick)); });
     el.querySelector('#intro-terms')!.innerHTML = terms(level, pick === 'dso');
@@ -693,18 +702,19 @@ function intro(): void {
     input.placeholder = pick === 'dso' ? 'Fjällmark Elnät' : idea;
     const b = el.querySelector<HTMLButtonElement>('#intro-go')!; if (!replaceArmed && !startWhenReady) b.textContent = saved ? 'Start a new game' : pick === 'dso' ? 'Take over the grid' : 'Start the company';
   };
-  el.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.role as Role; localStorage.setItem('fjallmark.role', pick); paintRole(); }));
+  el.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.role as Role; if (!again) rememberRole(pick); replaceArmed = false; paintRole(); }));
   paintRole();
   // A page holds one map: another map reloads the page, after saving the run in progress.
-  const toMap = (n: number, extra: Carry = {}): void => { el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true)); const em = el.querySelector('#intro-map'); if (em) em.textContent = n ? 'Drawing a new map…' : 'Unrolling the map of Fjällmark…'; reloadTo(n, { name: input.value, level, ...extra }); };
+  const toMap = (n: number, extra: Carry = {}): void => { rememberRole(pick); el.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true)); const em = el.querySelector('#intro-map'); if (em) em.textContent = n ? 'Drawing a new map…' : 'Unrolling the map of Fjällmark…'; reloadTo(n, { name: input.value, level, ...extra }); };
   el.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((b) => b.addEventListener('click', () => { const rnd = b.dataset.map === 'rnd'; if (rnd === !!MAP_SEED) return; toMap(rnd ? randomMapNumber() : 0); }));
   el.querySelector('#intro-reroll')?.addEventListener('click', () => toMap(randomMapNumber()));
   if (level !== difficulty) el.querySelector<HTMLButtonElement>(`[data-level="${level}"]`)?.click();
   const resume = (): void => {
-    if (!saved) return;
-    if ((saved.meta.mapSeed ?? 0) !== MAP_SEED) { toMap(saved.meta.mapSeed ?? 0, { resume: true }); return; }
+    if (!saved) return; rememberRole(pick);
+    // Leaving a run for the other company's: the page starts afresh, after saving the run in progress.
+    if (again || (saved.meta.mapSeed ?? 0) !== MAP_SEED) { toMap(saved.meta.mapSeed ?? 0, { resume: true }); return; }
     if (!mapReady) { startWhenReady = true; introGo = resume; (el.querySelector('#intro-continue b') as HTMLElement).textContent = 'Continuing when the map is ready…'; return; }
-    companyName = saved.meta.name; difficulty = saved.meta.difficulty; rememberMap(); el.remove(); started = true; townView.close(); speed = 0; resumeSpeed = 0; $('postmortem').className = '';
+    role = pick; useRun(role); report.reload(); advisor.reload(); tutorial.reload(); companyName = saved.meta.name; difficulty = saved.meta.difficulty; rememberMap(); el.remove(); started = true; townView.close(); speed = 0; resumeSpeed = 0; $('postmortem').className = '';
     outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = []; scores.reset(difficulty); map.selected = undefined;
     send({ type: 'load', data: saved.data }); send({ type: 'speed', hoursPerSecond: 0 }); paintButtons();
     toast(`Welcome back to ${companyName}. Paused: press space or 2 to 5 to let time run.`, false, 6000);

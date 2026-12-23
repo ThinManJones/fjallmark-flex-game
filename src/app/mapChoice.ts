@@ -1,7 +1,7 @@
 // Which map this page shows. It is settled before any other module reads the towns (main.ts imports this first):
 // a page holds one map, and changing the map reloads the page.
 import { useMap } from '../sim/world.ts';
-import { storedSave } from './savegame.ts';
+import { lastRole, storedSave } from './savegame.ts';
 
 const NEXT = 'fjallmark.mapnext.v1', LAST = 'fjallmark.map.v1', CARRY = 'fjallmark.mapcarry.v1';
 /** What the title card had filled in before a map change reloaded the page. */
@@ -10,7 +10,7 @@ export interface Carry { name?: string; level?: string; resume?: boolean }
 function choose(): number {
   try {
     const next = localStorage.getItem(NEXT); if (next !== null) { localStorage.removeItem(NEXT); return Number(next) || 0; }
-    const saved = storedSave(); if (saved) return saved.meta.mapSeed ?? 0;
+    const saved = storedSave(lastRole()); if (saved) return saved.meta.mapSeed ?? 0;
     return Number(localStorage.getItem(LAST)) || 0;
   } catch { return 0; }
 }
