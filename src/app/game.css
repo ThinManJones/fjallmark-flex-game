@@ -214,9 +214,8 @@ i.trait { display: inline-block; font-style: normal; font-size: 11.5px; letter-s
 
 #soundpop .tracks { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--card-line); }
 #soundpop .tracks button { display: block; text-align: left; padding: 6px 9px; background: none; border-color: transparent; } #soundpop .tracks button:hover { border-color: var(--card-line); }
-#soundpop .tracks button b { display: block; font: 400 14.5px 'Fraunces', Georgia, serif; color: var(--paper); } #soundpop .tracks button small { display: block; font-size: 12.5px; color: var(--muted); }
+#soundpop .tracks button b { display: block; font: 400 14.5px 'Fraunces', Georgia, serif; color: var(--paper); }
 #soundpop .tracks button.on { background: #e2a94b1a; border-color: var(--gold-dim); } #soundpop .tracks button.on b { color: var(--amber); }
-#soundpop .tracks button.on small { font-weight: 400; color: var(--muted); }
 
 #alerts .alert i.fallback { border-style: dashed; color: var(--muted); }
 
