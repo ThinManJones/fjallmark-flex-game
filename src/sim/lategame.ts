@@ -1,5 +1,6 @@
 // The late game: newcomers that take the place of fallen rivals, and the price crisis of 2021 to 2023.
 // Kept out of sim.ts so the simulation only needs a few small hooks. Nothing here touches 2012 to 2018.
+import { loc } from '../i18n/i18n.ts';
 import type { CompanyInit, Simulation } from './sim.ts';
 import { END_YEAR } from './data.ts';
 
@@ -25,10 +26,10 @@ export function crisisLevel(monthIndex: number): number {
 
 /** What the world hears as the crisis moves. */
 export const CRISIS_NEWS: Record<number, string> = {
-  [CRISIS.start]: 'Energy crisis looming: a dry summer has left the reservoirs low and gas on the continent costs three times last year. Prices in the south are the highest in a decade, and every reserve market is short.',
-  [CRISIS.peakFrom]: 'Energy crisis: wholesale power passes 3 kr per kWh on still evenings in the south. The government promises households support, the central bank raises its rate, and Riksnätet, the national grid, pays record prices for every megawatt that can hold the frequency. A failed delivery now costs dearly.',
-  [CRISIS.peakTo + 1]: 'A mild January and full gas stores on the continent: the energy crisis eases, and prices begin to fall back.',
-  [CRISIS.end]: 'The energy crisis is over. Prices are back near their old level, and the country has learned what a flexible megawatt is worth.',
+  [CRISIS.start]: loc('Energy crisis looming: a dry summer has left the reservoirs low and gas on the continent costs three times last year. Prices in the south are the highest in a decade, and every reserve market is short.'),
+  [CRISIS.peakFrom]: loc('Energy crisis: wholesale power passes 3 kr per kWh on still evenings in the south. The government promises households support, the central bank raises its rate, and Riksnätet, the national grid, pays record prices for every megawatt that can hold the frequency. A failed delivery now costs dearly.'),
+  [CRISIS.peakTo + 1]: loc('A mild January and full gas stores on the continent: the energy crisis eases, and prices begin to fall back.'),
+  [CRISIS.end]: loc('The energy crisis is over. Prices are back near their old level, and the country has learned what a flexible megawatt is worth.'),
 };
 
 /** Share of the full frequency reserve price paid when supply is this many MW against a need of needMw.
@@ -78,6 +79,6 @@ export function lateMonth(sim: Simulation, pool: EntrantSpec[], st: LateState, m
     const year = Math.floor(monthIndex / 12); const left = Math.min(1, Math.max(0.3, (END_YEAR + 1 - year) / 8));
     sim.addCompany({ ...spec, cash: Math.round(((spec.cash ?? 10_000_000) * left) / 100_000) * 100_000, startYear: year });
     st.entered.push(spec.id);
-    say(`${spec.name} enters the market. ${spec.pitch}`);
+    say(loc`${spec.name} enters the market. ${spec.pitch}`);
   }
 }

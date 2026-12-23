@@ -31,6 +31,10 @@
   <small>A flexibility tycoon</small><h1>Fjällmark</h1>
   <div class="bar"><i></i></div><p id="boot-status">Loading the game…</p>
 </div></div>
+<script>
+// The first words on the page, before the game and its Swedish texts have loaded (see src/i18n/i18n.ts).
+try { if (localStorage.getItem('fjallmark.lang.v1') === 'sv') { document.documentElement.lang = 'sv'; document.querySelector('#boot small').textContent = 'Ett flexspel'; document.getElementById('boot-status').textContent = 'Laddar spelet…'; } } catch { /* no storage: English */ }
+</script>
 <div id="app">
   <header id="topbar"></header>
   <aside id="towns"></aside>

@@ -1,5 +1,6 @@
 // Goals from the board: three open targets at a time for the company run by a person, each with a deadline and a reward.
 // Pure rules here; sim.ts calls boardGoals() once a month and pays out. Rivals never get goals.
+import { loc } from '../i18n/i18n.ts';
 import type { Simulation, Company } from './sim.ts';
 import * as D from './data.ts';
 
@@ -33,25 +34,25 @@ const rank = (s: Simulation, c: Company) => s.companies.filter((x) => s.active(x
 const MARKETS = ['winter', 'fast', 'local', 'conditional', 'arbitrage'];
 
 export const GOALS: Spec[] = [
-  { id: 'mw10', title: 'Sign your first 10 MW', text: 'The board wants proof that customers will sign. Hold 10 MW of working flexibility.', unit: 'MW', target: 10, months: 'year', reward: 250_000, measure: (s, c) => s.totalMw(c) },
-  { id: 'towns3', title: 'Work in three towns', text: 'One town is a pilot, three is a business. Hold assets in three towns.', unit: 'n', target: 3, months: 'year', reward: 200_000, measure: (_s, c) => towns(c) },
-  { id: 'winter', title: 'Win in the winter reserve', text: 'Win capacity in a winter peak reserve tender. Bids are opened on 1 November.', unit: 'MW', target: 0.1, months: 14, reward: 300_000, measure: (s, c) => winterWon(s, c) },
-  { id: 'tariff1', title: 'Earn 1 Mkr from tariff savings this year', text: 'Show the grid companies that peak shaving pays: 1 Mkr of tariff savings in one calendar year.', unit: 'kr', target: 1_000_000, months: 'year', reward: 350_000, after: ['mw10'], measure: (s, c) => led(c, s.year, 'tariff') },
-  { id: 'mw25', title: 'Hold 25 MW', text: 'Grow the portfolio to 25 MW. The board rewards it with a larger sales budget.', unit: 'MW', target: 25, months: 24, reward: 300_000, perk: { signs: 1 }, after: ['mw10'], measure: (s, c) => s.totalMw(c) },
-  { id: 'profit', title: 'Finish the year in profit', text: 'End the calendar year with a positive result. The bank lowers its rate for a company that pays its way.', unit: 'flag', target: 1, months: 'year', reward: 200_000, perk: { interest: 0.01 }, after: ['mw10'], yearEnd: true, measure: (s, c) => (yearResult(c, s.year - 1) > 0 ? 1 : 0) },
-  { id: 'clean', title: 'A clean winter', text: 'Deliver every call from December to February without a single penalty, with capacity sold in the winter reserve.', unit: 'kr', target: 0, months: 'year', reward: 400_000, eligible: (s, c) => s.month >= 9 && s.month <= 10 && winterWon(s, c) > 0, atDeadline: true, measure: (s, c, g) => Math.max(0, -(penaltiesSince(s, c, g))) },
-  { id: 'towns5', title: 'Hold assets in five towns', text: 'Spread the risk across the region. The board pays for a sales office that makes every signing cheaper.', unit: 'n', target: 5, months: 24, reward: 250_000, perk: { fees: 0.1 }, after: ['towns3'], measure: (_s, c) => towns(c) },
-  { id: 'team', title: 'Hire a specialist', text: 'Bring in someone who knows one thing better than the founders: an operator, a seller, an analyst, a business developer or a research engineer.', unit: 'n', target: 1, months: 12, reward: 150_000, eligible: (s) => s.year >= 2013, measure: (_s, c) => c.team.length },
-  { id: 'research3', title: 'Finish three research projects', text: 'Tools are what will set you apart. Have three research projects of your own done.', unit: 'n', target: 3, months: 30, reward: 400_000, measure: (_s, c) => c.research.done.length },
-  { id: 'fast', title: 'Earn from frequency reserve', text: 'The TSO now buys frequency containment reserve (FCR). Earn 250 kkr from it within a year.', unit: 'kr', target: 250_000, months: 12, reward: 400_000, eligible: (s) => s.reformOpen('fast'), measure: (s, c, g) => sinceSet(s, c, g, ['fast']) },
-  { id: 'local', title: 'Sell in a local market', text: 'Win megawatts in a local flexibility market run by the grid company.', unit: 'MW', target: 0.1, months: 14, reward: 400_000, eligible: (s) => s.reformOpen('local'), measure: (s, c) => localWon(s, c) },
-  { id: 'battery', title: 'Operate a battery', text: 'Put a grid battery to work. It is the fastest asset on the grid.', unit: 'n', target: 1, months: 24, reward: 500_000, eligible: (s) => s.year >= 2016, measure: (s, c) => s.count(c, 'battery') },
-  { id: 'stack3', title: 'Serve three products at once', text: 'Value stacking: have groups working for three different products at the same time.', unit: 'n', target: 3, months: 18, reward: 450_000, eligible: (s) => s.year >= 2015, after: ['mw25'], measure: (_s, c) => serving(c) },
-  { id: 'mw50', title: 'Hold 50 MW', text: 'A portfolio of 50 MW makes you a name Riksnätet knows.', unit: 'MW', target: 50, months: 30, reward: 600_000, perk: { signs: 1 }, after: ['mw25'], measure: (s, c) => s.totalMw(c) },
-  { id: 'markets3', title: 'Earn 3 Mkr from markets in a year', text: 'Reserves, local markets and trading together: 3 Mkr in one calendar year.', unit: 'kr', target: 3_000_000, months: 'year', reward: 600_000, eligible: (s) => s.year >= 2017, measure: (s, c) => MARKETS.reduce((n, k) => n + led(c, s.year, k), 0) },
-  { id: 'first', title: 'Lead the league', text: 'Be the most valuable company in the region on the first of a month.', unit: 'flag', target: 1, months: 36, reward: 700_000, eligible: (s) => s.year >= 2014 && s.companies.filter((x) => s.active(x)).length > 1, measure: (s, c) => (rank(s, c) === 1 ? 1 : 0) },
-  { id: 'cond', title: 'Sign a conditional agreement', text: 'Put a group under a conditional agreement where the grid is strained.', unit: 'MW', target: 0.1, months: 18, reward: 400_000, eligible: (s) => s.reformOpen('conditional'), measure: (_s, c) => D.TOWNS.reduce((n, t) => n + D.ASSET_TYPES.reduce((m, a) => m + (c.assign[t.id][a] === 'conditional' ? c.holdings[t.id][a] * D.ASSETS[a].mw : 0), 0), 0) },
-  { id: 'mw80', title: 'Hold 80 MW', text: 'The largest portfolio the region has seen. The board will remember it.', unit: 'MW', target: 80, months: 36, reward: 900_000, after: ['mw50'], measure: (s, c) => s.totalMw(c) },
+  { id: 'mw10', title: loc('Sign your first 10 MW'), text: loc('The board wants proof that customers will sign. Hold 10 MW of working flexibility.'), unit: 'MW', target: 10, months: 'year', reward: 250_000, measure: (s, c) => s.totalMw(c) },
+  { id: 'towns3', title: loc('Work in three towns'), text: loc('One town is a pilot, three is a business. Hold assets in three towns.'), unit: 'n', target: 3, months: 'year', reward: 200_000, measure: (_s, c) => towns(c) },
+  { id: 'winter', title: loc('Win in the winter reserve'), text: loc('Win capacity in a winter peak reserve tender. Bids are opened on 1 November.'), unit: 'MW', target: 0.1, months: 14, reward: 300_000, measure: (s, c) => winterWon(s, c) },
+  { id: 'tariff1', title: loc('Earn 1 Mkr from tariff savings this year'), text: loc('Show the grid companies that peak shaving pays: 1 Mkr of tariff savings in one calendar year.'), unit: 'kr', target: 1_000_000, months: 'year', reward: 350_000, after: ['mw10'], measure: (s, c) => led(c, s.year, 'tariff') },
+  { id: 'mw25', title: loc('Hold 25 MW'), text: loc('Grow the portfolio to 25 MW. The board rewards it with a larger sales budget.'), unit: 'MW', target: 25, months: 24, reward: 300_000, perk: { signs: 1 }, after: ['mw10'], measure: (s, c) => s.totalMw(c) },
+  { id: 'profit', title: loc('Finish the year in profit'), text: loc('End the calendar year with a positive result. The bank lowers its rate for a company that pays its way.'), unit: 'flag', target: 1, months: 'year', reward: 200_000, perk: { interest: 0.01 }, after: ['mw10'], yearEnd: true, measure: (s, c) => (yearResult(c, s.year - 1) > 0 ? 1 : 0) },
+  { id: 'clean', title: loc('A clean winter'), text: loc('Deliver every call from December to February without a single penalty, with capacity sold in the winter reserve.'), unit: 'kr', target: 0, months: 'year', reward: 400_000, eligible: (s, c) => s.month >= 9 && s.month <= 10 && winterWon(s, c) > 0, atDeadline: true, measure: (s, c, g) => Math.max(0, -(penaltiesSince(s, c, g))) },
+  { id: 'towns5', title: loc('Hold assets in five towns'), text: loc('Spread the risk across the region. The board pays for a sales office that makes every signing cheaper.'), unit: 'n', target: 5, months: 24, reward: 250_000, perk: { fees: 0.1 }, after: ['towns3'], measure: (_s, c) => towns(c) },
+  { id: 'team', title: loc('Hire a specialist'), text: loc('Bring in someone who knows one thing better than the founders: an operator, a seller, an analyst, a business developer or a research engineer.'), unit: 'n', target: 1, months: 12, reward: 150_000, eligible: (s) => s.year >= 2013, measure: (_s, c) => c.team.length },
+  { id: 'research3', title: loc('Finish three research projects'), text: loc('Tools are what will set you apart. Have three research projects of your own done.'), unit: 'n', target: 3, months: 30, reward: 400_000, measure: (_s, c) => c.research.done.length },
+  { id: 'fast', title: loc('Earn from frequency reserve'), text: loc('The TSO now buys frequency containment reserve (FCR). Earn 250 kkr from it within a year.'), unit: 'kr', target: 250_000, months: 12, reward: 400_000, eligible: (s) => s.reformOpen('fast'), measure: (s, c, g) => sinceSet(s, c, g, ['fast']) },
+  { id: 'local', title: loc('Sell in a local market'), text: loc('Win megawatts in a local flexibility market run by the grid company.'), unit: 'MW', target: 0.1, months: 14, reward: 400_000, eligible: (s) => s.reformOpen('local'), measure: (s, c) => localWon(s, c) },
+  { id: 'battery', title: loc('Operate a battery'), text: loc('Put a grid battery to work. It is the fastest asset on the grid.'), unit: 'n', target: 1, months: 24, reward: 500_000, eligible: (s) => s.year >= 2016, measure: (s, c) => s.count(c, 'battery') },
+  { id: 'stack3', title: loc('Serve three products at once'), text: loc('Value stacking: have groups working for three different products at the same time.'), unit: 'n', target: 3, months: 18, reward: 450_000, eligible: (s) => s.year >= 2015, after: ['mw25'], measure: (_s, c) => serving(c) },
+  { id: 'mw50', title: loc('Hold 50 MW'), text: loc('A portfolio of 50 MW makes you a name Riksnätet knows.'), unit: 'MW', target: 50, months: 30, reward: 600_000, perk: { signs: 1 }, after: ['mw25'], measure: (s, c) => s.totalMw(c) },
+  { id: 'markets3', title: loc('Earn 3 Mkr from markets in a year'), text: loc('Reserves, local markets and trading together: 3 Mkr in one calendar year.'), unit: 'kr', target: 3_000_000, months: 'year', reward: 600_000, eligible: (s) => s.year >= 2017, measure: (s, c) => MARKETS.reduce((n, k) => n + led(c, s.year, k), 0) },
+  { id: 'first', title: loc('Lead the league'), text: loc('Be the most valuable company in the region on the first of a month.'), unit: 'flag', target: 1, months: 36, reward: 700_000, eligible: (s) => s.year >= 2014 && s.companies.filter((x) => s.active(x)).length > 1, measure: (s, c) => (rank(s, c) === 1 ? 1 : 0) },
+  { id: 'cond', title: loc('Sign a conditional agreement'), text: loc('Put a group under a conditional agreement where the grid is strained.'), unit: 'MW', target: 0.1, months: 18, reward: 400_000, eligible: (s) => s.reformOpen('conditional'), measure: (_s, c) => D.TOWNS.reduce((n, t) => n + D.ASSET_TYPES.reduce((m, a) => m + (c.assign[t.id][a] === 'conditional' ? c.holdings[t.id][a] * D.ASSETS[a].mw : 0), 0), 0) },
+  { id: 'mw80', title: loc('Hold 80 MW'), text: loc('The largest portfolio the region has seen. The board will remember it.'), unit: 'MW', target: 80, months: 36, reward: 900_000, after: ['mw50'], measure: (s, c) => s.totalMw(c) },
 ];
 const SPEC = new Map(GOALS.map((g) => [g.id, g]));
 
@@ -71,7 +72,7 @@ function sinceSet(s: Simulation, c: Company, g: Goal, keys: string[]): number {
 /** Rewards grow with the era: money is worth less to a company that is larger later on. */
 export const eraFactor = (year: number) => 1 + Math.max(0, year - D.START_YEAR) * 0.06;
 const monthIndex = (s: Simulation) => s.year * 12 + s.month;
-export const perkText = (p?: Perk) => (!p ? '' : p.signs ? `+${p.signs} signing a month` : p.interest ? `interest −${Math.round(p.interest * 100)} point` : p.fees ? `signing fees −${Math.round(p.fees * 100)}%` : '');
+export const perkText = (p?: Perk) => (!p ? '' : p.signs ? loc`+${p.signs} signing a month` : p.interest ? loc`interest −${Math.round(p.interest * 100)} point` : p.fees ? loc`signing fees −${Math.round(p.fees * 100)}%` : '');
 
 function open(s: Simulation, c: Company, spec: Spec): Goal {
   const m = monthIndex(s);
@@ -123,7 +124,7 @@ export function goalViews(s: Simulation, c: Company): GoalView[] {
     // Progress is read live, so the bar moves the moment a customer signs; the payout still waits for the monthly review.
     const spec = SPEC.get(g.id); const now = spec && !spec.yearEnd ? spec.measure(s, c, g) : g.now;
     const y = Math.floor(g.deadline / 12), mo = g.deadline % 12;
-    const due = mo === 11 ? `end of ${y}` : `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][mo]} ${y}`;
+    const due = mo === 11 ? loc`end of ${y}` : `${[loc('January'), loc('February'), loc('March'), loc('April'), loc('May'), loc('June'), loc('July'), loc('August'), loc('September'), loc('October'), loc('November'), loc('December')][mo]} ${y}`;
     return { id: g.id, title: g.title, text: g.text, now, target: g.target, unit: g.unit, reward: g.reward, ...(g.perk ? { perk: perkText(g.perk) } : {}), due, monthsLeft: g.deadline - m + 1 };
   });
 }
@@ -131,5 +132,5 @@ export function goalViews(s: Simulation, c: Company): GoalView[] {
 /** The lasting perks a company has won from the board, in words. */
 export function goalPerks(c: Company): string[] {
   const p = c.perks; if (!p) return [];
-  return [p.signs ? `+${p.signs} signing${p.signs > 1 ? 's' : ''} a month` : '', p.interest ? `interest −${Math.round(p.interest * 100)} point${p.interest > 0.015 ? 's' : ''}` : '', p.fees ? `signing fees −${Math.round(p.fees * 100)}%` : ''].filter(Boolean);
+  return [p.signs ? loc`+${p.signs} signing${p.signs > 1 ? 's' : ''} a month` : '', p.interest ? loc`interest −${Math.round(p.interest * 100)} point${p.interest > 0.015 ? 's' : ''}` : '', p.fees ? loc`signing fees −${Math.round(p.fees * 100)}%` : ''].filter(Boolean);
 }

@@ -4,6 +4,7 @@
 // long sends a bus out short. When a vehicle leaves, its bay's cut leaves with it, and a fresh vehicle pulls in a few
 // seconds later. Scored on how much of the hold the measured cut stays inside the band, with penalties for a late ramp,
 // vehicles that leave short and a slow restore.
+import { loc } from '../i18n/i18n.ts';
 import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
 import { sound } from './sound.ts';
@@ -12,7 +13,7 @@ import './qualCharger.css';
 
 const RAMP = 9, HOLD_END = 38, END = 44; // seconds of real time: ramp 0..9, hold 9..38, restore 38..44
 const BAND = 0.15, METER_TAU = 0.5, BAYS = 5, TIGHT = 4, EASY = 12;
-const LEVEL = [1, 0.5, 0] as const; const LEVEL_WORD = ['Full', 'Half', 'Paused'];
+const LEVEL = [1, 0.5, 0] as const; const LEVEL_WORD = [loc('Full'), loc('Half'), loc('Paused')];
 
 interface Vehicle { bus: boolean; soc: number; goal: number; fill: number; depart: number }
 interface Bay { kw: number; bus: boolean; v: Vehicle | null; level: 0 | 1 | 2; back: number; shorts: number; flash: number }
@@ -51,7 +52,7 @@ export const chargerGame: QualGame = (host, opts) => {
   const bays = makeDepot(rng, target);
   const yMax = Math.max(target * 1.6, bays.reduce((s, b) => s + b.kw, 0) * 0.75);
   const root = document.createElement('div'); root.className = 'qc';
-  root.innerHTML = `
+  root.innerHTML = loc`
     <div class="qc-top">
       <div class="qc-brief"><b>Activation test</b><span>Cut <em>${target} kW</em> in ${RAMP} s, hold it in the band, then restore. No vehicle leaves short.</span></div>
       <div class="qc-phase"><span class="ph">Ready</span><span class="tm">${END} s</span></div>
@@ -61,7 +62,7 @@ export const chargerGame: QualGame = (host, opts) => {
       <div class="qc-trace"><canvas></canvas><div class="qc-start"><button type="button">Start test</button><small>Each bay says whether its vehicle can wait. Pause the ones that can, keep charging the ones that must. Click a bay, or press 1 to ${BAYS}, to step it full, half, paused.</small></div></div>
       <div class="qc-read"><small>Measured cut</small><strong class="cut">0</strong><span class="unit">kW</span><small class="tg">target ${target} ± ${Math.round(target * BAND)}</small><div class="qc-gauge"><i class="band"></i><i class="needle"></i></div></div>
     </div>
-    <div class="qc-bays">${bays.map((b, i) => `<button type="button" class="qc-bay" data-i="${i}" disabled><span class="hd"><b>${i + 1}</b>${b.bus ? bus : van}</span><span class="lv" title="Leaves in">${clock}<span class="dp"></span></span><span class="ch" title="Charge, and the tick it needs before it leaves"><i></i><b></b></span><span class="nd"></span><span class="st"><b></b> · ${b.kw} kW</span></button>`).join('')}</div>`;
+    <div class="qc-bays">${bays.map((b, i) => loc`<button type="button" class="qc-bay" data-i="${i}" disabled><span class="hd"><b>${i + 1}</b>${b.bus ? bus : van}</span><span class="lv" title="Leaves in">${clock}<span class="dp"></span></span><span class="ch" title="Charge, and the tick it needs before it leaves"><i></i><b></b></span><span class="nd"></span><span class="st"><b></b> · ${b.kw} kW</span></button>`).join('')}</div>`;
   host.appendChild(root);
 
   const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
@@ -81,12 +82,12 @@ export const chargerGame: QualGame = (host, opts) => {
     const el = btns[i]; const v = b.v;
     el.dataset.level = v ? String(b.level) : 'empty';
     const m = v ? margin(v) : 0; el.dataset.risk = !v ? 'none' : v.soc >= v.goal ? 'done' : m < 0 ? 'short' : m < TIGHT ? 'must' : m < EASY ? 'tight' : 'ok';
-    el.querySelector<HTMLElement>('.nd')!.textContent = !v ? '' : v.soc >= v.goal ? 'Charged' : m < 0 ? 'Too late' : m < TIGHT ? 'Charge!' : m < EASY ? 'Half OK' : 'Can wait';
+    el.querySelector<HTMLElement>('.nd')!.textContent = !v ? '' : v.soc >= v.goal ? loc('Charged') : m < 0 ? loc('Too late') : m < TIGHT ? loc('Charge!') : m < EASY ? loc('Half OK') : loc('Can wait');
     el.classList.toggle('flash', b.flash > 0);
-    el.querySelector<HTMLElement>('.dp')!.textContent = v ? `${Math.max(0, Math.ceil(v.depart - t))} s` : b.flash > 0 ? 'Short' : 'Arriving';
+    el.querySelector<HTMLElement>('.dp')!.textContent = v ? `${Math.max(0, Math.ceil(v.depart - t))} s` : b.flash > 0 ? loc('Short') : loc('Arriving');
     el.querySelector<HTMLElement>('.ch i')!.style.width = `${(v ? Math.min(1, v.soc) : 0) * 100}%`;
     el.querySelector<HTMLElement>('.ch b')!.style.left = `${(v ? v.goal : 0.8) * 100}%`;
-    el.querySelector<HTMLElement>('.st b')!.textContent = v ? LEVEL_WORD[b.level] : 'Empty';
+    el.querySelector<HTMLElement>('.st b')!.textContent = v ? LEVEL_WORD[b.level] : loc('Empty');
   });
   const dims = (): { w: number; h: number } => { const w = canvas.clientWidth, h = canvas.clientHeight; const dpr = window.devicePixelRatio || 1; if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } g.setTransform(dpr, 0, 0, dpr, 0, 0); return { w, h }; };
 
@@ -106,7 +107,7 @@ export const chargerGame: QualGame = (host, opts) => {
     g.fillStyle = '#9fb0a6'; g.font = "11.5px 'Figtree', 'Segoe UI', system-ui, sans-serif"; g.textAlign = 'right'; g.textBaseline = 'middle';
     for (const kw of [0, target]) g.fillText(String(kw), L - 4, Y(kw));
     g.textAlign = 'center'; g.textBaseline = 'top';
-    for (const [s, label] of [[RAMP / 2, 'ramp'], [(RAMP + HOLD_END) / 2, 'hold'], [(HOLD_END + END) / 2, 'restore']] as const) g.fillText(label, X(s), T + ph + 4);
+    for (const [s, label] of [[RAMP / 2, 'ramp'], [(RAMP + HOLD_END) / 2, 'hold'], [(HOLD_END + END) / 2, 'restore']] as const) g.fillText(loc(label), X(s), T + ph + 4);
     if (trace.length > 1) {
       g.strokeStyle = '#5fc4b8'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); trace.forEach(([s, kw], i) => (i ? g.lineTo(X(s), Y(kw)) : g.moveTo(X(s), Y(kw)))); g.stroke();
       const [s, kw] = trace[trace.length - 1]; g.fillStyle = '#e8fffb'; g.beginPath(); g.arc(X(s), Y(kw), 3, 0, Math.PI * 2); g.fill();
@@ -141,7 +142,7 @@ export const chargerGame: QualGame = (host, opts) => {
   const paintHud = (): void => {
     const phase = !running && !finished ? 'Ready' : finished ? 'Test over' : t < RAMP ? 'Ramp' : t < HOLD_END ? 'Hold' : 'Restore';
     const rem = !running && !finished ? END : finished ? 0 : t < RAMP ? RAMP - t : t < HOLD_END ? HOLD_END - t : END - t;
-    phEl.textContent = phase; tmEl.textContent = `${Math.ceil(rem)} s`; root.dataset.phase = phase.toLowerCase().replace(' ', '-');
+    phEl.textContent = loc(phase); tmEl.textContent = `${Math.ceil(rem)} s`; root.dataset.phase = phase.toLowerCase().replace(' ', '-');
     cutEl.textContent = String(Math.round(Math.max(0, measured)));
     const ok = Math.abs(measured - target) <= target * BAND; cutEl.classList.toggle('ok', ok && t > 0 && t <= HOLD_END);
     snd.update(phase, rem, running && t > RAMP && t <= HOLD_END ? ok : null);
@@ -152,12 +153,12 @@ export const chargerGame: QualGame = (host, opts) => {
     const held = inBand / (HOLD_END - RAMP);
     const late = firstIn < 0 || firstIn > RAMP;
     const score = Math.max(0, Math.min(1, held - 0.15 * Math.min(4, shorts) - (late ? 0.1 : 0) - (restoreOk ? 0 : 0.1)));
-    const bits = [`You held the cut for ${Math.round(held * 100)}% of the test`];
+    const bits = [loc`You held the cut for ${Math.round(held * 100)}% of the test`];
     const shortBays = bays.map((b, i) => (b.shorts ? i + 1 : 0)).filter(Boolean);
-    if (shortBays.length) bits.push(`${shorts === 1 ? 'one vehicle' : `${shorts} vehicles`} left short of charge (bay ${shortBays.join(' and ')})`);
-    else if (left) bits.push(`all ${left} departures left charged`);
-    if (late && firstIn >= 0) bits.push('the ramp was late'); else if (firstIn < 0) bits.push('the cut never reached the band');
-    if (!restoreOk) bits.push('the load was not back in time');
+    if (shortBays.length) bits.push(loc`${shorts === 1 ? loc('one vehicle') : loc`${shorts} vehicles`} left short of charge (bay ${shortBays.join(loc(' and '))})`);
+    else if (left) bits.push(loc`all ${left} departures left charged`);
+    if (late && firstIn >= 0) bits.push(loc('the ramp was late')); else if (firstIn < 0) bits.push(loc('the cut never reached the band'));
+    if (!restoreOk) bits.push(loc('the load was not back in time'));
     paintBays(); paintHud(); draw();
     opts.done(Math.round(score * 100) / 100, `${bits.join('; ')}.`);
   };

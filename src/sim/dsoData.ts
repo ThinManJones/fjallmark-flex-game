@@ -3,6 +3,7 @@
 // flexibility costs that pass through once the regulator approves the products, a quality incentive on
 // outage minutes, and a subscription to the national grid with steep overrun fees.
 
+import { loc } from '../i18n/i18n.ts';
 import type { Difficulty } from './data.ts';
 
 /** Regulatory periods, by first year. The run holds three whole periods and the start of a fourth. */
@@ -36,9 +37,9 @@ export const GRID = {
 
 export type CrewLevel = 'lean' | 'normal' | 'strong';
 export const CREWS: Record<CrewLevel, { label: string; opex: number; outage: number }> = {
-  lean: { label: 'Lean', opex: 0.94, outage: 1.5 },
-  normal: { label: 'Normal', opex: 1, outage: 1 },
-  strong: { label: 'Strong', opex: 1.06, outage: 0.65 },
+  lean: { label: loc('Lean'), opex: 0.94, outage: 1.5 },
+  normal: { label: loc('Normal'), opex: 1, outage: 1 },
+  strong: { label: loc('Strong'), opex: 1.06, outage: 0.65 },
 };
 
 /** A new transformer for a town: a fixed part and a part per MW added. Ready in January, leadYears after the year it is ordered. */
@@ -138,10 +139,10 @@ export const COFUND = { share: 0.4, fasterYears: 1 };
 export type StormKind = 'gale' | 'snow' | 'ice' | 'thunder';
 export type StormWay = 'crews' | 'overtime' | 'neighbour' | 'helicopter' | 'generators';
 export const STORM_KINDS: Record<StormKind, { name: string; weight: number[]; hours: number; share: number; scene: string; ways: StormWay[] }> = {
-  gale: { name: 'Storm', weight: [3, 3, 2, 1, 0, 0, 0, 1, 3, 4, 4, 3], hours: 1, share: 1, scene: 'Trees lie over the lines.', ways: ['crews', 'overtime', 'neighbour'] },
-  snow: { name: 'Wet snow', weight: [2, 2, 2, 1, 0, 0, 0, 0, 0, 1, 2, 2], hours: 1.2, share: 0.75, scene: 'Snow has bent the forest over the lines, and the roads in are blocked.', ways: ['helicopter', 'overtime', 'crews'] },
-  ice: { name: 'Freezing rain', weight: [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1], hours: 1.1, share: 0.9, scene: 'Ice as thick as an arm has pulled the lines down.', ways: ['generators', 'crews', 'neighbour'] },
-  thunder: { name: 'Lightning', weight: [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0], hours: 0.8, share: 1.2, scene: 'Lightning has burnt out switchgear.', ways: ['generators', 'overtime', 'neighbour'] },
+  gale: { name: loc('Storm'), weight: [3, 3, 2, 1, 0, 0, 0, 1, 3, 4, 4, 3], hours: 1, share: 1, scene: loc('Trees lie over the lines.'), ways: ['crews', 'overtime', 'neighbour'] },
+  snow: { name: loc('Wet snow'), weight: [2, 2, 2, 1, 0, 0, 0, 0, 0, 1, 2, 2], hours: 1.2, share: 0.75, scene: loc('Snow has bent the forest over the lines, and the roads in are blocked.'), ways: ['helicopter', 'overtime', 'crews'] },
+  ice: { name: loc('Freezing rain'), weight: [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1], hours: 1.1, share: 0.9, scene: loc('Ice as thick as an arm has pulled the lines down.'), ways: ['generators', 'crews', 'neighbour'] },
+  thunder: { name: loc('Lightning'), weight: [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0], hours: 0.8, share: 1.2, scene: loc('Lightning has burnt out switchgear.'), ways: ['generators', 'overtime', 'neighbour'] },
 };
 /** Ways to shorten a storm's outage: price per town hit, the share of the minutes saved, and the chance that it works out (1 if absent). */
 export const STORM_WAYS: Record<StormWay, { krPerTown: number; cut: number; odds?: number }> = {
@@ -189,17 +190,17 @@ export const VISIT = { looks: 2, wrongKrPerMw: 1_000_000 };
 export type DirectorPerk = 'lineman' | 'banker' | 'dealer' | 'pioneer';
 export const DIRECTORS: Record<DirectorPerk, { label: string; about: string; /** Multiplier on storm hours, and on the price of refurbishing a transformer. */ storm?: number; refurbish?: number; /** Taken off the loan's interest rate. */ interest?: number;
   /** Multiplier on what big customers pay to connect, and extra things to look into. */ fees?: number; looks?: number; /** A peak tariff's share off the peak, and multiplier on the price of peak tariffs, join bonuses and a pilot market. */ peakCut?: number; flexPrice?: number }> = {
-  lineman: { label: 'Old lineman', about: 'You know every pole. Storm outages are a fifth shorter, and refurbishing a transformer costs half.', storm: 0.8, refurbish: 0.5 },
-  banker: { label: 'Banker', about: 'The lenders trust you: the interest on the loan is 0.2 points lower, every year.', interest: 0.002 },
-  dealer: { label: 'Deal maker', about: 'Big customers pay a quarter more to connect, and you may look into three things about each of them instead of two.', fees: 1.25, looks: 1 },
-  pioneer: { label: 'Flex pioneer', about: 'Peak tariffs take 10% off the peak instead of 8%. Peak tariffs, join bonuses and a pilot market cost you half.', peakCut: 0.1, flexPrice: 0.5 },
+  lineman: { label: loc('Old lineman'), about: loc('You know every pole. Storm outages are a fifth shorter, and refurbishing a transformer costs half.'), storm: 0.8, refurbish: 0.5 },
+  banker: { label: loc('Banker'), about: loc('The lenders trust you: the interest on the loan is 0.2 points lower, every year.'), interest: 0.002 },
+  dealer: { label: loc('Deal maker'), about: loc('Big customers pay a quarter more to connect, and you may look into three things about each of them instead of two.'), fees: 1.25, looks: 1 },
+  pioneer: { label: loc('Flex pioneer'), about: loc('Peak tariffs take 10% off the peak instead of 8%. Peak tariffs, join bonuses and a pilot market cost you half.'), peakCut: 0.1, flexPrice: 0.5 },
 };
 export const DIRECTOR_IDS = Object.keys(DIRECTORS) as DirectorPerk[];
 
 /** Difficulty for the grid company. Medium is the game as designed; the other companies in the league live under the same regulator, so their value and bills move with it. */
 export interface Level { /** Debt at the start as a share of the grid's value (the limit stays). */ startDebt: number; /** Added to the regulator's allowed return, in every period. */ wacc: number; /** Multipliers on the queue penalty, and on the price of repairs, storms and extra crews. */ queue: number; events: number; /** The league's typical company: value created (kr) and bill (kr/yr). */ peerValue: number; peerBill: number; about: string }
 export const LEVELS: Record<Difficulty, Level> = {
-  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_600_000_000, peerBill: 2_480, about: 'A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.' },
-  medium: { startDebt: GRID.startDebtShare, wacc: 0, queue: 1, events: 1, peerValue: PEERS.value[0], peerBill: PEERS.bill[0], about: 'The game as designed: building and buying flexibility at the right time pays off.' },
-  hard: { startDebt: 0.72, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 500_000_000, peerBill: 2_270, about: 'Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.' },
+  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_600_000_000, peerBill: 2_480, about: loc('A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.') },
+  medium: { startDebt: GRID.startDebtShare, wacc: 0, queue: 1, events: 1, peerValue: PEERS.value[0], peerBill: PEERS.bill[0], about: loc('The game as designed: building and buying flexibility at the right time pays off.') },
+  hard: { startDebt: 0.72, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 500_000_000, peerBill: 2_270, about: loc('Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.') },
 };

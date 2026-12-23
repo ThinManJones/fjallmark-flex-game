@@ -1,4 +1,5 @@
 // The saved games in this browser: one for each company the player can run, written by the worker every game month and when the page is hidden.
+import { loc } from '../i18n/i18n.ts';
 import { readSaveMeta, type SaveMeta } from '../sim/saveMeta.ts';
 
 export type RunRole = 'fsp' | 'dso';
@@ -37,7 +38,7 @@ if (read(KEY)?.meta.role === 'dso') try {
 /** "just now", "5 minutes ago", "yesterday", "3 days ago". */
 export function savedAgo(at: number, now = Date.now()): string {
   const min = Math.round((now - at) / 60_000);
-  if (min < 1) return 'just now'; if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`;
-  const h = Math.round(min / 60); if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
-  const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`;
+  if (min < 1) return loc('just now'); if (min < 60) return loc`${min} minute${min === 1 ? '' : 's'} ago`;
+  const h = Math.round(min / 60); if (h < 24) return loc`${h} hour${h === 1 ? '' : 's'} ago`;
+  const d = Math.round(h / 24); return d === 1 ? loc('yesterday') : loc`${d} days ago`;
 }

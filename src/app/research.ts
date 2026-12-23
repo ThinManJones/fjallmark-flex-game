@@ -1,4 +1,5 @@
 // Research window: the tech tree, laid out by requirement depth with connector lines. Owns its own modal element and styles.
+import { loc, an, upper } from '../i18n/i18n.ts';
 import { icon as uiIcon, memberTitle } from './ui.ts';
 import './research.css';
 import { LAB_LEAD, LAB_ROWS, RESEARCH_BONUS, ROLES, START_YEAR, labLeader, type Level, type ResearchId } from '../sim/data.ts';
@@ -10,8 +11,8 @@ import type { Snapshot, ToWorker } from './protocol.ts';
 type Item = Snapshot['research'][number];
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const money = (kr: number) => (Math.abs(kr) >= 1e6 ? loc`${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? loc('0 kr') : loc`${Math.round(kr / 1000)} kkr`);
+const SHORT_MONTHS = [loc('Jan'), loc('Feb'), loc('Mar'), loc('Apr'), loc('May'), loc('Jun'), loc('Jul'), loc('Aug'), loc('Sep'), loc('Oct'), loc('Nov'), loc('Dec')];
 const when = (h: number) => `${SHORT_MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${START_YEAR + Math.floor(h / 8760)}`;
 
 type Project = NonNullable<Snapshot['player']['research']['active']>;
@@ -27,9 +28,9 @@ const nameOf = (s: Snapshot, id: string) => s.research.find((r) => r.id === id)?
 /** One line of HTML for the side panel. */
 export function researchSummary(s: Snapshot): string {
   const now = running(s);
-  if (now.length) return `Research: ${now.map((a) => `<b>${esc(nameOf(s, a.id))}</b> ${(progress(s, a) * 100).toFixed(0)}%, ready ${when(a.readyHour)}`).join('; ')}`;
+  if (now.length) return loc`Research: ${now.map((a) => loc`<b>${esc(nameOf(s, a.id))}</b> ${(progress(s, a) * 100).toFixed(0)}%, ready ${when(a.readyHour)}`).join('; ')}`;
   const n = (s.research ?? []).filter((r) => r.state === 'available').length;
-  return n ? `No research under way. <b>${n}</b> ${n === 1 ? 'project is' : 'projects are'} available.` : 'No research under way.';
+  return n ? loc`No research under way. <b>${n}</b> ${n === 1 ? 'project is' : 'projects are'} available.` : loc('No research under way.');
 }
 
 // Simple line icons, one per technology (24 x 24, stroke only).
@@ -100,37 +101,37 @@ export const leadShare = (pips: number): string => `${Math.round((1 - FORCE_RULE
 interface Desk { person?: { name: string; title: string; faster: string }; role: string; icon: string; tip: string; /** Everything in the row is in use, so there is nobody left to look for. */ finished?: boolean; hire: string; off: boolean }
 function plaque(d: Desk, y: number, h: number): string {
   const m = d.person;
-  const inside = d.finished && !m ? `<small>Row complete</small><span class="ico full">✓</span>`
-    : m ? `<small>Leads this row</small>${portrait(m.name)}<b>${esc(m.name)} <u aria-hidden="true">›</u></b><span>${m.title}</span><em>${m.faster} faster</em>`
-    : `<small>Nobody leads it</small><span class="ico">${uiIcon(d.icon, 'hico')}</span><b>${d.role}</b><button data-people ${d.off ? 'disabled' : ''}>${d.hire}</button>`;
+  const inside = d.finished && !m ? loc`<small>Row complete</small><span class="ico full">✓</span>`
+    : m ? loc`<small>Leads this row</small>${portrait(m.name)}<b>${esc(m.name)} <u aria-hidden="true">›</u></b><span>${m.title}</span><em>${m.faster} faster</em>`
+    : loc`<small>Nobody leads it</small><span class="ico">${uiIcon(d.icon, 'hico')}</span><b>${d.role}</b><button data-people ${d.off ? 'disabled' : ''}>${d.hire}</button>`;
   return `<div class="rowband${m ? ' led' : ''}" style="top:${y - air().band}px;height:${h + 2 * air().band}px"></div>
     <div class="leader${m ? ' led' : ''}" data-people style="top:${y}px;width:${LEADER_W}px;height:${h}px" title="${esc(d.tip)}">${inside}</div><i class="wire${m ? ' led' : ''}" style="left:${LEADER_W}px;top:${y + h / 2 - 1}px"></i>`;
 }
 function leaderPlaque(s: Snapshot, y: number, first: string): string {
   const g = s.grid!; const d = g.force.list.find((x) => FORCE[x.role].row === first)!; const m = d.member; const role = FORCE[d.role];
-  return plaque({ ...(m ? { person: { name: m.name, title: role.label, faster: leadShare(m.pips) } } : {}), role: role.label, icon: role.icon, hire: 'Hire', off: g.bankrupt,
-    tip: m ? `${m.name} leads all three projects in this row: ${leadShare(m.pips)} faster, and beside what consultants do` : `A ${role.label.toLowerCase()} on your task force would lead this row ${leadShare(1)} to ${leadShare(3)} faster. Until then consultants do it, one project at a time` }, y, GRID_CARD_H + air().card);
+  return plaque({ ...(m ? { person: { name: m.name, title: role.label, faster: leadShare(m.pips) } } : {}), role: role.label, icon: role.icon, hire: loc('Hire'), off: g.bankrupt,
+    tip: m ? loc`${m.name} leads all three projects in this row: ${leadShare(m.pips)} faster, and beside what consultants do` : loc`A ${role.label.toLowerCase()} on your task force would lead this row ${leadShare(1)} to ${leadShare(3)} faster. Until then consultants do it, one project at a time` }, y, GRID_CARD_H + air().card);
 }
 function gridCard(s: Snapshot, r: GridItem, x: number, y: number, armed: string): string {
-  const lab = r.run; const price = `${Math.round(r.cost / 1e6)} Mkr`; const terms = `${price} · ${r.months} months`;
+  const lab = r.run; const price = loc`${Math.round(r.cost / 1e6)} Mkr`; const terms = loc`${price} · ${r.months} months`;
   const share = lab ? Math.min(1, (s.hour - lab.startHour) / (lab.readyHour - lab.startHour)) : 0;
-  const foot = r.state === 'done' ? '<div class="foot ok">✓ In use</div>'
-    : r.state === 'active' ? `<div class="rbar"><i style="width:${(share * 100).toFixed(0)}%"></i></div><div class="foot"><span>${r.run?.led && r.lead ? `Led by ${esc(r.lead.split(' ')[0])}` : 'With consultants'}</span><span>ready ${when(lab!.readyHour)}</span></div>`
-    : r.block === NO_ROOM ? '<div class="foot muted"><span>All six places are taken</span></div>'
-    : r.state === 'future' ? `<div class="foot muted"><span>Can start in ${r.availableFrom}</span><span>${terms}</span></div>`
-    : r.state === 'needs' ? `<div class="foot muted"><span>After the one before it</span><span>${terms}</span></div>`
-    : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${r.block ? esc(r.block) : `${r.months} months`}</em></div>`;
-  const out = r.block === NO_ROOM; const label = out ? 'Left out' : { done: 'In use', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
+  const foot = r.state === 'done' ? loc('<div class="foot ok">✓ In use</div>')
+    : r.state === 'active' ? loc`<div class="rbar"><i style="width:${(share * 100).toFixed(0)}%"></i></div><div class="foot"><span>${r.run?.led && r.lead ? loc`Led by ${esc(r.lead.split(' ')[0])}` : loc('With consultants')}</span><span>ready ${when(lab!.readyHour)}</span></div>`
+    : r.block === NO_ROOM ? loc('<div class="foot muted"><span>All six places are taken</span></div>')
+    : r.state === 'future' ? loc`<div class="foot muted"><span>Can start in ${r.availableFrom}</span><span>${terms}</span></div>`
+    : r.state === 'needs' ? loc`<div class="foot muted"><span>After the one before it</span><span>${terms}</span></div>`
+    : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? loc`${price}? Press again` : loc`Start · ${price}`}</button><em>${r.block ? esc(r.block) : loc`${r.months} months`}</em></div>`;
+  const out = r.block === NO_ROOM; const label = out ? loc('Left out') : { done: loc('In use'), active: loc('In progress'), available: loc('Available'), needs: loc('Locked'), future: loc('Not invented yet') }[r.state];
   return `<div class="card ${out ? 'needs' : r.state}" style="left:${x}px;top:${y}px;width:${GRID_CARD_W}px;height:${GRID_CARD_H + air().card}px">
     <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}</span></div></div>
     <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
 }
 function renderGrid(s: Snapshot, armed: string): string {
   const { items, runs } = s.grid!.research; const n = items.filter((r) => r.state === 'available' && !r.block).length; const used = items.filter((r) => r.state === 'done').length; const taken = used + runs.length;
-  const one = (r: GridItem): string => `<span class="ico big">${icon(r.id)}</span><div class="now"><span class="muted">ready ${when(r.run!.readyHour)}</span><b>${esc(r.name)}</b></div>`;
+  const one = (r: GridItem): string => loc`<span class="ico big">${icon(r.id)}</span><div class="now"><span class="muted">ready ${when(r.run!.readyHour)}</span><b>${esc(r.name)}</b></div>`;
   const head = runs.length ? items.filter((r) => r.run).map(one).join('<span class="gap"></span>')
-    : `<span class="ico big">${uiIcon('research', 'hico')}</span><div class="now"><span class="muted">Under way</span><b>Nothing${n ? `, ${n} ready to start` : ''}</b></div>`;
-  return `<div class="sheet grid"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
+    : loc`<span class="ico big">${uiIcon('research', 'hico')}</span><div class="now"><span class="muted">Under way</span><b>Nothing${n ? loc`, ${n} ready to start` : ''}</b></div>`;
+  return loc`<div class="sheet grid"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
     <div class="head">${head}<span class="spacer"></span><span class="places" title="Your control room and your people can run ${GRID_ROOM} of the ${items.length} projects. What you start stays, so choose what suits the way you run the grid"><span class="muted">Places taken</span><span class="dots">${items.slice(0, Math.max(GRID_ROOM, taken)).map((_, i) => `<i class="${i < used ? 'on' : i < taken ? 'half' : ''}"></i>`).join('')}</span><b>${taken} of ${Math.max(GRID_ROOM, taken)}</b></span></div>
     ${tree(items, (r, x, y) => gridCard(s, r, x, y, armed), { w: GRID_CARD_W, h: GRID_CARD_H + air().card, gap: 36, left: LEADER_W + 26 }, (y, first) => leaderPlaque(s, y, first.id))}
     <div class="note">There is room for ${GRID_ROOM} of the ${items.length}, and what you start stays. Rows nobody leads are done by consultants, who take one project at a time.</div></div>`;
@@ -140,48 +141,48 @@ function renderGrid(s: Snapshot, armed: string): string {
 const LAB_CARD_H = 166;
 const labFaster = (l: Level): string => `${Math.round((1 - LAB_LEAD[l]) * 100)}%`;
 /** Beginning a sentence with a or an. */
-const some = (what: string): string => `${/^[aeiou]/i.test(what) ? 'An' : 'A'} ${what.toLowerCase()}`;
+const some = (what: string): string => upper(an(what.toLowerCase()));
 function labPlaque(s: Snapshot, y: number, id: string): string {
   const row = LAB_ROWS.find((r) => r.techs.includes(id as ResearchId))!; const role = ROLES[row.role]; const p = s.player; const m = labLeader(p.team, row.role);
   const name = row.name.toLowerCase(); const finished = row.techs.every((t) => ['done', 'standard'].includes(s.research.find((r) => r.id === t)?.state ?? ''));
   return plaque({ finished, ...(m ? { person: { name: m.name ?? memberTitle(m), title: m.name ? memberTitle(m) : '', faster: labFaster(m.level) } } : {}), role: role.label, icon: role.icon, off: s.companies[0].bankrupt || !p.manual || !!s.ending,
-    hire: p.candidates.some((c) => c.role === row.role) ? 'Hire' : 'Find one',
-    tip: finished && !m ? `All three ${name} projects are in use` : m ? `The three ${name} projects take ${labFaster(m.level)} less time while ${m.name ?? 'this person'} is on your team` : `${some(role.label)} on your team would also lead this row: ${labFaster('junior')} less time for a junior, ${labFaster('senior')} for a senior` }, y, LAB_CARD_H + air().card);
+    hire: p.candidates.some((c) => c.role === row.role) ? loc('Hire') : loc('Find one'),
+    tip: finished && !m ? loc`All three ${name} projects are in use` : m ? loc`The three ${name} projects take ${labFaster(m.level)} less time while ${m.name ?? loc('this person')} is on your team` : loc`${some(role.label)} on your team would also lead this row: ${labFaster('junior')} less time for a junior, ${labFaster('senior')} for a senior` }, y, LAB_CARD_H + air().card);
 }
 function labCard(s: Snapshot, r: Item, x: number, y: number, armed: string): string {
   const p = s.player; const me = s.companies[0]; const now = running(s); const mine = now.find((a) => a.id === r.id); const price = money(r.cost);
   const missing = r.requires.filter((id) => !['done', 'standard'].includes(s.research.find((q) => q.id === id)?.state ?? '')).map((id) => nameOf(s, id));
-  const why = me.bankrupt ? 'Bankrupt' : now.length >= (p.researchSlots ?? 1) ? (now.length > 1 ? 'Lab is full' : 'Lab is busy') : me.cash - r.cost < -p.creditLimit ? 'No credit' : '';
+  const why = me.bankrupt ? loc('Bankrupt') : now.length >= (p.researchSlots ?? 1) ? (now.length > 1 ? loc('Lab is full') : loc('Lab is busy')) : me.cash - r.cost < -p.creditLimit ? loc('No credit') : '';
   const boss = labLeader(p.team, LAB_ROWS.find((q) => q.techs.includes(r.id))!.role)?.name;
-  const free = `free ${r.standardFrom}`; let foot = '';
-  if (r.state === 'done') foot = '<div class="foot ok">✓ Yours</div>';
-  else if (r.state === 'standard') foot = `<div class="foot muted">Free for everyone since ${r.standardFrom}</div>`;
-  else if (r.state === 'active' && mine) foot = `<div class="rbar"><i style="width:${(progress(s, mine) * 100).toFixed(0)}%"></i></div><div class="foot"><span>${boss ? `Led by ${esc(boss.split(' ')[0])}` : 'By your founders'}</span><span>ready ${when(mine.readyHour)}</span></div>`;
-  else if (r.state === 'future') foot = `<div class="foot muted"><span>Arrives ${r.availableFrom}</span><span>${price} · ${free}</span></div>`;
-  else if (r.state === 'needs') foot = `<div class="foot muted"><span>After ${esc(missing.join(' and ').toLowerCase())}</span><span>${price}</span></div>`;
-  else foot = `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${esc(r.id)}" ${why ? 'disabled' : ''} title="The price falls each year until ${r.standardFrom}, when it is free for everyone">${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${why || `${r.months} mo · ${free}`}</em></div>`;
-  const label = { done: 'In use', standard: 'Standard for everyone', active: 'In progress', available: r.early ? 'Early access' : 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
+  const free = loc`free ${r.standardFrom}`; let foot = '';
+  if (r.state === 'done') foot = loc('<div class="foot ok">✓ Yours</div>');
+  else if (r.state === 'standard') foot = loc`<div class="foot muted">Free for everyone since ${r.standardFrom}</div>`;
+  else if (r.state === 'active' && mine) foot = loc`<div class="rbar"><i style="width:${(progress(s, mine) * 100).toFixed(0)}%"></i></div><div class="foot"><span>${boss ? loc`Led by ${esc(boss.split(' ')[0])}` : loc('By your founders')}</span><span>ready ${when(mine.readyHour)}</span></div>`;
+  else if (r.state === 'future') foot = loc`<div class="foot muted"><span>Arrives ${r.availableFrom}</span><span>${price} · ${free}</span></div>`;
+  else if (r.state === 'needs') foot = loc`<div class="foot muted"><span>After ${esc(missing.join(loc(' and ')).toLowerCase())}</span><span>${price}</span></div>`;
+  else foot = loc`<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${esc(r.id)}" ${why ? 'disabled' : ''} title="The price falls each year until ${r.standardFrom}, when it is free for everyone">${armed === r.id ? loc`${price}? Press again` : loc`Start · ${price}`}</button><em>${why || loc`${r.months} mo · ${free}`}</em></div>`;
+  const label = { done: loc('In use'), standard: loc('Standard for everyone'), active: loc('In progress'), available: r.early ? loc('Early access') : loc('Available'), needs: loc('Locked'), future: loc('Not invented yet') }[r.state];
   const n = r.rivals?.length ?? 0;
   return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${GRID_CARD_W}px;height:${LAB_CARD_H + air().card}px">
-    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}${n ? ` · <b class="riv" title="${esc(r.rivals!.join(', '))}">${n} ${n === 1 ? 'rival has' : 'rivals have'} it</b>` : ''}</span></div></div>
-    <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${r.fact ? `<p class="fact"><i>Today</i>${esc(r.fact)}</p>` : ''}${foot}</div>`;
+    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}${n ? loc` · <b class="riv" title="${esc(r.rivals!.join(', '))}">${n} ${n === 1 ? 'rival has' : 'rivals have'} it</b>` : ''}</span></div></div>
+    <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${r.fact ? loc`<p class="fact"><i>Today</i>${esc(r.fact)}</p>` : ''}${foot}</div>`;
 }
 /** Who runs the lab: the research engineer, or the empty desk with a way to fill it. */
 function labHead(s: Snapshot): string {
   const p = s.player; const m = labLeader(p.team, 'researcher'); const cut = Math.round((1 - p.researchFactor) * 100);
-  if (m) return `<div class="boss led" data-people title="${esc(`${ROLES.researcher.label}s cut the price and the months of every project`)}">${m.name ? portrait(m.name) : ''}<div class="now"><span class="muted">Runs the lab</span><b>${esc(m.name ?? memberTitle(m))} <u aria-hidden="true">›</u></b></div><em>Two at once, a year early,<br>${cut}% cheaper and faster</em></div>`;
+  if (m) return loc`<div class="boss led" data-people title="${esc(loc`${ROLES.researcher.label}s cut the price and the months of every project`)}">${m.name ? portrait(m.name) : ''}<div class="now"><span class="muted">Runs the lab</span><b>${esc(m.name ?? memberTitle(m))} <u aria-hidden="true">›</u></b></div><em>Two at once, a year early,<br>${cut}% cheaper and faster</em></div>`;
   const off = s.companies[0].bankrupt || !p.manual || !!s.ending;
-  return `<div class="boss" data-people title="A research engineer runs two projects at once, starts each technology a year before it arrives, and cuts prices and months"><span class="ico">${uiIcon(ROLES.researcher.icon, 'hico')}</span><div class="now"><span class="muted">Nobody runs the lab</span><b>${ROLES.researcher.label}</b></div><button data-people ${off ? 'disabled' : ''}>${p.candidates.some((c) => c.role === 'researcher') ? 'Hire' : 'Find one'}</button></div>`;
+  return loc`<div class="boss" data-people title="A research engineer runs two projects at once, starts each technology a year before it arrives, and cuts prices and months"><span class="ico">${uiIcon(ROLES.researcher.icon, 'hico')}</span><div class="now"><span class="muted">Nobody runs the lab</span><b>${ROLES.researcher.label}</b></div><button data-people ${off ? 'disabled' : ''}>${p.candidates.some((c) => c.role === 'researcher') ? loc('Hire') : loc('Find one')}</button></div>`;
 }
 function render(s: Snapshot, armed: string): string {
   const items = s.research ?? []; const now = running(s); const slots = s.player.researchSlots ?? 1;
   const have = items.filter((r) => r.state === 'done' || r.state === 'standard').length; const ready = items.filter((r) => r.state === 'available').length;
-  const grant = `${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr`; const more = `${Math.round(RESEARCH_BONUS.market * 100)}% more from the markets`;
-  const under = `<div class="now"><span class="muted">Under way${slots > 1 ? ` · ${now.length} of ${slots}` : ''}</span><b>${now.length ? now.map((a) => esc(nameOf(s, a.id))).join(', ') : `Nothing${ready ? `, ${ready} ready to start` : ''}`}</b></div>`;
-  const prize = s.player.techLeader ? `<div class="prize won"><span class="muted">Technology leader since ${s.player.techLeader}</span><b>${more}</b></div>`
-    : `<div class="prize" title="Hold all ${items.length}, developed or free, and the innovation agency names you technology leader"><span class="muted">Technology leader · ${have} of ${items.length}</span><span class="dots">${items.map((_, i) => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}</span><b>${grant} grant, ${more}</b></div>`;
+  const grant = loc`${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr`; const more = loc`${Math.round(RESEARCH_BONUS.market * 100)}% more from the markets`;
+  const under = loc`<div class="now"><span class="muted">Under way${slots > 1 ? loc` · ${now.length} of ${slots}` : ''}</span><b>${now.length ? now.map((a) => esc(nameOf(s, a.id))).join(', ') : loc`Nothing${ready ? loc`, ${ready} ready to start` : ''}`}</b></div>`;
+  const prize = s.player.techLeader ? loc`<div class="prize won"><span class="muted">Technology leader since ${s.player.techLeader}</span><b>${more}</b></div>`
+    : loc`<div class="prize" title="Hold all ${items.length}, developed or free, and the innovation agency names you technology leader"><span class="muted">Technology leader · ${have} of ${items.length}</span><span class="dots">${items.map((_, i) => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}</span><b>${grant} grant, ${more}</b></div>`;
   const spot = (r: Item): Spot => { const row = LAB_ROWS.findIndex((q) => q.techs.includes(r.id)); return { col: LAB_ROWS[row].techs.indexOf(r.id), row }; };
-  return `<div class="sheet grid lab"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
+  return loc`<div class="sheet grid lab"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
     <div class="head">${have < items.length || labLeader(s.player.team, 'researcher') ? `${labHead(s)}<span class="gap"></span>` : ''}${under}<span class="spacer"></span>${prize}</div>
     ${tree(items, (r, x, y) => labCard(s, r, x, y, armed), { w: GRID_CARD_W, h: LAB_CARD_H + air().card, gap: 36, left: LEADER_W + 26, at: spot }, (y, first) => labPlaque(s, y, first.id))}</div>`;
 }

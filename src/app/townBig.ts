@@ -1,5 +1,6 @@
 // Big customers in the close-up of a grid company town: data centres, factories and depots on their own ground at the
 // edge of town. Someone who waits has only a staked-out field and a sign; someone connected this year is still building.
+import { loc } from '../i18n/i18n.ts';
 import type { BigSite, Lot } from './townTypes.ts';
 import { flatRoof, gable, lorry, paintFreezer, paintIndustry, rgba, roundRect, shadowRect, tank, tower, tree, yard, type Box, type PaintCtx, type RGB } from './townscene.ts';
 
@@ -114,13 +115,13 @@ function paintCrane(c: PaintCtx, l: Box): void {
 
 export function paintBig(c: PaintCtx, l: Lot, name: string, phase: BigSite['phase']): void {
   if (phase === 'waiting') { paintWaiting(c, l); return; }
-  (KINDS[name] ?? KINDS['Heat pump plant'])(c, l); if (name !== 'Greenhouse park') glow(c, l, 8);
+  const kind = Object.keys(KINDS).find((k) => loc(k) === name) ?? 'Heat pump plant'; KINDS[kind](c, l); if (kind !== 'Greenhouse park') glow(c, l, 8);
   if (phase === 'building') paintCrane(c, l); else for (const [dx, k] of [[5, 'birch'], [l.w - 8, true]] as const) tree(c, l.x + dx, l.y + l.h - 3, 6, k);
 }
 
 /** The plaque under a big customer: its size, and the terms it is on, at the same size on screen at any zoom (u = scene units per pixel). */
 export function drawPlaque(g: CanvasRenderingContext2D, l: Lot, u: number, mw: number, terms: BigSite['terms']): void {
-  const text = `${mw < 10 ? mw.toFixed(1) : Math.round(mw)} MW`; g.font = `600 ${13 * u}px 'Figtree', 'Segoe UI', system-ui, sans-serif`;
+  const text = loc`${mw < 10 ? mw.toFixed(1) : Math.round(mw)} MW`; g.font = `600 ${13 * u}px 'Figtree', 'Segoe UI', system-ui, sans-serif`;
   const h = 23 * u, w = g.measureText(text).width + 34 * u; const x = l.x + l.w / 2 - w / 2, y = l.y + l.h - h * 0.45; const cut = 5 * u;
   const col = terms === 'waiting' ? '#f0c36c' : terms === 'flexible' ? '#6fd0c4' : '#b9c6c0';
   const shape = (d: number): void => { g.beginPath(); g.moveTo(x + cut + d, y + d); g.lineTo(x + w - cut + d, y + d); g.lineTo(x + w + d, y + cut + d); g.lineTo(x + w + d, y + h - cut + d); g.lineTo(x + w - cut + d, y + h + d); g.lineTo(x + cut + d, y + h + d); g.lineTo(x + d, y + h - cut + d); g.lineTo(x + d, y + cut + d); g.closePath(); };

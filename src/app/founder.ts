@@ -1,4 +1,5 @@
 // The founder on the title card: your own name, a face to go with it and one perk from your past. A die draws all three.
+import { loc } from '../i18n/i18n.ts';
 import { PERKS, PERK_IDS, type Founder, type Perk } from '../sim/data.ts';
 import { DIRECTORS, DIRECTOR_IDS, type DirectorPerk } from '../sim/dsoData.ts';
 import { FOUNDER_LAST, FOUNDER_MEN, FOUNDER_WOMEN, knownWoman } from '../sim/prospects.ts';
@@ -39,7 +40,7 @@ const ARROW = (d: string) => `<svg viewBox="0 0 10 16" aria-hidden="true"><path 
 /** The founder block for the title card. Returns its markup and a function that wires it up once it is in the page. */
 export function founderPicker(): { html: string; mount(root: HTMLElement): void; value(): Founder } {
   let f = storedFounder();
-  const html = `<div class="founder"><span class="cap"><span class="p-fsp">You, the founder</span><span class="p-dso">You, the managing director</span></span>
+  const html = loc`<div class="founder"><span class="cap"><span class="p-fsp">You, the founder</span><span class="p-dso">You, the managing director</span></span>
     <div class="frow"><div class="fface"><button type="button" class="farr" data-f="prev" title="Another face">${ARROW('M7 2L2 8l5 6')}</button><span class="fpic"></span><button type="button" class="farr" data-f="next" title="Another face">${ARROW('M3 2l5 6-5 6')}</button></div>
       <div class="fmain"><input id="f-name" maxlength="28" autocomplete="off" spellcheck="false" aria-label="Your name">
       </div>

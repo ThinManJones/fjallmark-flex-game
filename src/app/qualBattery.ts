@@ -4,6 +4,7 @@
 // battery that follows the middle of the band runs flat before the end. Riding the low edge of the band saves charge,
 // but the signal jitters, so ride it too close and you drop out. Scored on time in band, minus time with the charge
 // outside the safe zone.
+import { loc, show } from '../i18n/i18n.ts';
 import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
 import { sound } from './sound.ts';
@@ -42,7 +43,7 @@ export const batteryGame: QualGame = (host, opts) => {
   const wob = [rng.next() * 6, rng.next() * 6];
 
   const root = document.createElement('div'); root.className = 'qb';
-  root.innerHTML = `
+  root.innerHTML = loc`
     <div class="qb-top">
       <div class="qb-brief"><b>Frequency reserve test</b><span>Follow the signal inside the gold band. Keep the charge between ${SAFE_LO * 100} and ${SAFE_HI * 100}%.</span></div>
       <div class="qb-phase"><span class="ph">Ready</span><span class="tm">${END} s</span></div>
@@ -113,7 +114,7 @@ export const batteryGame: QualGame = (host, opts) => {
     g.fillStyle = '#9fb0a6'; g.font = "11.5px 'Figtree', 'Segoe UI', system-ui, sans-serif"; g.textAlign = 'right'; g.textBaseline = 'middle';
     g.fillText(`+${pmax}`, L - 4, Y(1)); g.fillText('0', L - 4, Y(0)); g.fillText(`−${pmax}`, L - 4, Y(-1));
     g.textAlign = 'center'; g.textBaseline = 'top';
-    g.fillText('settle', X(SETTLE / 2), T + ph + 4); g.fillText('test signal', X((SETTLE + END - TAIL) / 2), T + ph + 4); g.fillText('50 Hz', X(END - TAIL / 2), T + ph + 4);
+    g.fillText(loc('settle'), X(SETTLE / 2), T + ph + 4); g.fillText(loc('test signal'), X((SETTLE + END - TAIL) / 2), T + ph + 4); g.fillText('50 Hz', X(END - TAIL / 2), T + ph + 4);
     if (trace.length > 1) {
       g.strokeStyle = '#5fc4b8'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); trace.forEach(([s, p], i) => (i ? g.lineTo(X(s), Y(p)) : g.moveTo(X(s), Y(p)))); g.stroke();
       const [s, p] = trace[trace.length - 1]; g.fillStyle = '#e8fffb'; g.beginPath(); g.arc(X(s), Y(p), 3, 0, Math.PI * 2); g.fill();
@@ -125,9 +126,9 @@ export const batteryGame: QualGame = (host, opts) => {
   const pos = (p: number): string => `${((1 - p) / 2) * 100}%`;
   const paint = (): void => {
     const phase = !running && !finished ? 'Ready' : finished ? 'Test over' : t < SETTLE ? 'Settle' : t < END - TAIL ? 'Signal' : 'Back to 50';
-    phEl.textContent = phase; tmEl.textContent = `${Math.ceil(!running && !finished ? END : END - t)} s`; root.dataset.phase = phase.toLowerCase().replace(/ /g, '-');
+    phEl.textContent = loc(phase); tmEl.textContent = `${Math.ceil(!running && !finished ? END : END - t)} s`; root.dataset.phase = phase.toLowerCase().replace(/ /g, '-');
     const dev = devAt(t), req = required(dev);
-    hzEl.textContent = (50 + dev).toFixed(2); mkEl.style.left = `${(Math.max(-0.125, Math.min(0.125, dev)) / 0.25 + 0.5) * 100}%`;
+    hzEl.textContent = show((50 + dev).toFixed(2)); mkEl.style.left = `${(Math.max(-0.125, Math.min(0.125, dev)) / 0.25 + 0.5) * 100}%`;
     root.querySelector('.qb-freq')!.classList.toggle('low', dev < -DEAD_HZ); root.querySelector('.qb-freq')!.classList.toggle('high', dev > DEAD_HZ);
     bandEl.style.top = pos(Math.min(1, req + TOL)); bandEl.style.bottom = `${(1 - (1 - Math.max(-1, req - TOL)) / 2) * 100}%`; reqEl.style.top = pos(req);
     knob.style.top = pos(set); knobTx.textContent = `${set > 0.005 ? '+' : set < -0.005 ? '−' : ''}${Math.round(Math.abs(set) * pmax)}`;
@@ -136,7 +137,7 @@ export const batteryGame: QualGame = (host, opts) => {
     root.dataset.soc = soc <= HARD_LO || soc >= HARD_HI ? 'flat' : soc < SAFE_LO || soc > SAFE_HI ? 'out' : 'safe';
     const held = counted > 0 ? inBand / counted : 0; heldBar.style.width = `${held * 100}%`;
     const live = running && t >= SETTLE; root.dataset.ok = live ? (sinceStep(t) <= GRACE ? 'grace' : ok ? 'yes' : 'no') : 'idle';
-    heldSt.textContent = !running && !finished ? 'Waiting' : finished ? 'Done' : !live ? 'Settling' : sinceStep(t) <= GRACE ? 'Ramping' : ok ? 'In band' : 'Outside';
+    heldSt.textContent = !running && !finished ? loc('Waiting') : finished ? loc('Done') : !live ? loc('Settling') : sinceStep(t) <= GRACE ? loc('Ramping') : ok ? loc('In band') : loc('Outside');
     snd.update(phase, t < SETTLE ? SETTLE - t : t < END - TAIL ? END - TAIL - t : END - t, live && sinceStep(t) > GRACE ? ok : null); hum?.set(power);
   };
 
@@ -144,10 +145,10 @@ export const batteryGame: QualGame = (host, opts) => {
     finished = true; running = false; hum?.stop(); hum = null;
     const held = counted > 0 ? inBand / counted : 0;
     const score = Math.max(0, Math.min(1, held - Math.min(0.35, outside * 0.025) - Math.min(0.2, flat * 0.05)));
-    const bits = [`You tracked the signal for ${Math.round(held * 100)}% of the test`];
-    if (flat > 0.3) bits.push(`the battery hit its limit for ${Math.round(flat)} s`);
-    else if (outside > 0.3) bits.push(`the charge left the safe zone for ${Math.round(outside)} s`);
-    else bits.push('the charge stayed in the safe zone');
+    const bits = [loc`You tracked the signal for ${Math.round(held * 100)}% of the test`];
+    if (flat > 0.3) bits.push(loc`the battery hit its limit for ${Math.round(flat)} s`);
+    else if (outside > 0.3) bits.push(loc`the charge left the safe zone for ${Math.round(outside)} s`);
+    else bits.push(loc('the charge stayed in the safe zone'));
     paint(); draw();
     opts.done(Math.round(score * 100) / 100, `${bits.join('; ')}.`);
   };

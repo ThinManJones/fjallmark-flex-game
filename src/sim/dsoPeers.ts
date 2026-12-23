@@ -1,5 +1,6 @@
 // The other grid companies watch whoever leads the regulator's table. Each January that you are first, the closest of them make a
 // move: they copy one of your research projects, or work on the column where you are furthest ahead. A move is for good.
+import { loc } from '../i18n/i18n.ts';
 import { GRID_TECH, has, type GridTech } from './dsoResearch.ts';
 import type { Difficulty } from './data.ts';
 import type { LeagueRow, UtilityState } from './dso.ts';
@@ -11,10 +12,10 @@ export const PEER_MOVES = { from: 2014, points: 6, level: { easy: { movers: 1, m
 /** The column each project shows up in when somebody else copies it. */
 const COPIES: Record<GridTech, LeagueColumn> = { switches: 'saidi', selfheal: 'saidi', drones: 'bill', sensors: 'saidi', rating: 'queue', forecast: 'bill', model: 'queue', map: 'queue', control: 'queue' };
 const OWN: Record<LeagueColumn, string[]> = {
-  value: ['sells its head office and invests in the grid', 'brings in a new owner with patient money'],
-  bill: ['cuts its running costs and lowers its bills', 'shares its workshop with a neighbour'],
-  saidi: ['doubles its storm crews', 'buries its worst lines'],
-  queue: ['buys flexibility, as you do', 'orders three transformers at once'],
+  value: [loc('sells its head office and invests in the grid'), loc('brings in a new owner with patient money')],
+  bill: [loc('cuts its running costs and lowers its bills'), loc('shares its workshop with a neighbour')],
+  saidi: [loc('doubles its storm crews'), loc('buries its worst lines')],
+  queue: [loc('buys flexibility, as you do'), loc('orders three transformers at once')],
 };
 export const movesOf = (u: UtilityState, name: string): PeerMove[] => (u.peerMoves ?? []).filter((m) => m.name === name);
 
@@ -33,4 +34,4 @@ export function peerMoves(u: UtilityState, league: LeagueRow[], year: number): P
   }
   return out;
 }
-const copyText = (id: GridTech): string => `copies your ${GRID_TECH[id].name.toLowerCase()}`;
+const copyText = (id: GridTech): string => loc`copies your ${GRID_TECH[id].name.toLowerCase()}`;

@@ -1,5 +1,7 @@
 // Map feedback: what the company earned and what just happened rises from the town it happened in, then fades.
 // Calm by design: income is gathered per town and shown at most every few seconds, fewer towns at the faster speeds.
+import { loc } from '../i18n/i18n.ts';
+import { NEWS } from './newsText.ts';
 import { ASSETS, TOWNS, type AssetType } from '../sim/data.ts';
 import { COMPANY_COLORS } from './mapview.ts';
 import type { Snapshot } from './protocol.ts';
@@ -8,7 +10,7 @@ import { css, esc, mwOf } from './ui.ts';
 type Where = (id: string) => { x: number; y: number } | undefined;
 interface Float { el: HTMLElement; town: string; born: number; life: number; dy: number; lift: number; ring?: boolean }
 
-const money = (kr: number) => { const a = Math.abs(kr); return a >= 1e6 ? `${(a / 1e6).toFixed(1)} Mkr` : `${Math.round(a / 1000)} kkr`; };
+const money = (kr: number) => { const a = Math.abs(kr); return a >= 1e6 ? loc`${(a / 1e6).toFixed(1)} Mkr` : loc`${Math.round(a / 1000)} kkr`; };
 /** Least wall time between two rounds of income figures, ms. */
 const ROUND_MS = 2600;
 /** Smallest monthly result worth showing, kr. */
@@ -51,7 +53,7 @@ export function createFloaters(map: HTMLElement, where: Where, speed: () => numb
   const clear = (): void => { for (const f of live) f.el.remove(); live.length = 0; pending = {}; };
 
   const townSum = (s: Snapshot, id: string, key: 'thisYear' | 'lastYear') => { const p = s.player.perf?.[id]; return p ? (Object.keys(p) as AssetType[]).reduce((n, a) => n + (p[a]?.[key] ?? 0), 0) : 0; };
-  const townOf = (text: string) => TOWNS.find((t) => text.includes(` in ${t.name}`))?.id;
+  const townOf = (text: string) => TOWNS.find((t) => text.includes(` in ${t.name}`) || text.includes(` i ${t.name}`))?.id;
 
   function reset(s: Snapshot): void {
     clear(); monthKey = s.year * 12 + s.month; perfYear = s.year; lastRound = 0;
@@ -92,17 +94,17 @@ export function createFloaters(map: HTMLElement, where: Where, speed: () => numb
     // 2. What happened: megawatts coming online, batteries connected, customers lost, tenders won.
     for (const t of s.towns) {
       const now = t.mwByCompany.player ?? 0; const was = mw[t.id] ?? 0; const b = t.holdings.player?.battery ?? 0; const wasB = bat[t.id] ?? 0;
-      if (b > wasB) add(t.id, `<b>${mwOf(b - wasB)} battery online</b>`, 'event', 3600, 'var(--amber)');
+      if (b > wasB) add(t.id, loc`<b>${mwOf(b - wasB)} battery online</b>`, 'event', 3600, 'var(--amber)');
       const smallUp = now - was - (b - wasB) * ASSETS.battery.mw;
-      if (smallUp > 0.05) add(t.id, `<b>+${smallUp.toFixed(smallUp < 1 ? 1 : 0)} MW online</b>`, 'event', 3400, 'var(--green)');
+      if (smallUp > 0.05) add(t.id, loc`<b>+${smallUp.toFixed(smallUp < 1 ? 1 : 0)} MW online</b>`, 'event', 3400, 'var(--green)');
       mw[t.id] = now; bat[t.id] = b;
     }
     for (const e of s.events ?? []) {
       if (e.kind !== 'loss') continue;
-      const m = /moved to (.+?): ([\d.]+) MW lost/.exec(e.text) ?? /sell everything in .+? to (.+?) for/.exec(e.text); if (!m) continue;
+      const m = NEWS.moved.exec(e.text) ?? NEWS.soldTown.exec(e.text); if (!m) continue;
       const town = townOf(e.text); if (!town) continue;
       const rival = s.companies.find((c) => c.name === m[1]); const col = rival ? css(COMPANY_COLORS[rival.id] ?? 0x999999) : 'var(--red)';
-      add(town, `<b>${m[2] ? `−${m[2]} MW` : 'Sold'}</b> <span class="to"><i style="background:${col}"></i>${esc(m[1])}</span>`, 'lost', 4200, col);
+      add(town, `<b>${m[2] ? loc`−${m[2]} MW` : loc('Sold')}</b> <span class="to"><i style="background:${col}"></i>${esc(m[1])}</span>`, 'lost', 4200, col);
     }
     for (const t of s.tenders ?? []) {
       const k = `${t.market}:${t.key}`; if (tenderSeen[k] === t.year) continue; tenderSeen[k] = t.year;
@@ -114,9 +116,9 @@ export function createFloaters(map: HTMLElement, where: Where, speed: () => numb
         town = best?.id ?? inZone[0]?.id;
       }
       if (!town) continue;
-      const what = t.market === 'winter' ? `winter reserve ${t.key}` : 'local market';
-      if (me.wonMw > 0.01) add(town, `<b>Won ${me.wonMw.toFixed(1)} MW</b> <span>${what}</span>`, 'event won', 4400, 'var(--amber)');
-      else add(town, `<b>Lost the tender</b> <span>${what}</span>`, 'lost', 4000);
+      const what = t.market === 'winter' ? loc`winter reserve ${t.key}` : loc('local market');
+      if (me.wonMw > 0.01) add(town, loc`<b>Won ${me.wonMw.toFixed(1)} MW</b> <span>${what}</span>`, 'event won', 4400, 'var(--amber)');
+      else add(town, loc`<b>Lost the tender</b> <span>${what}</span>`, 'lost', 4000);
     }
   }
   return { update, clear };

@@ -1,5 +1,6 @@
 // How a grid company grows a town's local market. Two things keep a market thin: few customers there are flexible at all, and the
 // providers sell what they have signed elsewhere. A join bonus works on the first, a provider bonus on the second.
+import { loc } from '../i18n/i18n.ts';
 import * as D from './data.ts';
 import * as G from './dsoData.ts';
 import { devIn } from './dsoForce.ts';
@@ -22,14 +23,14 @@ export const bonusOn = (sim: Simulation, u: UtilityState, town: string): boolean
 const joining = (sim: Simulation, u: UtilityState, town: string): boolean => (u.boost[town]?.freeUntil ?? 0) > sim.hour;
 
 export function joinBlock(sim: Simulation, u: UtilityState, town: string): string {
-  if (u.bankrupt) return 'Bankrupt'; if (!sim.reformOpen('local')) return 'No local market yet';
-  if (joining(sim, u, town)) return 'Customers are joining'; if ((u.boost[town]?.rounds ?? 0) >= G.JOIN_BONUS.rounds) return 'Everyone has been asked';
-  return sim.year >= D.END_YEAR ? 'Too late to pay off' : '';
+  if (u.bankrupt) return loc('Bankrupt'); if (!sim.reformOpen('local')) return loc('No local market yet');
+  if (joining(sim, u, town)) return loc('Customers are joining'); if ((u.boost[town]?.rounds ?? 0) >= G.JOIN_BONUS.rounds) return loc('Everyone has been asked');
+  return sim.year >= D.END_YEAR ? loc('Too late to pay off') : '';
 }
 export function bonusBlock(sim: Simulation, u: UtilityState, town: string): string {
-  if (u.bankrupt) return 'Bankrupt'; if (!sim.reformOpen('local')) return 'No local market yet';
-  if (bonusOn(sim, u, town)) return `Runs to March ${u.boost[town].bonusTo! + 1}`;
-  return sim.year >= D.END_YEAR && sim.month > 9 ? 'Too late to pay off' : '';
+  if (u.bankrupt) return loc('Bankrupt'); if (!sim.reformOpen('local')) return loc('No local market yet');
+  if (bonusOn(sim, u, town)) return loc`Runs to March ${u.boost[town].bonusTo! + 1}`;
+  return sim.year >= D.END_YEAR && sim.month > 9 ? loc('Too late to pay off') : '';
 }
 
 /** Customers come forward: the megawatts are split over the kinds of small site, and signing them costs the providers nothing for a year. */

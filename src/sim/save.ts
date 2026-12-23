@@ -1,5 +1,7 @@
 // Saving and restoring a running game. The simulation is plain data apart from its random generators,
 // the bots that run the rivals, and the town specs it points at; those are rebuilt from a fresh game.
+import { translateTexts, translator } from '../i18n/carry.ts';
+import { LANG, type Lang, loc } from '../i18n/i18n.ts';
 import { careful, newGame } from './bots.ts';
 import { playerGrid, upgradeUtility } from './dso.ts';
 import * as D from './data.ts';
@@ -9,14 +11,14 @@ import type { Simulation } from './sim.ts';
 
 export { SAVE_VERSION, readSaveMeta, type SaveMeta } from './saveMeta.ts';
 import { SAVE_VERSION, type SaveMeta } from './saveMeta.ts';
-interface SaveFile { version: number; meta: SaveMeta; state: Record<string, unknown> }
+interface SaveFile { version: number; /** The language its texts are in; saves from before Swedish have none and are in English. */ lang?: Lang; meta: SaveMeta; state: Record<string, unknown> }
 
 // JSON has no Infinity or NaN; the simulation uses Infinity for "no value yet".
 const NONFINITE = '$nonfinite';
 const replacer = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isFinite(v) ? { [NONFINITE]: String(v) } : v);
 const reviver = (_k: string, v: unknown) => (v && typeof v === 'object' && NONFINITE in (v as object) ? Number((v as Record<string, string>)[NONFINITE]) : v);
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS = [loc('January'), loc('February'), loc('March'), loc('April'), loc('May'), loc('June'), loc('July'), loc('August'), loc('September'), loc('October'), loc('November'), loc('December')];
 const rngState = (r: Rng): number => (r as unknown as { s: number }).s;
 const setRngState = (r: Rng, s: number): void => { (r as unknown as { s: number }).s = s >>> 0; };
 
@@ -30,14 +32,18 @@ export function saveGame(sim: Simulation, difficulty: D.Difficulty = 'medium'): 
     else if (k === 'towns') state[k] = (v as Simulation['towns']).map(({ spec, ...t }) => ({ ...t, specId: spec.id }));
     else state[k] = v;
   }
-  const file: SaveFile = { version: SAVE_VERSION, meta: { name: sim.utility?.name ?? me.name, difficulty, date: `${MONTHS[sim.month]} ${sim.year}`, year: sim.year, cash: sim.utility ? -sim.utility.debt : me.cash, ...(sim.mapSeed ? { mapSeed: sim.mapSeed } : {}), ...(sim.role === 'dso' ? { role: 'dso' as const } : {}) }, state };
+  const file: SaveFile = { version: SAVE_VERSION, lang: LANG, meta: { name: sim.utility?.name ?? me.name, difficulty, date: `${MONTHS[sim.month]} ${sim.year}`, year: sim.year, cash: sim.utility ? -sim.utility.debt : me.cash, ...(sim.mapSeed ? { mapSeed: sim.mapSeed } : {}), ...(sim.role === 'dso' ? { role: 'dso' as const } : {}) }, state };
   return JSON.stringify(file, replacer);
 }
 
 /** Rebuilds a game from saveGame's string. Throws if the save is from another version or damaged. */
 export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
   const f = JSON.parse(json, reviver) as SaveFile;
-  if (!f || f.version !== SAVE_VERSION || !f.state) throw new Error(`This save is from another version of the game (${f?.version ?? 'unknown'}).`);
+  if (!f || f.version !== SAVE_VERSION || !f.state) throw new Error(loc`This save is from another version of the game (${f?.version ?? loc('unknown')}).`);
+  if ((f.lang ?? 'en') !== LANG) {
+    const tr = translator(LANG); const st = f.state as { events?: unknown; tenders?: unknown; companies?: Record<string, unknown>[]; utility?: Record<string, unknown> }; const me = st.companies?.[0];
+    const { name: _name, ...grid } = st.utility ?? {}; for (const part of [st.events, st.tenders, me?.goals, me?.incidents, me?.outcome, ...Object.values(grid)]) translateTexts(part, tr);
+  }
   const fresh = newGame(Number((f.state as { seed?: number }).seed) || 1, undefined, f.meta.name, f.meta.difficulty, Number((f.state as { mapSeed?: number }).mapSeed) || 0);
   const target = fresh as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(f.state)) {

@@ -1,5 +1,6 @@
 // The customers behind each town's sites: who they are, who you talk to, and what makes them say yes.
 // Everything here is derived from the town, the asset type and the slot number, so it needs no saving.
+import { loc } from '../i18n/i18n.ts';
 import { TOWNS, type AssetType } from './data.ts';
 import { Rng } from './rng.ts';
 
@@ -7,7 +8,7 @@ export type SiteAsset = Exclude<AssetType, 'battery'>;
 /** What a customer cares about most. Pitching to it is what wins them. */
 export type Care = 'savings' | 'comfort' | 'green' | 'certainty';
 export const CARES: Care[] = ['savings', 'comfort', 'green', 'certainty'];
-export const CARE_LABEL: Record<Care, string> = { savings: 'Lower bills', comfort: 'Nothing noticeable', green: 'Helping the town', certainty: 'A sure income' };
+export const CARE_LABEL: Record<Care, string> = { savings: loc('Lower bills'), comfort: loc('Nothing noticeable'), green: loc('Helping the town'), certainty: loc('A sure income') };
 export interface Prospect { name: string; contact: string; role: string; care: Care; line: string }
 
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -20,18 +21,18 @@ function shuffled<T>(list: T[], key: string): T[] {
 
 // {T} is the town's name. Each list is longer than the most sites any town has of that type.
 const NAMES: Record<SiteAsset, string[]> = {
-  industry: ['{T} sawmill', '{T} paper mill', 'Nordberg rolling mill', '{T} pulp works', 'Fjällmark Cement kiln', '{T} smelter', 'Hällström foundry', '{T} brick works'],
-  freezer: ['{T} dairy cold store', 'Nordfrys warehouse', 'Fiskeby frozen fish store', '{T} ice rink', 'Kylhuset logistics', 'Bärgården berry freezers', 'Coop cold store {T}', '{T} meat packers', 'Isberga ice cream plant', 'Havsfrukt freezer quay', 'Polarlager depot', '{T} school kitchen freezers'],
-  genset: ['{T} hospital', '{T} waterworks', 'Fjälltele exchange', '{T} care home', 'Radio mast {T}', 'Sewage works {T}', '{T} fire station'],
-  heatpump: ['Björkgården housing co-op', 'Granbacken homes', 'Solsidan terraces', 'Älvkanten flats', 'Tallåsen housing co-op', 'Ekhagen row houses', 'Lingonvägen homes', 'Måsens housing co-op', 'Stenbacka terraces', 'Rönnvägen flats', 'Hagaliden homes', 'Kyrkbacken housing co-op', 'Sjöudden villas', 'Furulund homes'],
-  ev: ['Torget charging hub', '{T} bus depot', 'Hamnparken chargers', '{T} taxi depot', 'Köpcentrum car park', 'Station car park {T}', '{T} hospital car park', 'Postens van depot', 'Idrottsplatsen chargers', 'Kommunhuset fleet', 'Färjeläget chargers', 'Snabbladd {T}'],
+  industry: [loc('{T} sawmill'), loc('{T} paper mill'), loc('Nordberg rolling mill'), loc('{T} pulp works'), loc('Fjällmark Cement kiln'), loc('{T} smelter'), loc('Hällström foundry'), loc('{T} brick works')],
+  freezer: [loc('{T} dairy cold store'), loc('Nordfrys warehouse'), loc('Fiskeby frozen fish store'), loc('{T} ice rink'), loc('Kylhuset logistics'), loc('Bärgården berry freezers'), loc('Coop cold store {T}'), loc('{T} meat packers'), loc('Isberga ice cream plant'), loc('Havsfrukt freezer quay'), loc('Polarlager depot'), loc('{T} school kitchen freezers')],
+  genset: [loc('{T} hospital'), loc('{T} waterworks'), loc('Fjälltele exchange'), loc('{T} care home'), loc('Radio mast {T}'), loc('Sewage works {T}'), loc('{T} fire station')],
+  heatpump: [loc('Björkgården housing co-op'), loc('Granbacken homes'), loc('Solsidan terraces'), loc('Älvkanten flats'), loc('Tallåsen housing co-op'), loc('Ekhagen row houses'), loc('Lingonvägen homes'), loc('Måsens housing co-op'), loc('Stenbacka terraces'), loc('Rönnvägen flats'), loc('Hagaliden homes'), loc('Kyrkbacken housing co-op'), loc('Sjöudden villas'), loc('Furulund homes')],
+  ev: [loc('Torget charging hub'), loc('{T} bus depot'), loc('Hamnparken chargers'), loc('{T} taxi depot'), loc('Köpcentrum car park'), loc('Station car park {T}'), loc('{T} hospital car park'), loc('Postens van depot'), loc('Idrottsplatsen chargers'), loc('Kommunhuset fleet'), loc('Färjeläget chargers'), 'Snabbladd {T}'],
 };
 const ROLES: Record<SiteAsset, string[]> = {
-  industry: ['site manager', 'energy manager', 'plant director', 'owner'],
-  freezer: ['facilities manager', 'owner', 'operations manager', 'site manager'],
-  genset: ['technical manager', 'duty engineer', 'head of operations', 'caretaker'],
-  heatpump: ['co-op chair', 'property manager', 'co-op treasurer', 'caretaker'],
-  ev: ['fleet manager', 'owner', 'depot manager', 'property manager'],
+  industry: [loc('site manager'), loc('energy manager'), loc('plant director'), loc('owner')],
+  freezer: [loc('facilities manager'), loc('owner'), loc('operations manager'), loc('site manager')],
+  genset: [loc('technical manager'), loc('duty engineer'), loc('head of operations'), 'caretaker'],
+  heatpump: [loc('co-op chair'), loc('property manager'), loc('co-op treasurer'), 'caretaker'],
+  ev: [loc('fleet manager'), loc('owner'), loc('depot manager'), loc('property manager')],
 };
 const FIRST = ['Maja', 'Erik', 'Astrid', 'Lars', 'Ingrid', 'Johan', 'Sigrid', 'Nils', 'Karin', 'Per', 'Elin', 'Olof', 'Hanna', 'Gustav', 'Lena', 'Anders', 'Saga', 'Mats', 'Frida', 'Björn', 'Tove', 'Henrik', 'Ebba', 'Arvid'];
 /** First names for your own staff, kept apart from customers' names. Tagged by gender, so portraits match the person. */
@@ -55,10 +56,10 @@ export const LAST = ['Lund', 'Berg', 'Holm', 'Sjöberg', 'Nyström', 'Ek', 'Lind
 const CARE_WEIGHT: Record<SiteAsset, number[]> = { industry: [4, 3, 1, 3], freezer: [3, 3, 2, 2], genset: [2, 3, 2, 4], heatpump: [2, 4, 3, 1], ev: [2, 1, 4, 3] };
 // What they say when you first walk in. It hints at what they care about without naming it.
 const LINES: Record<Care, string[]> = {
-  savings: ['Our electricity bill is the biggest cost we have after wages.', 'If it lowers what we pay the grid company, I am listening.', 'Show me what it is worth per year, not slogans.', 'Every krona counts here. Times are tight.'],
-  comfort: ['Whatever you do, nobody here may notice a thing.', 'Our work comes first. If anything stops here, we lose more than you could ever pay.', 'If the people who rely on us notice anything at all, the deal is off.', 'I do not want a single complaint on my desk.'],
-  green: ['Our owners want us to help the energy transition, and to be seen doing it.', 'We put solar panels on the roof last year. What is the next step?', 'If this helps the town keep the lights on, we want to be part of it.', 'The young people here care about the climate. So do I.'],
-  certainty: ['I need to know what we get each month, not maybe.', 'We signed with an energy company once and it went bust. Who are you?', 'A fixed sum in the contract. That is what the board will sign.', 'I have heard a lot of promises. What is guaranteed?'],
+  savings: [loc('Our electricity bill is the biggest cost we have after wages.'), loc('If it lowers what we pay the grid company, I am listening.'), loc('Show me what it is worth per year, not slogans.'), loc('Every krona counts here. Times are tight.')],
+  comfort: [loc('Whatever you do, nobody here may notice a thing.'), loc('Our work comes first. If anything stops here, we lose more than you could ever pay.'), loc('If the people who rely on us notice anything at all, the deal is off.'), loc('I do not want a single complaint on my desk.')],
+  green: [loc('Our owners want us to help the energy transition, and to be seen doing it.'), loc('We put solar panels on the roof last year. What is the next step?'), loc('If this helps the town keep the lights on, we want to be part of it.'), loc('The young people here care about the climate. So do I.')],
+  certainty: [loc('I need to know what we get each month, not maybe.'), loc('We signed with an energy company once and it went bust. Who are you?'), loc('A fixed sum in the contract. That is what the board will sign.'), loc('I have heard a lot of promises. What is guaranteed?')],
 };
 
 const cache = new Map<string, Prospect>();
