@@ -107,26 +107,27 @@ function tree<T extends { id: string; requires: string[]; availableFrom: number;
 type GridItem = NonNullable<Snapshot['grid']>['research']['items'][number];
 const GRID_CARD_H = 146;
 function gridCard(s: Snapshot, r: GridItem, x: number, y: number, armed: string): string {
-  const lab = s.grid!.research.active; const price = `${Math.round(r.cost / 1e6)} Mkr`; const terms = `${price} · ${r.months} months`;
+  const lab = r.run; const price = `${Math.round(r.cost / 1e6)} Mkr`; const terms = `${price} · ${r.months} months`;
   const share = lab ? Math.min(1, (s.hour - lab.startHour) / (lab.readyHour - lab.startHour)) : 0;
   const foot = r.state === 'done' ? '<div class="foot ok">✓ In use</div>'
-    : r.state === 'active' ? `<div class="rbar"><i style="width:${(share * 100).toFixed(0)}%"></i></div><div class="foot"><span>${share < 0.35 ? 'Design' : share < 0.8 ? 'Development' : 'Roll-out'}</span><span>ready ${when(lab!.readyHour)}</span></div>`
+    : r.state === 'active' ? `<div class="rbar"><i style="width:${(share * 100).toFixed(0)}%"></i></div><div class="foot"><span>${r.run?.led && r.lead ? `Led by ${esc(r.lead.split(' ')[0])}` : 'With consultants'}</span><span>ready ${when(lab!.readyHour)}</span></div>`
     : r.state === 'future' ? `<div class="foot muted"><span>Can start in ${r.availableFrom}</span><span>${terms}</span></div>`
     : r.state === 'needs' ? `<div class="foot muted"><span>After the one before it</span><span>${terms}</span></div>`
-    : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${r.block ? esc(r.block) : `${r.months} months`}</em></div>`;
+    : `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${r.id}" ${r.block ? 'disabled' : ''}>${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${r.block ? esc(r.block) : `${r.months} months${r.lead ? ` with ${esc(r.lead.split(' ')[0])}` : ''}`}</em></div>`;
   const label = { done: 'In use', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
   return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${CARD_W}px;height:${GRID_CARD_H}px">
     <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}</span></div></div>
     <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
 }
 function renderGrid(s: Snapshot, armed: string): string {
-  const { items, active } = s.grid!.research; const n = items.filter((r) => r.state === 'available').length; const T = active && items.find((r) => r.id === active.id);
-  const head = T ? `<span class="ico big">${icon(T.id)}</span><div class="now"><span class="muted">Under way</span><b>${esc(T.name)}</b></div><div class="rbar"><i style="width:${(Math.min(1, (s.hour - active.startHour) / (active.readyHour - active.startHour)) * 100).toFixed(0)}%"></i></div><span class="muted">ready ${when(active.readyHour)}</span>`
+  const { items, runs } = s.grid!.research; const n = items.filter((r) => r.state === 'available' && !r.block).length;
+  const one = (r: GridItem): string => `<span class="ico big">${icon(r.id)}</span><div class="now"><span class="muted">ready ${when(r.run!.readyHour)}</span><b>${esc(r.name)}</b></div>`;
+  const head = runs.length ? items.filter((r) => r.run).map(one).join('<span class="gap"></span>')
     : `<span class="ico big">${uiIcon('research', 'hico')}</span><div class="now"><span class="muted">Under way</span><b>Nothing${n ? `, ${n} ready to start` : ''}</b></div>`;
   return `<div class="sheet grid"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
     <div class="head">${head}<span class="spacer"></span><span class="tally"><b>${items.filter((r) => r.state === 'done').length}</b> of ${items.length} in use</span></div>
     ${tree(items, GRID_CARD_H, (r, x, y) => gridCard(s, r, x, y, armed))}
-    <div class="note">One project at a time, paid when it starts. What it gives you lasts for the rest of the run, so the order matters.</div></div>`;
+    <div class="note">You pay when a project starts, and what it gives you lasts for the rest of the run. Consultants run one project at a time. Your task force leads its own rows faster, beside the consultants.</div></div>`;
 }
 
 function render(s: Snapshot): string {

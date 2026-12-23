@@ -401,7 +401,37 @@ test('dso: research runs one project at a time, follows its chains, and changes 
   const risk = (s: Simulation) => dsoView(s)!.towns.reduce((n, t) => n + t.trafo.risk, 0); assert.ok(risk(sim) < risk(plain) * 0.7);
   // In use from here on: more load on every transformer, a larger one a year sooner, and more on flexible agreements.
   const t = sim.towns[0]; const limit = t.limitMw; const view = dsoView(sim)!.towns[0]; const mid = view.trafo.sizes.find((x) => x.size === 'mid')!.readyYear;
-  u.research = { done: ['sensors', 'model', 'map', 'control'], active: { id: 'rating', startHour: sim.hour, readyHour: sim.hour + 24 } }; until(sim, 2013, 2);
+  u.research = { done: ['sensors', 'model', 'map', 'control'], runs: [{ id: 'rating', startHour: sim.hour, readyHour: sim.hour + 24 }] }; until(sim, 2013, 2);
   assert.ok(Math.abs(t.limitMw / limit - 1.05) < 1e-9); const v = dsoView(sim)!; assert.equal(v.towns[0].trafo.sizes.find((x) => x.size === 'mid')!.readyYear, mid - 1); assert.equal(v.flexShare, 0.4);
   assert.ok(dsoAct(sim, { type: 'reinforce', town: t.spec.id })); assert.equal(t.reinforceYear, mid - 1);
+});
+
+test('dso: the task force has three desks, leads research beside the consultants, and does a daily job', () => {
+  const sim = newGridGame(3); const u = sim.utility!; until(sim, 2013, 1); const desk = (role: string) => dsoView(sim)!.force.list.find((d) => d.role === role)!;
+  const offers = dsoView(sim)!.force.list.flatMap((d) => d.offers); assert.equal(offers.length, 8); assert.equal(new Set(offers.map((m) => m.name.split(' ')[0])).size, 8, 'eight different people'); assert.deepEqual(dsoView(sim)!.force.list.flatMap((d) => d.offers), offers, 'the same people all year');
+  // Consultants take one project; a data analyst takes over the sensors row and frees them for another.
+  assert.ok(dsoAct(sim, { type: 'research', id: 'sensors' })); assert.ok(!dsoAct(sim, { type: 'research', id: 'switches' }));
+  const plain = dsoView(sim)!.towns.reduce((n, t) => n + t.trafo.risk, 0); assert.ok(dsoAct(sim, { type: 'hireForce', role: 'data', own: false })); assert.ok(dsoView(sim)!.towns.reduce((n, t) => n + t.trafo.risk, 0) < plain);
+  assert.equal(u.research!.runs[0].led, true); assert.ok(dsoAct(sim, { type: 'research', id: 'switches' })); assert.ok(!dsoAct(sim, { type: 'research', id: 'model' }), 'consultants are busy');
+  const months = dsoView(sim)!.research.items.find((x) => x.id === 'model')!.months; const room = dsoView(sim)!.towns[0].roomMw;
+  assert.ok(dsoAct(sim, { type: 'hireForce', role: 'planner', own: true })); assert.ok(!dsoAct(sim, { type: 'hireForce', role: 'planner', own: false }), 'one of each'); assert.ok(dsoView(sim)!.research.items.find((x) => x.id === 'model')!.months < months); assert.ok(dsoView(sim)!.towns[0].roomMw > room);
+  assert.ok(dsoAct(sim, { type: 'research', id: 'model' })); assert.equal(u.research!.runs.length, 3);
+  assert.ok(dsoAct(sim, { type: 'hireForce', role: 'flexdev', own: true })); assert.equal(dsoView(sim)!.drawUpKr, 0); assert.ok(!dsoAct(sim, { type: 'hireForce', role: 'automation', own: true }), 'three desks');
+  assert.deepEqual(loadGame(saveGame(sim)).sim.utility!.force, u.force);
+  assert.ok(dsoAct(sim, { type: 'leaveForce', role: 'data' })); assert.equal(u.research!.runs.find((x) => x.id === 'sensors')!.led, undefined); assert.equal(desk('data').offers.length, 2);
+  u.research!.done.push('sensors', 'selfheal', 'map', 'drones'); assert.equal(dsoView(sim)!.force.desks, 4);
+  const own = u.force!.members.find((m) => m.role === 'planner')!; until(sim, 2016, 2); assert.equal(own.pips, 2, 'three years on the job');
+});
+
+test('dso: a flex developer wins over customers in one town at a time, and people from outside get offers', () => {
+  const sim = newGridGame(2); const u = sim.utility!; until(sim, 2016, 1); dsoAct(sim, { type: 'pilot' }); assert.ok(dsoAct(sim, { type: 'hireForce', role: 'flexdev', own: false })); assert.ok(dsoAct(sim, { type: 'post', town: 'T03' }));
+  const could = dsoView(sim)!.towns.find((t) => t.id === 'T03')!.market.couldMw; until(sim, 2017, 1); assert.ok(u.boost.T03.dev! > 2); assert.ok(dsoView(sim)!.towns.find((t) => t.id === 'T03')!.market.couldMw > could);
+  const c = cardOf(sim, 'offer')!; assert.ok(c, 'an offer comes in the end'); const { salary, name } = u.force!.members[0];
+  assert.ok(dsoAct(sim, { type: 'answer', id: c.id, choice: 'raise' })); assert.ok(u.force!.members[0].salary > salary); assert.equal(u.force!.members[0].name, name);
+  const c2 = cardOf(sim, 'offer'); if (c2) { assert.ok(dsoAct(sim, { type: 'answer', id: c2.id, choice: 'go' })); assert.equal(u.force!.members.length, 0); }
+});
+
+test('dso: a game saved with one research project at a time carries on', () => {
+  const sim = newGridGame(3); until(sim, 2012, 2); const u = sim.utility!; (u as { research?: unknown }).research = { done: ['switches'], active: { id: 'sensors', startHour: 0, readyHour: sim.hour + 48 } };
+  upgradeUtility(u, sim); assert.equal(u.research!.runs.length, 1); until(sim, 2012, 3); assert.deepEqual(u.research, { done: ['switches', 'sensors'], runs: [] });
 });

@@ -5,6 +5,7 @@ import * as D from '../src/sim/data.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { type DsoCard, dsoAct, dsoLeague, damTowns, dsoScore, newGridGame, organicMw, promisedMw, townOutlook, townQueue, wantedMw, type DsoBot, type UtilityState } from '../src/sim/dso.ts';
 import { looksFor, seriousness } from '../src/sim/dsoVisits.ts';
+import { FORCE_ROLES, hireBlock, type ForceRole } from '../src/sim/dsoForce.ts';
 import { GRID_TECH_IDS, techBlock, type GridTech } from '../src/sim/dsoResearch.ts';
 import { breakRisk } from '../src/sim/dsoTrafo.ts';
 import type { Simulation, TownState } from '../src/sim/sim.ts';
@@ -65,6 +66,8 @@ export const PLAYERS: Record<string, DsoBot> = {
   striker: (sim, u) => [...PLAYERS.tariffs(sim, u), ...u.requests.filter((q) => q.status === 'waiting' && !q.proven).map((q) => (q.looks ? { type: 'strike' as const, id: q.id } : { type: 'look' as const, id: q.id, spot: 'ground' as const }))],
   /** Tariffs, and always a research project under way: LAB names them in order, or all in the order they can be started. */
   lab: (sim, u) => [...PLAYERS.tariffs(sim, u), ...(process.env.LAB ? process.env.LAB.split(',') as GridTech[] : GRID_TECH_IDS).filter((id) => !techBlock(sim, u, id)).slice(0, 1).map((id) => ({ type: 'research' as const, id }))],
+  /** Lab, with a task force: FORCE names the desks in order, OWN=1 takes people from the own staff, else from outside. */
+  force: (sim, u) => [...((process.env.FORCE?.split(',') ?? FORCE_ROLES) as ForceRole[]).filter((role) => !hireBlock(u, role)).slice(0, 1).map((role) => ({ type: 'hireForce' as const, role, own: !!process.env.OWN })), ...PLAYERS.tariffs(sim, u), ...GRID_TECH_IDS.map((id) => ({ type: 'research' as const, id }))],
   /** Builds everywhere in its first months. */
   reckless: (sim, u) => [...(sim.year === 2012 && sim.month === 1 ? [...sim.towns.map((t) => ({ type: 'reinforce' as const, town: t.spec.id }))] : [])],
 };
@@ -79,7 +82,7 @@ export const POLICIES: Record<string, Policy> = {
   mixed: (c, sim) => (c.kind === 'breakdown' ? (process.env.BREAK ?? 'hire').split(',') : c.kind === 'matter' ? matter(c, sim) : c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['spot'] : c.kind === 'flood' ? ['sandbags'] : (c.storm?.hours ?? 0) > 12 ? ['crews', 'generators', 'overtime', 'helicopter'] : []),
   hot: (c) => (c.kind === 'request' ? ['flexible', 'cofund'] : c.kind === 'cold' ? ['hot'] : []),
 };
-const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', lab: 'mixed', looker: 'mixed', striker: 'mixed', refurb: 'mixed', renew: 'mixed', keeper: 'mixed', bigger: 'mixed', copperBig: 'copper', hot: 'hot', hydro: 'mixed', rusher: 'mixed', joins: 'mixed', bonuses: 'mixed', booster: 'mixed', boosterFlex: 'flex' };
+const POLICY_OF: Record<string, string> = { copper: 'copper', copperStrong: 'copper', flex: 'flex', mixed: 'mixed', smart: 'mixed', smartStrong: 'mixed', patient: 'mixed', lean: 'mixed', strong: 'mixed', tariffs: 'mixed', lab: 'mixed', force: 'mixed', looker: 'mixed', striker: 'mixed', refurb: 'mixed', renew: 'mixed', keeper: 'mixed', bigger: 'mixed', copperBig: 'copper', hot: 'hot', hydro: 'mixed', rusher: 'mixed', joins: 'mixed', bonuses: 'mixed', booster: 'mixed', boosterFlex: 'flex' };
 
 function run(seed: number, bot: DsoBot, policy?: Policy): Simulation {
   const sim = newGridGame(seed, { level: (process.env.LEVEL as D.Difficulty) || 'medium', director: process.env.BOSS as G.DirectorPerk | undefined }); let seen = 0;
