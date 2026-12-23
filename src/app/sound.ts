@@ -186,11 +186,11 @@ function reel(b: Band, start: number): Tick {
   return () => { while (next < b.now() + 3) { const [p, lead, level, closing] = FORM[i < FORM.length ? i : 1 + ((i - 1) % (FORM.length - 1))]; next = part(p, Math.max(next, b.now() + 0.1), lead, level, !!closing); i++; } };
 }
 
-export interface Track { id: string; name: string; about: string; make: (b: Band, start: number) => Tick }
+export interface Track { id: string; name: string; make: (b: Band, start: number) => Tick }
 export const TRACKS: Track[] = [
-  { id: 'waltz', name: 'Fjällmark Waltz', about: 'A slow waltz for flute and harp', make: waltz },
-  { id: 'lights', name: 'Northern Lights', about: 'Slow ambience around a four-note call', make: ambience },
-  { id: 'reel', name: 'Midsummer Reel', about: 'A dance tune for the same players', make: reel },
+  { id: 'waltz', name: 'Fjällmark Waltz', make: waltz },
+  { id: 'lights', name: 'Northern Lights', make: ambience },
+  { id: 'reel', name: 'Midsummer Reel', make: reel },
 ];
 let hallBuf: { ctx: Ctx; cv: AudioBuffer } | undefined;
 function makeBand(ctx: Ctx, out: AudioNode): Band {
