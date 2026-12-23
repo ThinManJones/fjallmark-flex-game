@@ -32,6 +32,32 @@ test('every text in the game has a Swedish version', () => {
   assert.deepEqual(missing, []);
 });
 
+/** Texts the page shows without handing them to loc: an English unit or word in a template, or a whole sentence in a string. */
+function bare(): string[] {
+  const out: string[] = []; const isLoc = (n: ts.Node): boolean => (ts.isTaggedTemplateExpression(n) && n.tag.getText() === 'loc') || (ts.isCallExpression(n) && n.expression.getText() === 'loc');
+  const WORDS = /\/yr\b|(?<![:\w-])(people|person|years?|months?|days?|hours?|minutes?|towns?|sites?|customers?|each|per|none|nobody|from|until|with|your|the)\b/;
+  for (const dir of ['src/app', 'src/sim']) for (const name of fs.readdirSync(path.join(root, dir)).filter((f) => f.endsWith('.ts'))) {
+    const src = ts.createSourceFile(name, fs.readFileSync(path.join(root, dir, name), 'utf8'), ts.ScriptTarget.Latest, true);
+    const say = (n: ts.Node, text: string): void => { out.push(`${dir}/${name}:${src.getLineAndCharacterOfPosition(n.getStart()).line + 1} ${text.trim().slice(0, 90)}`); };
+    /** Words chosen in a value: `${n === 1 ? 'person' : 'people'}`. Comparisons and calls are not shown. */
+    const words = (e: ts.Node): void => { if (ts.isParenthesizedExpression(e)) words(e.expression); else if (ts.isConditionalExpression(e)) { words(e.whenTrue); words(e.whenFalse); } else if (ts.isStringLiteral(e) && !e.text.startsWith('<') && WORDS.test(e.text)) say(e, e.text); };
+    const visit = (n: ts.Node): void => {
+      if (ts.isTemplateExpression(n) && !isLoc(n.parent) && !ts.isTaggedTemplateExpression(n.parent)) {
+        // Only what stands between tags is read by the player; a class or a width inside one is not.
+        let inTag = false; const text = (t: string): string => { let shown = ''; for (const ch of t) { if (ch === '<') inTag = true; else if (ch === '>') { inTag = false; shown += ' '; } else if (!inTag) shown += ch; } return shown; };
+        const parts = [text(n.head.text)]; for (const s of n.templateSpans) { if (!inTag) words(s.expression); parts.push(text(s.literal.text)); }
+        if (parts.some((t) => WORDS.test(t)) && !/\[data-/.test(parts.join(''))) say(n, parts.join('…'));
+      }
+      if (ts.isStringLiteral(n) && !isLoc(n.parent) && /^[A-Z][a-z']*( [\w'-]+,?){4}/.test(n.text)) say(n, n.text);
+      ts.forEachChild(n, visit);
+    };
+    visit(src);
+  }
+  return out;
+}
+
+test('no English text is shown without going through loc', () => { assert.deepEqual(bare(), []); });
+
 test('Swedish texts only use values that the English text has', () => {
   const faults: string[] = [];
   for (const [en, sv] of Object.entries(SV)) {

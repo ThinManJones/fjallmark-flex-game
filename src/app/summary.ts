@@ -70,22 +70,22 @@ function render(s: Snapshot): string {
   const f = facts(s); const me = s.companies[0]; const { title: tt, verdict } = title(s, f); const st = s.player.stats ?? ({} as Partial<Snapshot['player']['stats']>);
   const kv = (label: string, value: string, cls = '') => `<div class="fig"><small>${label}</small><b class="${cls}">${value}</b></div>`;
   const incMax = Math.max(1, ...INCOME.map(([k]) => f.totals[k] ?? 0));
-  const income = INCOME.map(([k, l, c]) => { const v = f.totals[k] ?? 0; return `<div class="irow"><span>${l}</span><div class="itrack"><i style="width:${Math.max(0, (v / incMax) * 100).toFixed(1)}%;background:${c}"></i></div><b>${money(v)}</b></div>`; }).join('');
+  const income = INCOME.filter(([k]) => Math.abs(f.totals[k] ?? 0) >= 500).map(([k, l, c]) => { const v = f.totals[k] ?? 0; return `<div class="irow"><span>${l}</span><div class="itrack"><i style="width:${Math.max(0, (v / incMax) * 100).toFixed(1)}%;background:${c}"></i></div><b>${money(v)}</b></div>`; }).join('');
   const costs = COSTS.map(([k, l]) => ({ l, v: f.totals[k] ?? 0 })).filter((x) => Math.abs(x.v) >= 500).sort((a, b) => a.v - b.v).map((x) => `<div class="kv"><span>${x.l}</span><b class="${x.v > 0 ? 'pos' : ''}">${x.v > 0 ? '+' : '−'}${money(Math.abs(x.v))}</b></div>`).join('');
   const order = [...s.companies].sort((a, b) => Number(a.bankrupt || !!a.acquiredBy) - Number(b.bankrupt || !!b.acquiredBy) || b.value - a.value);
   const league = order.map((c, i) => loc`<tr class="${c === me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${c === me ? loc('You') : esc(c.name)}</td><td>${c.bankrupt || c.acquiredBy ? '–' : money(c.value)}</td><td>${c.mw.toFixed(1)} MW</td><td class="l ${c.bankrupt ? 'neg' : c.acquiredBy ? 'muted' : 'pos'}">${c.bankrupt ? loc('Bankrupt') : c.acquiredBy ? loc('Bought by ') + esc(c.acquiredBy) : loc('In business')}</td></tr>`).join('');
   const tech = (s.research ?? []).filter((r) => r.state === 'done' || r.state === 'standard');
   const mine = (s.player.research?.done ?? []).length;
   const takeovers = st.takeovers ?? [];
-  return loc`<div class="sheet">
+  return loc`<div class="sheet run">
     <div class="hero"><small>${s.ending?.kind === 'sold' ? `Fjällmark, ${s.year}` : loc('Fjällmark, 2012 to 2026')}</small><h2>${tt}</h2><p>${verdict}</p></div>
     <div class="figs">${kv(loc('Cash at the end'), money(f.cash), f.cash < 0 ? 'neg' : '')}${kv(loc('Result over the run'), signed(f.net), f.net < 0 ? 'neg' : 'pos')}${f.years.length ? kv(loc('Best year'), `${f.best} · ${signed(f.byYear[f.best])}`) + kv(loc('Worst year'), `${f.worst} · ${signed(f.byYear[f.worst])}`, f.byYear[f.worst] < 0 ? 'neg' : '') : ''}${kv(loc('Portfolio at the end'), loc`${me.mw.toFixed(1)} MW · ${me.sites} sites`)}${kv(loc('Largest portfolio'), loc`${Math.max(st.peakMw ?? 0, me.mw).toFixed(1)} MW`)}</div>
     <div class="cols"><div><h3>Cash at each year end</h3>${chart(s, f)}
       <h3>What shaped this run</h3><div class="story">${story(s, f)}</div></div>
       <div><h3>Income by product, whole run</h3>${income}
-      <h3>Costs, whole run</h3>${costs || loc('<div class="muted">None.</div>')}</div></div>
-    <div class="cols"><div><h3 title="Company value: cash plus what the contracts and batteries would fetch">League table, by company value</h3><table><tr><th></th><th class="l">Company</th><th>Value</th><th>Portfolio</th><th class="l">Status</th></tr>${league}</table></div>
-      <div><h3>Along the way</h3>
+      <h3>Costs, whole run</h3>${costs || loc('<div class="muted">None.</div>')}</div>
+      <div><h3 title="Company value: cash plus what the contracts and batteries would fetch">League table, by company value</h3><table><tr><th></th><th class="l">Company</th><th>Value</th><th>Portfolio</th><th class="l">Status</th></tr>${league}</table>
+        <h3>Along the way</h3>
         <div class="kv"><span>Customers won from rivals</span><b>${st.customersWon ?? 0}</b></div><div class="kv"><span>Customers lost to rivals</span><b>${st.customersLost ?? 0}</b></div>
         <div class="kv"><span>Operations events handled</span><b>${st.incidents ?? 0}</b></div>${s.player.manual ? loc`<div class="kv"><span>Goals from the board met</span><b>${s.player.goalsDone ?? 0}</b></div>` : ''}<div class="kv"><span>Rivals taken over</span><b>${takeovers.length ? takeovers.map(esc).join(', ') : loc('none')}</b></div>
         <div class="kv"><span>Research: ${mine} paid for, ${tech.length - Math.min(mine, tech.length)} had for free</span><b></b></div>
