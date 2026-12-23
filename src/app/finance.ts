@@ -4,10 +4,10 @@ import type { LedgerKey } from '../sim/sim.ts';
 import { FINANCE, START_YEAR, END_YEAR } from '../sim/data.ts';
 import { icon, money } from './ui.ts';
 
-export const INCOME: [LedgerKey, string, string][] = [['winter', 'Winter reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'FCR', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional', '#5fd0c0'], ['arbitrage', 'Trading and balancing', '#b79bff'], ['grants', 'Board bonuses', '#e8d27a']];
-const COSTS: [LedgerKey, string, string][] = [['staff', 'Salaries', '#d6583f'], ['capex', 'Batteries, net of sales', '#b0703c'], ['upkeep', 'Equipment and upkeep', '#c98a5a'], ['recruit', 'Signing customers', '#d9a37a'], ['research', 'Research', '#9a8fc0'], ['overhead', 'Office and systems', '#8c9a94'], ['penalties', 'Penalties and clawbacks', '#e58aa0'], ['interest', 'Interest on overdraft', '#a35a5a'], ['lobbying', 'Lobbying', '#6f8fa0'], ['marketing', 'Marketing', '#c9a86a']];
-const ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Trading and balancing'],
-  ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['capex', 'Batteries bought'], ['grants', 'Board bonuses and grants']];
+export const INCOME: [LedgerKey, string, string][] = [['winter', 'Winter reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'FCR', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional', '#5fd0c0'], ['arbitrage', 'Trading and balancing', '#b79bff'], ['ventures', 'Big projects', '#e07b54'], ['grants', 'Board bonuses', '#e8d27a']];
+const COSTS: [LedgerKey, string, string][] = [['staff', 'Salaries', '#d6583f'], ['capex', 'Batteries and big projects', '#b0703c'], ['upkeep', 'Equipment and upkeep', '#c98a5a'], ['recruit', 'Signing customers', '#d9a37a'], ['research', 'Research', '#9a8fc0'], ['overhead', 'Office and systems', '#8c9a94'], ['penalties', 'Penalties and clawbacks', '#e58aa0'], ['interest', 'Interest on overdraft', '#a35a5a'], ['lobbying', 'Lobbying', '#6f8fa0'], ['marketing', 'Marketing', '#c9a86a']];
+const ROWS: [LedgerKey, string][] = [['winter', 'Winter peak reserve'], ['tariff', 'Tariff savings service'], ['fast', 'Frequency reserve (FCR)'], ['local', 'Local flexibility markets'], ['conditional', 'Conditional agreements'], ['arbitrage', 'Trading and balancing'], ['ventures', 'Big projects'],
+  ['penalties', 'Penalties and clawbacks'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment and battery upkeep'], ['interest', 'Interest on overdraft'], ['recruit', 'Signing customers'], ['research', 'Research'], ['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['capex', 'Batteries and projects bought'], ['grants', 'Board bonuses and grants']];
 const cell = (kr: number) => (Math.abs(kr) < 500 ? '<td class="zero">·</td>' : `<td class="${kr < 0 ? 'neg' : ''}">${(kr / 1e6).toFixed(2)}</td>`);
 const mk = (kr: number) => { const a = Math.abs(kr) / 1e6; return `${kr < 0 ? '−' : ''}${a >= 10 ? a.toFixed(0) : a.toFixed(1)}`; };
 /** A round step that gives about four grid lines up to max (kr). */
@@ -74,8 +74,8 @@ export function renderFinance(el: HTMLElement, snap: Snapshot | undefined, open:
     <div class="fbar"><span>Show</span><div class="seg">${seg('run', 'Whole run')}${seg('year', `${s.year} so far`)}</div></div>${split(s, years)}
     <h3>The books <small>million kronor per year</small></h3>
     <table><tr><th></th>${shown.map((y) => `<th>${y}</th>`).join('')}</tr>
-    <tr class="group"><td colspan="${shown.length + 1}">Income</td></tr>${ROWS.slice(0, 6).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
-    <tr class="group"><td colspan="${shown.length + 1}">Costs</td></tr>${ROWS.slice(6).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
+    <tr class="group"><td colspan="${shown.length + 1}">Income</td></tr>${ROWS.slice(0, 7).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
+    <tr class="group"><td colspan="${shown.length + 1}">Costs</td></tr>${ROWS.slice(7).map(([k, l]) => row(l, (y) => p.ledgers[y]?.[k] ?? 0)).join('')}
     ${row('Result', net, 'total')}${row('Cash at year end', (y) => p.cashAtYearEnd[y] ?? (y === s.year ? s.companies[0].cash : 0), 'total')}</table>
     <div class="note">The bank lends up to ${money(p.creditLimit)} this year, more as your contracts and batteries grow, at ${(FINANCE.interestBase * 100).toFixed(0)} to ${((FINANCE.interestBase + FINANCE.interestSlope) * 100).toFixed(0)}% interest depending on how much of it you use. Three months beyond the limit means bankruptcy.</div></div>`;
   const now = el.querySelector('.sheet'); if (now) now.scrollTop = top;

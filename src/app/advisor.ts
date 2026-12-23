@@ -1,6 +1,6 @@
 // Advisor: one short, current piece of advice for the player, chosen from the snapshot, with a button that does the thing.
 // It talks a lot in the first years and goes quiet once the company runs itself; warnings always get through.
-import { inText, ASSETS, RESEARCH, START_YEAR, TOWNS, type AssetType, type Product } from '../sim/data.ts';
+import { inText, ASSETS, ASSET_TYPES, SITE_TYPES, RESEARCH, START_YEAR, TOWNS, type AssetType, type Product } from '../sim/data.ts';
 import type { LedgerKey } from '../sim/sim.ts';
 import { gridTips } from './dsoAdvisor.ts';
 import { runKey } from './savegame.ts';
@@ -16,11 +16,11 @@ export interface Tip { key: string; level: 'warn' | 'news' | 'tip'; title: strin
 const KEY = 'fjallmark.advisor';
 const HOURS_DAY = 24; const HOURS_MONTH = 730; const HOURS_YEAR = 8760;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
+const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'ventures', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
 /** Research worth doing first, in the order a good player tends to take it. */
 const RESEARCH_ORDER = ['metering', 'platform', 'fastPrequal', 'forecasting', 'optimizer', 'onboarding', 'twoWay', 'trading', 'cloud'];
 const PRODUCT_NAME: Record<Product, string> = { tariff: 'tariff savings', winter: 'the winter reserve', fast: 'the frequency reserve', local: 'a local market', conditional: 'a conditional agreement', trade: 'trading and balancing' };
-const SHORT: Record<AssetType, string> = { industry: 'industrial load', freezer: 'freezer warehouse', heatpump: 'heat pump cluster', ev: 'EV charger cluster', battery: 'grid battery' };
+const SHORT: Record<AssetType, string> = { industry: 'industrial load', freezer: 'freezer warehouse', genset: 'backup generator', heatpump: 'heat pump cluster', ev: 'EV charger cluster', battery: 'grid battery' };
 const REFORM_TEXT: Record<string, string> = {
   fast: 'Riksnätet now buys the frequency reserve from batteries, and from freezers, heat pumps and EV chargers once you have the prequalification research. It pays well while few can deliver it.',
   local: 'Grid companies now buy flexibility where their transformers run hot. Towns with a market show it in Markets; you bid each October for the winter.',
@@ -39,12 +39,12 @@ function monthlyNet(s: Snapshot): number {
   const m = (s.hour % HOURS_YEAR) / HOURS_MONTH;
   return s.player.ledgers[s.year - 1] ? (sum(s.year - 1) * (12 - m) / 12 + sum(s.year)) / 12 : sum(s.year) / Math.max(1, m);
 }
-const operating = (s: Snapshot) => s.towns.reduce((n, t) => n + (['industry', 'freezer', 'heatpump', 'ev', 'battery'] as AssetType[]).reduce((k, a) => k + (t.holdings.player?.[a] ?? 0), 0), 0);
+const operating = (s: Snapshot) => s.towns.reduce((n, t) => n + (ASSET_TYPES).reduce((k, a) => k + (t.holdings.player?.[a] ?? 0), 0), 0);
 
 /** The best customer to sign today: quickest payback among the offers the player can actually take. */
 function bestOffer(s: Snapshot): { town: string; asset: AssetType; est: number; fee: number; payback: number; gv: number } | undefined {
   let best: ReturnType<typeof bestOffer>;
-  for (const t of s.towns) for (const a of ['industry', 'freezer', 'heatpump', 'ev'] as const) {
+  for (const t of s.towns) for (const a of SITE_TYPES) {
     if (s.year < ASSETS[a].firstYear || (t.freeSites[a] ?? 0) <= 0) continue;
     const est = t.estimate[a]; const fee = ASSETS[a].recruitCost * s.player.feeFactor * s.player.techFees[a]; if (est <= 0) continue;
     const payback = (fee / est) * 12;
@@ -56,7 +56,7 @@ function bestOffer(s: Snapshot): { town: string; asset: AssetType; est: number; 
 /** What every group would gain by moving to its best product now, ignoring groups committed to a tender. */
 function placement(s: Snapshot): { gap: number; groups: number; example?: { town: string; asset: AssetType; to: Product; kr: number } } {
   let gap = 0, groups = 0; let example: ReturnType<typeof placement>['example'];
-  for (const t of s.towns) for (const a of ['industry', 'freezer', 'heatpump', 'ev', 'battery'] as AssetType[]) {
+  for (const t of s.towns) for (const a of ASSET_TYPES) {
     const n = t.holdings.player?.[a] ?? 0; if (!n || s.player.locked?.[t.id]?.[a]) continue;
     const est = t.estimateByProduct?.[a]; const cur = s.player.assign?.[t.id]?.[a]; if (!est || !cur) continue;
     // The same rule as the autopilot: seasonal tenders only count in October, when they take offers.
@@ -88,6 +88,10 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
 
   // News: a market has opened.
   for (const r of s.reforms) if (r.opened && REFORM_TEXT[r.id]) out.push({ key: `reform-${r.id}`, level: 'news', title: `New: ${inText(r.name)}`, text: REFORM_TEXT[r.id] + ' Check which of your groups would earn more there.', label: 'Open Markets', act: { kind: 'open', w: 'markets' } });
+
+  // The leading rival's spring raid: a town meeting beforehand is the answer, so say it while there is still time.
+  if (s.chase.next && s.month <= 1) { const r = s.companies.find((c) => c.id === s.chase.leader)?.name ?? 'A rival'; const t = s.chase.next;
+    if ((p.marketing?.[t]?.loyalUntil ?? 0) <= s.hour + 60 * HOURS_DAY) out.push({ key: `raid${s.year}`, level: 'news', title: `${r} is coming for ${townName(t)}`, text: `In March it will court your best customers there. Hold a town meeting in ${townName(t)} before then and most of them will not even listen.`, label: `Show ${townName(t)}`, act: { kind: 'town', id: t } }); }
 
   // Tips
   // The winter tender: October is the month to set the bid.

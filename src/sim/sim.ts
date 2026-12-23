@@ -1,4 +1,6 @@
 // Headless hourly simulation of the Fjällmark MVP region. No rendering, no browser APIs.
+import { BIDS, VENTURES, auction, ventureCard, ventureSpec, ventureYearly, venturesValue, type Venture } from './ventures.ts';
+import { CHASE, chaseJanuary, raidSize, raidTown, type ChaseState } from './fightback.ts';
 import { labFact } from './labFacts.ts';
 import { Rng } from './rng.ts';
 import * as D from './data.ts';
@@ -8,7 +10,7 @@ import { prospect, type Care, type SiteAsset } from './prospects.ts';
 import { closeBonus, dress, salesEdge, visitsLeft } from './staff.ts';
 import { scriptedGrid, type GridOperator, type Role } from './grid.ts';
 import type { UtilityState } from './dso.ts';
-const SITE_ASSETS: SiteAsset[] = ['industry', 'freezer', 'heatpump', 'ev'];
+const SITE_ASSETS: SiteAsset[] = [...D.SITE_TYPES];
 import type { AssetType, Effect, Incident, IncidentKind, Product, ResearchId, ResearchView, TenderResult } from './data.ts';
 
 type Zone = 'FM3' | 'FM4';
@@ -43,7 +45,7 @@ export interface Negotiation { id: number; town: string; asset: Exclude<AssetTyp
 
 export type Bot = (sim: Simulation, me: Company) => Action[];
 
-export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying', 'marketing', 'grants'] as const;
+export const LEDGER_KEYS = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'penalties', 'staff', 'overhead', 'upkeep', 'interest', 'recruit', 'capex', 'research', 'lobbying', 'marketing', 'grants', 'ventures'] as const;
 /** One company's marketing in one town. Hours, except doorsMonth (year × 12 + month). */
 export interface TownMarketing { loyalUntil: number; brandUntil: number; doorsMonth: number; doorsLeft: number; next: Partial<Record<D.MarketingKind, number>> }
 export type LedgerKey = (typeof LEDGER_KEYS)[number];
@@ -83,7 +85,7 @@ export interface Company {
   /** Operational events waiting for a decision (only companies run by a person get them). */
   incidents: Incident[];
   /** Temporary effects of those decisions, and the grid company's goodwill per town (0 to 1). */
-  ops: { readyUntil: number; pushUntil: number; goodwill: Record<string, number>; last: Record<IncidentKind, number> };
+  ops: { readyUntil: number; pushUntil: number; goodwill: Record<string, number>; last: Record<Exclude<IncidentKind, 'venture'>, number> };
   /** Net kr earned by each group of sites (all products minus penalties, service cost and battery upkeep), by town and type. */
   perf: Record<string, Record<AssetType, { thisYear: number; lastYear: number }>>;
   /** The one product each group (town, asset type) serves right now. */
@@ -118,6 +120,8 @@ export interface Company {
   goals?: Goal[]; goalsDone?: string[]; goalsTried?: string[]; perks?: Perk;
   /** Marketing per town (hand-run company): until when each effect lasts, door-to-door signings left this month, and when each option may be used again. Missing in saves from before marketing. */
   marketing?: Record<string, TownMarketing>;
+  /** Big projects it owns (ventures.ts). Missing until the first one, and in older saves. */
+  ventures?: Venture[];
   /** The person who runs a hand-run company, and the background perk they chose. */
   founder?: D.Founder;
   /** Relations with Fjällkraft's dam (hand-run company): goodwill 0..100, when lunch and data sharing may be repeated, and this year's winter hedge. */
@@ -215,6 +219,11 @@ export class Simulation {
   /** varyReforms: draw each reform's date around its base year (a real game); otherwise the base years apply exactly. */
   /** Newcomers, arrivals queued and rivals already replaced (see lategame.ts). */
   late = newLateState();
+  /** The rival that leads the chase after a player who is ahead (fightback.ts). */
+  chase: ChaseState = {};
+  /** Big projects already put up for sale (ventures.ts), and their own dice. */
+  venturesOffered: string[] = [];
+  private ventureRng = new Rng(1019);
   /** Companies that may enter late in the game. Not enumerable: it holds bots (functions), and a saved game must not try to store it. */
   declare readonly entrantPool: EntrantSpec[];
   /** The seed the game was made from; a saved game is rebuilt from it. */
@@ -231,7 +240,7 @@ export class Simulation {
     Object.defineProperty(this, 'entrantPool', { value: opts.entrants ?? [], enumerable: false });
     Object.defineProperty(this, 'grid', { value: opts.grid ?? scriptedGrid, enumerable: false, writable: true });
     if (opts.role) this.role = opts.role;
-    this.seed = opts.seed; this.rng = new Rng(opts.seed); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7); this.pitchRng = new Rng(opts.seed * 49979687 + 17); this.qualRng = new Rng(opts.seed * 15485863 + 29);
+    this.seed = opts.seed; this.rng = new Rng(opts.seed); this.ventureRng = new Rng(opts.seed * 32452843 + 53); this.tenderRng = new Rng(opts.seed * 7919 + 101); this.policyRng = new Rng(opts.seed * 104729 + 13); this.peopleRng = new Rng(opts.seed * 2750159 + 7); this.pitchRng = new Rng(opts.seed * 49979687 + 17); this.qualRng = new Rng(opts.seed * 15485863 + 29);
     { const F = D.HYDRO.fill; const wr = new Rng(opts.seed * 3571 + 41); let w = F.mean; for (let y = D.START_YEAR - 1; y <= D.END_YEAR; y++) { w = clamp(F.mean + (w - F.mean) * F.carry + (wr.next() * 2 - 1) * F.spread, F.min, F.max); this.water.push(Math.round(w * 100) / 100); } }
     // Reforms added after the first two draw from their own generators, so earlier games keep their dates and their luck.
     this.reformMonth = Object.fromEntries(D.REFORM_IDS.map((id, i) => [id, D.REFORMS[id].baseYear * 12 + (opts.varyReforms ? Math.round(((i < 2 ? this.policyRng : new Rng(opts.seed * 15485863 + 29 + i)).next() * 2 - 1) * D.LOBBY.spreadMonths) : 0)])) as Record<D.ReformId, number>;
@@ -239,10 +248,10 @@ export class Simulation {
     for (const c of opts.companies) {
       this.companies.push({
         id: c.id, name: c.name, cash: c.cash ?? c.ease?.cash ?? D.FINANCE.startCash, staff: D.FINANCE.founders, team: [], candidates: [], payFrozen: false, backPay: 0, frozenMonths: 0, startYear: c.startYear ?? D.START_YEAR,
-        holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 }])),
-        ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 },
+        holdings: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 0, freezer: 0, genset: 0, heatpump: 0, ev: 0, battery: 0 }])),
+        ledger: {}, cashAtYearEnd: {}, fatigue: { industry: 0, freezer: 0, genset: 0, heatpump: 0, ev: 0, battery: 0 },
         pipeline: [], negotiations: [], incidents: [], ops: { readyUntil: 0, pushUntil: 0, goodwill: c.founder && D.PERKS[c.founder.perk].goodwill ? Object.fromEntries(D.TOWNS.map((t) => [t.id, D.PERKS[c.founder!.perk].goodwill!])) : {}, last: { cold: -1e9, fault: -1e9, request: -1e9, dilemma: 0, bid: -1e9, raise: 0, chance: 0, qual: -1e9 } }, perf: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, { thisYear: 0, lastYear: 0 }]))])) as Company['perf'],
-        assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
+        assign: Object.fromEntries(D.TOWNS.map((t) => [t.id, { industry: 'tariff', freezer: 'tariff', genset: 'tariff', heatpump: 'local', ev: 'local', battery: 'trade' }])) as Company['assign'],
         assignNext: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])), assigned: Object.fromEntries(D.TOWNS.map((t) => [t.id, {}])),
         bids: { winter: { FM3: D.BID.default, FM4: D.BID.default }, local: Object.fromEntries(D.TOWNS.map((t) => [t.id, D.BID.default])) },
         research: { done: [] },
@@ -270,6 +279,7 @@ export class Simulation {
     const one = (a: AssetType) => (a === 'battery' ? D.batteryResale(this.year) * D.MODULE_MW : D.ASSETS[a].recruitCost * T.siteValueShare);
     for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) v += c.holdings[t.id][a] * one(a);
     for (const p of c.pipeline) v += p.count * one(p.asset) * 0.5;
+    v += venturesValue(this, c);
     if (c.hydro) v += ((c.hydro.dam ?? 0) + 0.5 * (c.hydro.damOrders ?? []).reduce((n, o) => n + o.modules, 0)) * one('battery'); // the switchyard battery
     return v;
   }
@@ -302,6 +312,7 @@ export class Simulation {
       buyer.holdings[t.id][a] += n; target.holdings[t.id][a] = 0;
     }
     buyer.pipeline.push(...target.pipeline); target.pipeline = [];
+    if (target.ventures?.length) { (buyer.ventures ??= []).push(...target.ventures); target.ventures = []; }
     // Capacity already sold in this season's tenders follows the assets.
     for (const z of ZONES) if (this.winterAlloc[z][target.id]) { const mw = this.winterAlloc[z][target.id], kr = this.winterPaid[z][target.id] ?? 0; const have = this.winterAlloc[z][buyer.id] ?? 0; this.winterPaid[z][buyer.id] = have + mw ? ((this.winterPaid[z][buyer.id] ?? 0) * have + kr * mw) / (have + mw) : 0; this.winterAlloc[z][buyer.id] = have + mw; delete this.winterAlloc[z][target.id]; }
     for (const t of this.towns) if (t.alloc[target.id]) { const mw = t.alloc[target.id], kr = t.paid[target.id] ?? 0; const have = t.alloc[buyer.id] ?? 0; t.paid[buyer.id] = ((t.paid[buyer.id] ?? 0) * have + kr * mw) / (have + mw); t.alloc[buyer.id] = have + mw; delete t.alloc[target.id]; }
@@ -338,7 +349,7 @@ export class Simulation {
     if (c.bot) return 'not for scripts';
     if ((m?.next[kind] ?? 0) > this.hour) return 'used recently';
     if (M.needsCustomers && !D.ASSET_TYPES.some((a) => a !== 'battery' && c.holdings[town][a] > 0)) return 'no customers here';
-    if (kind === 'doors' && this.freeSites(town, 'industry') + this.freeSites(town, 'freezer') + (this.year >= D.ASSETS.heatpump.firstYear ? this.freeSites(town, 'heatpump') : 0) + (this.year >= D.ASSETS.ev.firstYear ? this.freeSites(town, 'ev') : 0) <= 0) return 'nobody left to sign';
+    if (kind === 'doors' && !SITE_ASSETS.some((a) => this.year >= D.ASSETS[a].firstYear && this.freeSites(town, a) > 0)) return 'nobody left to sign';
     if (c.cash - this.marketingCost(c, kind) < -this.creditLimit(c)) return 'no credit';
     return '';
   }
@@ -401,9 +412,9 @@ export class Simulation {
   dryKey(): number { return this.month >= D.HYDRO.meltMonth ? this.year : this.year - 1; }
   /** A dry winter: December to February after a melt that left the reservoir low. */
   dryNow(): boolean { const W = D.HYDRO.dry; return W.months.includes(this.month) && this.waterOf(this.dryKey()) < W.below; }
-  /** MW of flexible loads that can be held back at the winter peaks: industry, freezers, heat pumps and chargers (no batteries). */
+  /** MW of flexible loads that can be held back at the winter peaks: every customer's load (no batteries). */
   dryMw(c: Company): number {
-    let mw = 0; for (const t of D.TOWNS) for (const a of ['industry', 'freezer', 'heatpump', 'ev'] as const) mw += c.holdings[t.id][a] * D.ASSETS[a].mw;
+    let mw = 0; for (const t of D.TOWNS) for (const a of SITE_ASSETS) mw += c.holdings[t.id][a] * D.ASSETS[a].mw;
     return mw;
   }
   /** What the chief pays for holding load back through a dry winter's peaks. */
@@ -631,7 +642,7 @@ export class Simulation {
   /** Signing fees against the usual, from what the lab has developed. */
   techFees(c: Company, asset: AssetType): number { return (this.has(c, 'onboarding') ? D.ONBOARDING.fees : 1) * (this.cloudFor(c, asset) ? D.CLOUD.fees : 1); }
   /** Running cost of one site, kr a year. */
-  serviceCost(asset: AssetType, c?: Company): number { return D.SERVICE_COST[asset] * (c && this.cloudFor(c, asset) ? D.CLOUD.service : 1); }
+  serviceCost(asset: AssetType, c?: Company): number { return D.SERVICE_COST[asset] * (asset === 'genset' ? 1 + D.FUEL_CRISIS * this.crisis() : 1) * (c && this.cloudFor(c, asset) ? D.CLOUD.service : 1); }
   signingFee(c: Company, townId: string, asset: SiteAsset): number { return D.ASSETS[asset].recruitCost * this.feeFactor(c) * this.techFees(c, asset) * (this.branded(c, townId) ? D.MARKETING_EFFECT.brandFees : 1); }
   /** Every named customer in a town as the given company sees it. */
   prospectList(c: Company, townId: string): ProspectView[] {
@@ -881,7 +892,7 @@ export class Simulation {
       if (a.kind === 'dry') {
         if (this.dryBlock(c)) return false; const W = H.dry.call; const pay = this.dryPay(c);
         this.pay(c, 'arbitrage', pay); t.goodwill = Math.min(100, t.goodwill + W.goodwill); t.dryYear = this.dryKey();
-        for (const k of ['industry', 'freezer', 'heatpump', 'ev'] as const) c.fatigue[k] += W.fatigue;
+        for (const k of SITE_ASSETS) c.fatigue[k] += W.fatigue;
         this.say('company', `${c.name} holds load back at the winter peaks so Fjällkraft can save water: furnaces wait, freezers coast and heat pumps pause. Fjällkraft pays ${this.kkr(pay)}.`); return true;
       }
       const price = this.hedgeOffer(c); const share = a.share ?? 0;
@@ -1075,7 +1086,7 @@ export class Simulation {
   private short(a: AssetType, n = 1): string { const l = D.inText(D.ASSETS[a].label.replace(/ \(.*/, '')); return n === 1 || l.endsWith('s') ? l : l.endsWith('y') ? l.slice(0, -1) + 'ies' : l + 's'; }
   private kkr(n: number): string { return Math.abs(n) >= 999_500 ? `${(n / 1e6).toFixed(1)} Mkr` : `${Math.round(n / 1000)} kkr`; }
   /** Opens an incident of one kind if the situation allows it. Public so tests and scripts can stage one. */
-  raise(c: Company, kind: IncidentKind, townId?: string, variant?: string): Incident | undefined {
+  raise(c: Company, kind: Exclude<IncidentKind, 'venture'>, townId?: string, variant?: string): Incident | undefined {
     const O = D.OPS; const base = { id: ++this.incidentSeq, kind, startHour: this.hour, deadlineHour: this.hour + O.deadlineHours }; this.easeNow = c.ease.events;
     let inc: Incident | undefined;
     if (kind === 'cold') {
@@ -1258,6 +1269,7 @@ export class Simulation {
     this.easeNow = c.ease.events;
     if (inc.kind === 'bid') return this.respondBid(c, inc, choice);
     if (inc.kind === 'qual') return this.respondQual(c, inc, choice, score);
+    if (inc.kind === 'venture') return this.respondVenture(c, inc, choice);
     const O = D.OPS; const cost = opt.cost ?? 0;
     if (cost && c.cash - cost < -this.creditLimit(c)) return false;
     c.incidents = c.incidents.filter((i) => i !== inc);
@@ -1307,7 +1319,7 @@ export class Simulation {
   }
   /** Average gross income per month: last full year if there is one, otherwise this year so far. */
   monthlyIncome(c: Company): number {
-    const gross = (l?: Ledger) => (l ? l.winter + l.tariff + l.fast + l.local + l.conditional + l.arbitrage : 0);
+    const gross = (l?: Ledger) => (l ? l.winter + l.tariff + l.fast + l.local + l.conditional + l.arbitrage + (l.ventures ?? 0) : 0);
     const last = c.ledger[this.year - 1]; if (last && gross(last) > 0) return Math.max(gross(last) / 12, gross(c.ledger[this.year]) / (this.month + 1));
     return gross(c.ledger[this.year]) / (this.month + 1);
   }
@@ -1369,7 +1381,7 @@ export class Simulation {
       // The default is the first option; if the company cannot pay for it, the first one that costs nothing up front.
       for (const inc of c.incidents.filter((i) => i.deadlineHour <= this.hour)) if (!this.respond(c, inc.id, (inc.options.find((o) => o.fallback) ?? inc.options[0]).key)) this.respond(c, inc.id, (inc.options.find((o) => !o.cost) ?? inc.options[0]).key);
       if (c.incidents.length || this.sites(c) < 1) continue;
-      const since = (k: IncidentKind) => (this.hour - c.ops.last[k]) / day;
+      const since = (k: keyof Company["ops"]["last"]) => (this.hour - c.ops.last[k]) / day;
       if ((this.month >= 10 || this.month <= 2) && this.tempNoise < O.cold.noiseBelow && since('cold') > O.cold.cooldownDays) { this.raise(c, 'cold'); continue; }
       if (since('request') > O.request.cooldownDays && this.raise(c, 'request')) continue;
       if (this.sites(c) >= 2 && since('fault') > O.fault.cooldownDays && this.rng.chance(O.fault.chancePerDay)) { this.raise(c, 'fault'); continue; }
@@ -1401,13 +1413,61 @@ export class Simulation {
     if (this.month === 2) this.clawback('winter');
     if (this.month === 3) this.clawback('local');
     if (this.month === 0 && this.year > D.START_YEAR) this.reviewCredit();
+    if (this.month === 0) for (const k of D.SITE_TYPES) if (D.ASSETS[k].firstYear === this.year && D.NEW_CUSTOMERS[k]) this.say('world', D.NEW_CUSTOMERS[k]!);
     if (this.month === 0) for (const id of D.RESEARCH_IDS) if (D.standardFrom(id) === this.year) this.say('world', `${D.RESEARCH[id].name} is now standard equipment: every company has it.`);
     if (this.month === 0) for (const t of this.towns) if (t.reinforceYear === this.year) { const f = this.grid.reinforceFactor?.(this, t) ?? D.DSO.reinforceFactor; t.limitMw *= f; t.reinforceYear = undefined; t.seasonMaxLoading = 0; this.say('grid', `The new transformer in ${t.spec.name} is energised. ${f > 1 ? `Capacity is up ${Math.round((f - 1) * 100)}%.` : 'The old one goes for scrap.'}`); }
     this.grid.monthStart?.(this);
+    this.bigGame();
     lateMonth(this, this.entrantPool, this.late, this.monthIndex, (text) => this.say('world', text));
     for (const c of this.companies) if (this.active(c) && c.bot) { for (const a of c.bot(this, c)) this.act(c, a); for (const a of this.grid.steer?.(this, c) ?? []) this.act(c, a); }
     for (const c of this.companies) if (this.active(c) && !c.bot) this.boardReview(c);
     for (const c of this.companies) if (this.active(c) && !c.bot && c.autoAssign && this.has(c, 'optimizer')) this.autopilot(c);
+  }
+  /** The late game around a hand-run company: the chase each January, the spring raid, and the big projects as they come up for sale. */
+  private bigGame(): void {
+    const me = this.companies[0]; if (me.bot || !this.active(me)) return;
+    if (this.month === 0) for (const text of chaseJanuary(this, me, this.chase, (buyer, target) => { this.absorb(buyer, target); buyer.cash += target.cash; this.book(buyer, 'capex', target.cash); target.cash = 0; target.acquiredBy = buyer.name; buyer.stats.takeovers.push(target.name); })) this.say('company', text);
+    if (this.month === CHASE.raid.month) this.raid(me);
+    for (const S of VENTURES) {
+      const wait = this.monthIndex - (S.year * 12 + S.month);
+      // Never on top of another decision, and never long after its time (an older save does not get them all at once).
+      if (wait < 0 || wait > 3 || this.venturesOffered.includes(S.id) || me.incidents.length) continue;
+      this.venturesOffered.push(S.id); this.offerVenture(me, S.id);
+    }
+  }
+  /** Puts a big project on the table. Public so tests and scripts can stage one. */
+  offerVenture(c: Company, id: string): Incident {
+    const inc = ventureCard(this, c, id, ++this.incidentSeq); c.incidents.push(inc);
+    this.say('ops', `${inc.title}. ${inc.text}`); return inc;
+  }
+  private respondVenture(c: Company, inc: Incident, choice: string): boolean {
+    const S = ventureSpec(inc.venture!); const bid = BIDS.find((b) => b.key === choice);
+    if (bid && c.cash - S.price * bid.factor < -this.creditLimit(c)) return false;
+    c.incidents = c.incidents.filter((i) => i !== inc);
+    const r = auction(this, this.ventureRng, S.id, bid?.factor ?? 0); const winner = r.you ? c : r.winner;
+    if (winner) {
+      winner.cash -= r.price; this.book(winner, 'capex', -r.price); if (winner.bot) winner.creditLine = Math.max(winner.creditLine, this.ratedCredit(winner));
+      (winner.ventures ??= []).push({ id: S.id, paid: r.price, boughtHour: this.hour, readyHour: this.hour + S.months * 730 });
+    }
+    const name = S.name.replace(/^A /, 'a ').replace(/^(?!a )./, (x) => x.toLowerCase());
+    this.outTone = r.you ? 'good' : bid ? 'bad' : 'plain';
+    this.say('ops', r.you ? `You win ${name} for ${this.kkr(r.price)}. It starts earning in about ${S.months} months.`
+      : `${r.winner ? `${r.winner.name} takes ${name} for ${this.kkr(r.price)}, and earns from it from now on.` : `A pension fund takes ${name} for ${this.kkr(r.price)}. None of your rivals gets it.`}${bid ? ' You were outbid and pay nothing.' : ''}`);
+    return true;
+  }
+  /** The leading rival courts several customers at once in the town that earns the player most. A town meeting beforehand keeps most of them loyal. */
+  private raid(c: Company): void {
+    const st = this.chase; const rival = this.companies.find((x) => x.id === st.leader); if (!rival || !this.active(rival)) return;
+    const town = raidTown(this, c); if (!town) return; st.target = town; st.targetYear = this.year;
+    const loyal = this.loyal(c, town); const want = raidSize(this, st); let n = 0;
+    const best = D.SITE_TYPES.flatMap((a) => Array.from({ length: Math.max(0, c.holdings[town][a] - c.negotiations.filter((x) => x.town === town && x.asset === a).length) }, () => a)).sort((a, b) => this.estimateYearly(town, b, c) - this.estimateYearly(town, a, c));
+    for (const asset of best) {
+      if (n >= want) break; if (loyal && !this.ventureRng.chance(CHASE.raid.loyal)) { n += 1; continue; }
+      n++; const H = D.HEAT;
+      c.negotiations.push({ id: ++this.negotiationSeq, town, asset, rival: rival.id, reason: 'offer', calledHours: 0, deadlineHour: this.hour + D.RETENTION.noticeMonths * 730,
+        keep: Math.round((D.RETENTION.bonusShare * D.ASSETS[asset].recruitCost * (1 + H.keepCost * this.heat(town))) / 1000) * 1000, talk: Math.max(0.05, D.RETENTION.talkChance.offer - H.talk * this.heat(town)) });
+    }
+    this.say('loss', `${rival.name} goes after your customers in ${this.town(town).spec.name}, the town that earns you most.${loyal ? ' Most of them remember your town meeting and stay out of it.' : ' A town meeting there before March would have kept most of them loyal.'}`);
   }
   private goalRng = new Rng(1013);
   /** Goals from the board, once a month: pays for goals met, notes the ones missed, and sets new ones. */
@@ -1552,7 +1612,7 @@ export class Simulation {
 
   /** Frequency-reserve MW by asset type for one company right now: only groups assigned to the frequency reserve count. */
   private fastMwByType(c: Company, parts?: { town: string; asset: AssetType; mw: number }[]): Record<AssetType, number> {
-    const out: Record<AssetType, number> = { industry: 0, freezer: 0, heatpump: 0, ev: 0, battery: 0 };
+    const out: Record<AssetType, number> = { industry: 0, freezer: 0, genset: 0, heatpump: 0, ev: 0, battery: 0 };
     for (const t of this.towns) {
       for (const a of D.ASSET_TYPES) {
         const s = D.ASSETS[a]; const n = c.holdings[t.spec.id][a];
@@ -1779,6 +1839,7 @@ export class Simulation {
       if (side) this.pay(c, 'arbitrage', side);
       this.pay(c, 'tariff', (tariffMw * D.TARIFF_SAVING_KR_PER_MW_YEAR) / 12);
       if (conditional) this.pay(c, 'conditional', conditional);
+      for (const v of c.ventures ?? []) if (v.readyHour <= this.hour) this.pay(c, 'ventures', ventureYearly(this, c, v.id) / 12);
       this.pay(c, 'upkeep', -service / 12);
       this.payroll(c);
       this.pay(c, 'overhead', -F.overheadPerYear / 12);
@@ -1816,7 +1877,7 @@ export class Simulation {
       if (c.monthsBelow >= F.monthsBelowLimitToBankrupt) {
         c.bankrupt = true; c.bankruptAt = this.dateLabel(); this.say('company', `${c.name} is declared bankrupt.`);
         for (const t of D.TOWNS) for (const a of D.ASSET_TYPES) c.holdings[t.id][a] = 0;
-        c.pipeline = []; c.incidents = []; c.research.active = undefined; c.research.also = undefined;
+        c.pipeline = []; c.incidents = []; c.ventures = []; c.research.active = undefined; c.research.also = undefined;
       }
     }
   }

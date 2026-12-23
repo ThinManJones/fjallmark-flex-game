@@ -2,8 +2,10 @@
 // Values marked WIKI are anchored in flex-wiki (flexnavet.se); the rest are design assumptions.
 
 import type { DirectorPerk } from './dsoData.ts';
-export type AssetType = 'industry' | 'freezer' | 'heatpump' | 'ev' | 'battery';
-export const ASSET_TYPES: AssetType[] = ['industry', 'freezer', 'heatpump', 'ev', 'battery'];
+export type AssetType = 'industry' | 'freezer' | 'genset' | 'heatpump' | 'ev' | 'battery';
+export const ASSET_TYPES: AssetType[] = ['industry', 'freezer', 'genset', 'heatpump', 'ev', 'battery'];
+/** Everything that is a customer's: all but the company's own batteries. */
+export const SITE_TYPES = ['industry', 'freezer', 'genset', 'heatpump', 'ev'] as const;
 
 export interface AssetSpec {
   label: string;
@@ -27,6 +29,9 @@ export interface AssetSpec {
 export const ASSETS: Record<AssetType, AssetSpec> = {
   industry: { label: 'Industrial load', mw: 5, firstYear: 2012, recruitCost: 400_000, share: 0.4, fastFactor: 0, fastFromYear: 9999, slow: true, tariffService: true, hours: 2, reliability: [0.85, 0.95], winterOnly: false },
   freezer: { label: 'Freezer warehouse', mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
+  // Hospitals, waterworks and phone exchanges own diesel sets that stand still all year. They run for hours and hit the evening peak whole,
+  // but start too slowly for the frequency reserve, and somebody has to pay for the fuel (see FUEL_CRISIS).
+  genset: { label: 'Backup generator', mw: 0.5, firstYear: 2014, recruitCost: 110_000, share: 0.5, fastFactor: 0, fastFromYear: 9999, slow: false, tariffService: true, hours: 4, reliability: [0.94, 0.97], winterOnly: false, peakFit: 2.4 },
   heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 100_000, share: 0.2, fastFactor: 0.3, fastFromYear: 2017, slow: false, tariffService: true, hours: 2, reliability: [0.93, 0.93], winterOnly: true, peakFit: 2.5 },
   ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.4, fastFromYear: 2019, slow: false, tariffService: true, hours: 2, reliability: [0.9, 0.9], winterOnly: false, peakFit: 2.2 },
   battery: { label: 'Grid battery (owned), in 0.25 MW / 0.25 MWh modules', mw: 0.25, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
@@ -122,10 +127,18 @@ export const TARIFF_SAVING_KR_PER_MW_YEAR = 260_000;
 /** Peak shaving is worth more where the transformer is strained. Input: last year's highest loading (1 = at the limit). */
 export const gridValue = (peakLoading: number): number => Math.min(2, Math.max(0.1, (peakLoading - 0.7) / 0.2));
 /** Yearly cost per signed site for control equipment, metering and customer care, kr. */
-export const SERVICE_COST: Record<AssetType, number> = { industry: 40_000, freezer: 10_000, heatpump: 12_000, ev: 10_000, battery: 0 };
+export const SERVICE_COST: Record<AssetType, number> = { industry: 40_000, freezer: 10_000, genset: 20_000, heatpump: 12_000, ev: 10_000, battery: 0 };
+/** Diesel in the energy crisis: the running cost of a backup generator rises by this many times itself at its worst. */
+export const FUEL_CRISIS = 1.5;
+/** What the news says in January of the year a new kind of customer can be signed. */
+export const NEW_CUSTOMERS: Partial<Record<AssetType, string>> = {
+  genset: 'New customers: after a long autumn storm, hospitals, waterworks and phone exchanges may let their backup generators run for the grid as well. They sit idle all year and can cut a strained evening for hours, but they drink diesel.',
+  heatpump: 'New customers: heat pumps with a control box are now common enough that housing co-ops can be signed a hundred homes at a time.',
+  ev: 'New customers: charging depots and car parks with fifty chargers or more are open to being steered.',
+};
 /** Months from signature (or order) until the asset earns: installation, prequalification and testing; delivery and grid connection for batteries. */
 export const leadMonths = (asset: AssetType, year: number): number =>
-  asset === 'battery' ? (year < 2020 ? 12 : 9) : { industry: 6, freezer: 3, heatpump: 4, ev: 3 }[asset] - (year >= 2020 ? 1 : 0);
+  asset === 'battery' ? (year < 2020 ? 12 : 9) : { industry: 6, freezer: 3, genset: 4, heatpump: 4, ev: 3 }[asset] - (year >= 2020 ? 1 : 0);
 /** Chance that the prequalification test fails once, which costs a retest. */
 export const QUALIFY = { failChance: [0.3, 0.12], retestMonths: 2 };
 /**
@@ -226,16 +239,16 @@ export const HUBS: HubSpec[] = [
 ];
 
 export const TOWNS: TownSpec[] = [
-  { id: 'T01', x: 985, y: 205, name: 'Tallfors', zone: 'FM3', hub: 'H1', peakMw: 55, limitMw: 75, growth: 0.010, sites: { industry: 2, freezer: 3, heatpump: 6, ev: 3 } },
-  { id: 'T02', x: 640, y: 160, name: 'Norrsund', zone: 'FM3', hub: 'H1', peakMw: 40, limitMw: 52, growth: 0.012, sites: { industry: 1, freezer: 2, heatpump: 5, ev: 2 } },
-  { id: 'T03', x: 1215, y: 335, name: 'Isfjärd', zone: 'FM3', hub: 'H1', peakMw: 30, limitMw: 36, growth: 0.022, sites: { industry: 1, freezer: 2, heatpump: 4, ev: 2 } },
-  { id: 'T04', x: 520, y: 575, name: 'Stålvik', zone: 'FM4', hub: 'H2', peakMw: 120, limitMw: 150, growth: 0.015, sites: { industry: 2, freezer: 8, heatpump: 10, ev: 8 } },
-  { id: 'T05', x: 415, y: 640, name: 'Stålvik hamn', zone: 'FM4', hub: 'H2', peakMw: 70, limitMw: 80, growth: 0.030, hotspot: true, sites: { industry: 1, freezer: 6, heatpump: 4, ev: 5 } },
-  { id: 'T06', x: 705, y: 665, name: 'Gråvik', zone: 'FM4', hub: 'H2', peakMw: 45, limitMw: 55, growth: 0.024, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 5 } },
-  { id: 'T07', x: 825, y: 495, name: 'Kvarnlid', zone: 'FM4', hub: 'H2', peakMw: 35, limitMw: 46, growth: 0.012, sites: { industry: 0, freezer: 2, heatpump: 6, ev: 3 } },
-  { id: 'T08', x: 985, y: 815, name: 'Björkhamn', zone: 'FM4', hub: 'H3', peakMw: 90, limitMw: 108, growth: 0.020, sites: { industry: 1, freezer: 7, heatpump: 9, ev: 7 } },
-  { id: 'T09', x: 1190, y: 715, name: 'Solnäs', zone: 'FM4', hub: 'H3', peakMw: 50, limitMw: 58, growth: 0.027, sites: { industry: 0, freezer: 4, heatpump: 8, ev: 6 } },
-  { id: 'T10', x: 770, y: 905, name: 'Skärö', zone: 'FM4', hub: 'H3', peakMw: 25, limitMw: 32, growth: 0.015, sites: { industry: 0, freezer: 2, heatpump: 5, ev: 2 } },
+  { id: 'T01', x: 985, y: 205, name: 'Tallfors', zone: 'FM3', hub: 'H1', peakMw: 55, limitMw: 75, growth: 0.010, sites: { industry: 2, freezer: 3, genset: 2, heatpump: 6, ev: 3 } },
+  { id: 'T02', x: 640, y: 160, name: 'Norrsund', zone: 'FM3', hub: 'H1', peakMw: 40, limitMw: 52, growth: 0.012, sites: { industry: 1, freezer: 2, genset: 2, heatpump: 5, ev: 2 } },
+  { id: 'T03', x: 1215, y: 335, name: 'Isfjärd', zone: 'FM3', hub: 'H1', peakMw: 30, limitMw: 36, growth: 0.022, sites: { industry: 1, freezer: 2, genset: 1, heatpump: 4, ev: 2 } },
+  { id: 'T04', x: 520, y: 575, name: 'Stålvik', zone: 'FM4', hub: 'H2', peakMw: 120, limitMw: 150, growth: 0.015, sites: { industry: 2, freezer: 8, genset: 4, heatpump: 10, ev: 8 } },
+  { id: 'T05', x: 415, y: 640, name: 'Stålvik hamn', zone: 'FM4', hub: 'H2', peakMw: 70, limitMw: 80, growth: 0.030, hotspot: true, sites: { industry: 1, freezer: 6, genset: 3, heatpump: 4, ev: 5 } },
+  { id: 'T06', x: 705, y: 665, name: 'Gråvik', zone: 'FM4', hub: 'H2', peakMw: 45, limitMw: 55, growth: 0.024, sites: { industry: 0, freezer: 4, genset: 2, heatpump: 8, ev: 5 } },
+  { id: 'T07', x: 825, y: 495, name: 'Kvarnlid', zone: 'FM4', hub: 'H2', peakMw: 35, limitMw: 46, growth: 0.012, sites: { industry: 0, freezer: 2, genset: 1, heatpump: 6, ev: 3 } },
+  { id: 'T08', x: 985, y: 815, name: 'Björkhamn', zone: 'FM4', hub: 'H3', peakMw: 90, limitMw: 108, growth: 0.020, sites: { industry: 1, freezer: 7, genset: 4, heatpump: 9, ev: 7 } },
+  { id: 'T09', x: 1190, y: 715, name: 'Solnäs', zone: 'FM4', hub: 'H3', peakMw: 50, limitMw: 58, growth: 0.027, sites: { industry: 0, freezer: 4, genset: 2, heatpump: 8, ev: 6 } },
+  { id: 'T10', x: 770, y: 905, name: 'Skärö', zone: 'FM4', hub: 'H3', peakMw: 25, limitMw: 32, growth: 0.015, sites: { industry: 0, freezer: 2, genset: 1, heatpump: 5, ev: 2 } },
 ];
 
 /** Map size in world units, and the transmission backbone drawn on it (flows on it are not simulated yet). */
@@ -377,14 +390,14 @@ export const OPS = {
 export interface FaultSpec { key: string; assets: AssetType[]; fromYear?: number; /** 'one' site, 'half' of the group or 'all' of it. */ hit: 'one' | 'half' | 'all'; title: string; text: string;
   waitLabel: string; waitDays: number; fixLabel: string; fixDays: number; cost: number;
   /** A third, uncertain way out. */ third?: { label: string; detail: string; needs?: ResearchId; chance: number; okDays: number; failDays: number } }
-const SITES: AssetType[] = ['industry', 'freezer', 'heatpump', 'ev'];
+const SITES: AssetType[] = [...SITE_TYPES];
 export const FAULTS: FaultSpec[] = [
   { key: 'link', assets: SITES, hit: 'half', title: 'Control link down in {town}', text: 'The control link to {what} in {town} has failed. {mw} MW earns nothing until it works again.',
     waitLabel: 'Wait for the service round', waitDays: 24, fixLabel: 'Send a technician now', fixDays: 2, cost: 7_000,
     third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.7, okDays: 0, failDays: 7 } },
   { key: 'storm', assets: SITES, hit: 'all', title: 'Storm damage around {town}', text: 'A storm has brought down lines around {town}. {what} {are} without power or contact, and {mw} MW is out.',
     waitLabel: 'Wait for the grid company to restore power', waitDays: 6, fixLabel: 'Rent mobile links and generators', fixDays: 1, cost: 9_000 },
-  { key: 'modem', assets: ['freezer', 'heatpump', 'ev'], fromYear: 2018, hit: 'all', title: 'Old mobile network switched off', text: 'The mobile operator has shut down its old network, and the modems at {what} in {town} have lost contact. {mw} MW is out.',
+  { key: 'modem', assets: ['freezer', 'genset', 'heatpump', 'ev'], fromYear: 2018, hit: 'all', title: 'Old mobile network switched off', text: 'The mobile operator has shut down its old network, and the modems at {what} in {town} have lost contact. {mw} MW is out.',
     waitLabel: "Wait for the supplier's free replacement", waitDays: 35, fixLabel: 'Buy new modems today', fixDays: 4, cost: 9_000 },
   { key: 'firmware', assets: ['heatpump', 'ev'], fromYear: 2017, hit: 'all', title: 'Firmware update breaks control in {town}', text: 'The manufacturer pushed a firmware update overnight and {what} in {town} no longer answer your signals. {mw} MW is out.',
     waitLabel: "Wait for the manufacturer's patch", waitDays: 18, fixLabel: 'Pay an integrator for a workaround', fixDays: 3, cost: 12_000,
@@ -424,7 +437,7 @@ export const CLAWBACK = { chance: 0.4, share: [0.1, 0.3] as [number, number], mi
   reasons: ['the meters could not tell the response from the ordinary swings in load', 'the baseline was set from too few days', 'the rebound after each activation was counted against the delivery', 'two sites behind one meter were paid as if each had delivered'] };
 /** How much milder a delivery audit is for a company with agreed baselines. */
 export const AUDIT_WITH_BASELINE = { costFactor: 0.35, luck: 0.85, outFactor: 0.33 };
-export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid' | 'raise' | 'chance' | 'qual';
+export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid' | 'raise' | 'chance' | 'qual' | 'venture';
 /** odds: chance in 100 that an uncertain option goes well. needs: the team role that opened or improved the option. */
 export interface IncidentOption { key: string; label: string; detail: string; cost?: number; odds?: number; needs?: Role; /** Taken if the deadline passes without an answer. */ fallback?: boolean }
 /** Who brings the matter to the company: a kind of person, never a named one. */
@@ -432,7 +445,7 @@ export interface Speaker { icon: string; label: string }
 /** What came of the last decision. */
 export interface Outcome { id: number; title: string; choice: string; text: string; tone: 'good' | 'bad' | 'plain'; who?: Speaker }
 /** Something that needs a decision. The first option is the cautious default taken when the deadline passes. */
-export interface Incident { id: number; kind: IncidentKind; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; /** Who speaks, what they say, and whether it is a threat, an opening or a staff matter. */ who?: Speaker; quote?: string; tone?: 'threat' | 'chance' | 'people'; /** The employee a raise request is about. */ member?: number; /** A qualification job: the site, its contact, which mini game, and when the contract was signed (finds the pending group). */ site?: string; contact?: string; game?: 'meter' | 'activation' | 'battery' | 'charger'; signed?: number; /** Points added to the odds because someone on the team helps. */ boost?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
+export interface Incident { id: number; kind: IncidentKind; /** Which big project (ventures.ts) this card is about, and its figures: list price, income a year, the month it starts and what the stake is worth when the run ends (kr), what makes it worth more to some, and who else bids. */ venture?: string; deal?: { price: number; yearly: number; from: string; end: number; fit: string; fits: boolean; others: string[] }; title: string; text: string; town?: string; asset?: AssetType; count?: number; /** Which FAULTS entry this is. */ fault?: string; /** Which DILEMMAS entry this is, and the company's monthly income when it arose (costs scale with it). */ dilemma?: string; scale?: number; /** The company had verified baselines, so the audit is mild. */ soft?: boolean; mw?: number; pay?: number; /** Who speaks, what they say, and whether it is a threat, an opening or a staff matter. */ who?: Speaker; quote?: string; tone?: 'threat' | 'chance' | 'people'; /** The employee a raise request is about. */ member?: number; /** A qualification job: the site, its contact, which mini game, and when the contract was signed (finds the pending group). */ site?: string; contact?: string; game?: 'meter' | 'activation' | 'battery' | 'charger'; signed?: number; /** Points added to the odds because someone on the team helps. */ boost?: number; options: IncidentOption[]; startHour: number; deadlineHour: number }
 
 /** What one answer to a dilemma does. Costs are months of the company's average income, never below floor (kr). */
 export interface Effect { costMonths?: number; floor?: number; /** Customers of the affected group that leave for good. */ loseSites?: number;

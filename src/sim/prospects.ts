@@ -22,12 +22,14 @@ function shuffled<T>(list: T[], key: string): T[] {
 const NAMES: Record<SiteAsset, string[]> = {
   industry: ['{T} sawmill', '{T} paper mill', 'Nordberg rolling mill', '{T} pulp works', 'Fjällmark Cement kiln', '{T} smelter', 'Hällström foundry', '{T} brick works'],
   freezer: ['{T} dairy cold store', 'Nordfrys warehouse', 'Fiskeby frozen fish store', '{T} ice rink', 'Kylhuset logistics', 'Bärgården berry freezers', 'Coop cold store {T}', '{T} meat packers', 'Isberga ice cream plant', 'Havsfrukt freezer quay', 'Polarlager depot', '{T} school kitchen freezers'],
+  genset: ['{T} hospital', '{T} waterworks', 'Fjälltele exchange', '{T} care home', 'Radio mast {T}', 'Sewage works {T}', '{T} fire station'],
   heatpump: ['Björkgården housing co-op', 'Granbacken homes', 'Solsidan terraces', 'Älvkanten flats', 'Tallåsen housing co-op', 'Ekhagen row houses', 'Lingonvägen homes', 'Måsens housing co-op', 'Stenbacka terraces', 'Rönnvägen flats', 'Hagaliden homes', 'Kyrkbacken housing co-op', 'Sjöudden villas', 'Furulund homes'],
   ev: ['Torget charging hub', '{T} bus depot', 'Hamnparken chargers', '{T} taxi depot', 'Köpcentrum car park', 'Station car park {T}', '{T} hospital car park', 'Postens van depot', 'Idrottsplatsen chargers', 'Kommunhuset fleet', 'Färjeläget chargers', 'Snabbladd {T}'],
 };
 const ROLES: Record<SiteAsset, string[]> = {
   industry: ['site manager', 'energy manager', 'plant director', 'owner'],
   freezer: ['facilities manager', 'owner', 'operations manager', 'site manager'],
+  genset: ['technical manager', 'duty engineer', 'head of operations', 'caretaker'],
   heatpump: ['co-op chair', 'property manager', 'co-op treasurer', 'caretaker'],
   ev: ['fleet manager', 'owner', 'depot manager', 'property manager'],
 };
@@ -50,7 +52,7 @@ export const knownWoman = (name: string): boolean | undefined => { const f = nam
 export const isWoman = (contact: string): boolean => WOMEN.has(contact.split(' ')[0]);
 export const LAST = ['Lund', 'Berg', 'Holm', 'Sjöberg', 'Nyström', 'Ek', 'Lindqvist', 'Forsberg', 'Åberg', 'Dahl', 'Strand', 'Hägg', 'Wikström', 'Falk', 'Norén', 'Sandberg', 'Ljung', 'Bergman', 'Öhman', 'Granlund'];
 /** How likely each care is for a kind of customer, in CARES order. */
-const CARE_WEIGHT: Record<SiteAsset, number[]> = { industry: [4, 3, 1, 3], freezer: [3, 3, 2, 2], heatpump: [2, 4, 3, 1], ev: [2, 1, 4, 3] };
+const CARE_WEIGHT: Record<SiteAsset, number[]> = { industry: [4, 3, 1, 3], freezer: [3, 3, 2, 2], genset: [2, 3, 2, 4], heatpump: [2, 4, 3, 1], ev: [2, 1, 4, 3] };
 // What they say when you first walk in. It hints at what they care about without naming it.
 const LINES: Record<Care, string[]> = {
   savings: ['Our electricity bill is the biggest cost we have after wages.', 'If it lowers what we pay the grid company, I am listening.', 'Show me what it is worth per year, not slogans.', 'Every krona counts here. Times are tight.'],
@@ -68,7 +70,7 @@ export function prospect(townId: string, asset: SiteAsset, slot: number): Prospe
   const name = (names[slot % names.length] + (slot >= names.length ? ` ${Math.floor(slot / names.length) + 1}` : '')).replace('{T}', town);
   // People are drawn per town, so nobody runs two places in the same town.
   const people = shuffled(FIRST.flatMap((f) => LAST.map((l) => `${f} ${l}`)), `${townId}:people`);
-  const order = ['industry', 'freezer', 'heatpump', 'ev'].indexOf(asset);
+  const order = ['industry', 'freezer', 'heatpump', 'ev', 'genset'].indexOf(asset);
   const contact = people[(order * 40 + slot) % people.length];
   const r = new Rng(hash(key));
   const role = ROLES[asset][Math.floor(r.next() * ROLES[asset].length) % ROLES[asset].length];

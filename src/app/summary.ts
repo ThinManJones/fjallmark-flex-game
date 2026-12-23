@@ -7,8 +7,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
 const signed = (kr: number) => (kr < 0 ? '−' : '+') + money(Math.abs(kr));
 
-const INCOME: [string, string, string][] = [['winter', 'Winter peak reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Frequency reserve (FCR)', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional agreements', '#5fd0c0'], ['arbitrage', 'Trading and balancing', '#b79bff'], ['grants', 'Board bonuses and grants', '#e8d27a']];
-const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment, service and repairs'], ['recruit', 'Signing customers'], ['capex', 'Batteries, net of sales'], ['research', 'Research'], ['penalties', 'Penalties for failed delivery'], ['interest', 'Interest on overdraft']];
+const INCOME: [string, string, string][] = [['winter', 'Winter peak reserve', '#7fb2c9'], ['tariff', 'Tariff savings', '#8fbf7a'], ['fast', 'Frequency reserve (FCR)', '#e2a94b'], ['local', 'Local flexibility', '#ff7fb5'], ['conditional', 'Conditional agreements', '#5fd0c0'], ['arbitrage', 'Trading and balancing', '#b79bff'], ['ventures', 'Big projects', '#e07b54'], ['grants', 'Board bonuses and grants', '#e8d27a']];
+const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['staff', 'Salaries'], ['overhead', 'Office and systems'], ['upkeep', 'Equipment, service and repairs'], ['recruit', 'Signing customers'], ['capex', 'Batteries and big projects'], ['research', 'Research'], ['penalties', 'Penalties for failed delivery'], ['interest', 'Interest on overdraft']];
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth'];
 
 interface Facts { years: number[]; byYear: Record<number, number>; totals: Record<string, number>; net: number; best: number; worst: number; rank: number; alive: number; cash: number }

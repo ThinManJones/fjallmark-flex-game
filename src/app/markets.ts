@@ -255,7 +255,7 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
 
   function score(s: Snapshot, gs: Group[]): string {
     const p = placed(gs); const f = p.best > 0 ? Math.max(0, Math.min(1, p.now / p.best)) : 1; const led = s.player.ledgers?.[s.year] as Record<string, number> | undefined;
-    const earned = led ? ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage'].reduce((n, k) => n + (led[k] ?? 0), 0) : 0;
+    const earned = led ? ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'ventures'].reduce((n, k) => n + (led[k] ?? 0), 0) : 0;
     const word = !gs.length ? 'Nothing to place yet' : f > 0.995 ? 'Perfectly placed' : f > 0.9 ? 'Nearly there' : f > 0.7 ? 'Money on the table' : 'Badly placed';
     return `<div class="score"><div class="tile"><small>Earned in ${s.year}</small><b>${money(earned)}</b></div>
       <div class="tile"><small>Placed as now, a year</small><b>${gs.length ? money(p.now) : '–'}</b></div>

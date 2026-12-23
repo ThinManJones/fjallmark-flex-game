@@ -2,7 +2,7 @@
 import * as D from './data.ts';
 import type { Action, Bot, Company, Simulation } from './sim.ts';
 
-type Small = 'industry' | 'freezer' | 'heatpump' | 'ev';
+type Small = 'industry' | 'freezer' | 'genset' | 'heatpump' | 'ev';
 
 /** Towns ordered by how stressed their transformer is: congested towns have local markets. */
 const townsByStress = (sim: Simulation): string[] =>
@@ -33,6 +33,7 @@ export const carefulStatic: Bot = (sim, me) => [
   staffUp(sim, me),
   ...pick(sim, me, 'industry', 5),
   ...pick(sim, me, 'freezer', 20),
+  ...pick(sim, me, 'genset', 12),
   ...pick(sim, me, 'heatpump', 30),
   ...pick(sim, me, 'ev', 20),
 ];
@@ -114,7 +115,7 @@ export const anywhere: Bot = (sim, me) => {
   const perMonth = me.staff * D.FINANCE.recruitsPerStaffPerMonth;
   return [
     { type: 'setStaff', staff: Math.max(sim.staffRequired(me), D.FINANCE.founders + Math.floor((sim.sites(me) + sim.pending(me)) / D.FINANCE.sitesPerStaff)) },
-    ...(['industry', 'freezer', 'heatpump', 'ev'] as const).flatMap((a) => recruitUpTo(sim, me, a, 999, perMonth, 500_000, townsByLeastStress)),
+    ...D.SITE_TYPES.flatMap((a) => recruitUpTo(sim, me, a, 999, perMonth, 500_000, townsByLeastStress)),
   ];
 };
 /** Signs one industrial contract and then does nothing. */
@@ -127,6 +128,7 @@ export const rivalAggregator: Bot = (sim, me) => [
   staffUp(sim, me),
   ...rivalPick(sim, me, 'industry', 5, 1_000_000),
   ...rivalPick(sim, me, 'freezer', 14, 1_000_000),
+  ...rivalPick(sim, me, 'genset', 6, 1_000_000),
   ...rivalPick(sim, me, 'heatpump', 18, 1_000_000),
   ...rivalPick(sim, me, 'ev', 12, 1_000_000),
   ...autoAssign(sim, me),
@@ -150,7 +152,7 @@ export const rivalBatteryInvestor: Bot = (sim, me) => {
 export const rivalDiscounter: Bot = (sim, me) => {
   const thin = 22_000;
   const grab = (asset: Small, target: number) => recruitUpTo(sim, me, asset, target, 2, 200_000, townsByStress, thin);
-  const out: Action[] = [staffUp(sim, me), ...grab('industry', 2), ...grab('freezer', 18), ...grab('heatpump', 18), ...grab('ev', 12), ...autoAssign(sim, me), ...autoBid(sim, me, 0.12),
+  const out: Action[] = [staffUp(sim, me), ...grab('industry', 2), ...grab('freezer', 18), ...grab('genset', 6), ...grab('heatpump', 18), ...grab('ev', 12), ...autoAssign(sim, me), ...autoBid(sim, me, 0.12),
     ...autoResearch(sim, me, ['metering', 'forecasting'], 2_500_000), ...autoResearch(sim, me, ['platform', 'fastPrequal'], 5_000_000)];
   // Every quarter it raids a small site from a scripted company. People who run their own company are courted through offers
   // they can answer instead (see the month end).
