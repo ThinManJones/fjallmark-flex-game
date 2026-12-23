@@ -5,6 +5,7 @@ import type { DsoView, ForceDesk } from '../sim/dso.ts';
 import { FORCE, FORCE_RULES, type ForceMember, type ForceRole } from '../sim/dsoForce.ts';
 import { GRID_TECH } from '../sim/dsoResearch.ts';
 import { portrait } from './portrait.ts';
+import { icon as techIcon, leadShare } from './research.ts';
 import { esc, icon, money } from './ui.ts';
 import './dsoForce.css';
 
@@ -25,7 +26,7 @@ function offer(d: ForceDesk, m: ForceMember): string {
 }
 function seated(d: ForceDesk, m: ForceMember, armed: string, townName: (id: string) => string, when: (h: number) => string, ready: Record<string, number>, open: boolean): string {
   const key = `leave:${d.role}`; const on = armed === key; const row = FORCE[d.role].row;
-  const lead = row ? `<div class="fbox"><h4>Leads</h4><b>${d.project ? esc(GRID_TECH[d.project].name) : 'No project now'}</b>${d.project ? `<span>ready ${when(ready[d.project])}</span>` : '<button class="link" data-do="research">Open research</button>'}</div>`
+  const lead = row ? `<div class="fbox"><h4>Leading now</h4><b>${d.project ? esc(GRID_TECH[d.project].name) : 'No project now'}</b>${d.project ? `<span>ready ${when(ready[d.project])}</span>` : '<button class="link" data-do="research">Open research</button>'}</div>`
     : `<div class="fbox"><h4>Works in</h4><div class="fstep"><button class="mini" data-do="post:-1" aria-label="Previous town">‹</button><b>${esc(townName(m.town ?? ''))}</b><button class="mini" data-do="post:1" aria-label="Next town">›</button></div><span title="${open ? 'Customers they have persuaded here, of those who can be persuaded' : 'The rules must allow local flexibility first, or a pilot: see Regulator'}">${!open ? 'starts when local flexibility opens' : d.won ? `${d.won.mw.toFixed(1)} of ${d.won.of.toFixed(1)} MW won over` : ''}</span></div>`;
   return `<div class="fseat">${portrait(m.name)}<b class="nm">${esc(m.name)}</b><small>From ${esc(m.from)}, since ${START_YEAR + Math.floor(m.sinceHour / 8760)}</small>${gems(m.pips)}
     <div class="says"><q>${esc(m.says)}</q></div><div class="fbox"><h4>Every day</h4><b>${jobLine(d.role, m.pips)}</b>${row ? '' : `<span>Flexible agreements pay ${pct(FORCE_RULES.agreement[m.pips - 1])} more</span>`}</div>${lead}
@@ -35,8 +36,14 @@ export function forceSheet(g: DsoView, armed: string, townName: (id: string) => 
   const f = g.force; const ready = Object.fromEntries(g.research.runs.map((r) => [r.id, r.readyHour])); const n = Math.max(FORCE_RULES.desks + 1, f.desks);
   return `<h2>${icon('team')}Task force</h2>
     <div class="fbar"><span class="fdesks">${Array.from({ length: n }, (_, i) => `<i class="${i < f.taken ? 'on' : i < f.desks ? '' : 'shut'}"></i>`).join('')}</span><b>${f.taken} of ${f.desks} desks taken</b><span>${f.moreIn ? `A fourth desk opens when ${f.moreIn} more research project${f.moreIn === 1 ? ' is' : 's are'} in use.` : 'Room for one of each kind.'}</span><span class="fpay">Pay <b>${f.pay ? pay({ salary: f.pay } as ForceMember) : 'nothing yet'}</b></span></div>
-    <div class="fcols">${f.list.map((d) => `<section class="${d.member ? 'taken' : ''}"><header><span class="medal">${icon(FORCE[d.role].icon)}</span><b>${FORCE[d.role].label}</b></header><p class="about">${esc(FORCE[d.role].about)}</p>${d.member ? seated(d, d.member, armed, townName, when, ready, g.localOpen) : `<div class="foffers">${d.offers.map((m) => offer(d, m)).join('')}</div>`}</section>`).join('')}</div>
-    <div class="fine">Someone on the task force leads the research in their own row: it goes faster, and runs beside what consultants do. New people offer themselves every January.</div>`;
+    <div class="fcols">${f.list.map((d) => `<section class="${d.member ? 'taken' : ''}"><header><span class="medal">${icon(FORCE[d.role].icon)}</span><b>${FORCE[d.role].label}</b></header><p class="about">${esc(FORCE[d.role].about)}</p>${rowStrip(g, d)}${d.member ? seated(d, d.member, armed, townName, when, ready, g.localOpen) : `<div class="foffers">${d.offers.map((m) => offer(d, m)).join('')}</div>`}</section>`).join('')}</div>
+    <div class="fine">The three small icons are the research row each desk leads: those projects go faster, and run beside what consultants do. New people offer themselves every January.</div>`;
+}
+/** The research row a desk leads, as the three projects in it. */
+function rowStrip(g: DsoView, d: ForceDesk): string {
+  const row = FORCE[d.role].row; if (!row) return '<div class="frow none"><small>Leads no research, works in the towns</small></div>';
+  const ids = [row]; for (;;) { const next = g.research.items.find((x) => x.requires.includes(ids[ids.length - 1])); if (!next) break; ids.push(next.id); }
+  return `<button class="frow" data-do="research" title="${d.member ? 'Leads' : 'Would lead'} ${ids.map((id) => esc(GRID_TECH[id].name)).join(', ')}. Open research"><small>Leads</small>${ids.map((id) => { const x = g.research.items.find((y) => y.id === id)!; return `<span class="ri ${x.state}">${techIcon(id)}</span>`; }).join('<i></i>')}<em>${d.member ? `${leadShare(d.member.pips)} faster` : `up to ${leadShare(3)}`}</em></button>`;
 }
 /** The company pane's card: who sits at the desks. */
 export function forceTile(g: DsoView): string {
