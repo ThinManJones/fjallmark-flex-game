@@ -43,7 +43,7 @@ export function forceSheet(g: DsoView, armed: string, townName: (id: string) => 
 function rowStrip(g: DsoView, d: ForceDesk): string {
   const row = FORCE[d.role].row; if (!row) return '<div class="frow none"><small>Leads no research, works in the towns</small></div>';
   const ids = [row]; for (;;) { const next = g.research.items.find((x) => x.requires.includes(ids[ids.length - 1])); if (!next) break; ids.push(next.id); }
-  return `<button class="frow" data-do="research" title="${d.member ? 'Leads' : 'Would lead'} ${ids.map((id) => esc(GRID_TECH[id].name)).join(', ')}. Open research"><small>Leads</small>${ids.map((id) => { const x = g.research.items.find((y) => y.id === id)!; return `<span class="ri ${x.state}">${techIcon(id)}</span>`; }).join('<i></i>')}<em>${d.member ? `${leadShare(d.member.pips)} faster` : `up to ${leadShare(3)}`}</em></button>`;
+  return `<button class="frow" data-do="research" title="${d.member ? 'Leads' : 'Would lead'} ${ids.map((id) => esc(GRID_TECH[id].name)).join(', ')}"><small>Leads</small>${ids.map((id) => { const x = g.research.items.find((y) => y.id === id)!; return `<span class="ri ${x.state}">${techIcon(id)}</span>`; }).join('<i></i>')}<em>${d.member ? `${leadShare(d.member.pips)} faster` : `up to ${leadShare(3)}`}</em><u aria-hidden="true">›</u></button>`;
 }
 /** The company pane's card: who sits at the desks. */
 export function forceTile(g: DsoView): string {

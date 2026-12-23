@@ -114,7 +114,7 @@ export const leadShare = (pips: number): string => `${Math.round((1 - FORCE_RULE
 /** Who leads a row: the person on the task force, or the empty desk that would. */
 function leaderPlaque(s: Snapshot, y: number, first: string): string {
   const g = s.grid!; const d = g.force.list.find((x) => FORCE[x.role].row === first)!; const m = d.member; const role = FORCE[d.role];
-  const inside = m ? `<small>Leads this row</small>${portrait(m.name)}<b>${esc(m.name)}</b><span>${role.label}</span><em>${leadShare(m.pips)} faster</em>`
+  const inside = m ? `<small>Leads this row</small>${portrait(m.name)}<b>${esc(m.name)} <u aria-hidden="true">›</u></b><span>${role.label}</span><em>${leadShare(m.pips)} faster</em>`
     : `<small>Nobody leads it</small><span class="ico">${uiIcon(role.icon, 'hico')}</span><b>${role.label}</b><button data-force ${g.bankrupt ? 'disabled' : ''}>Hire</button>`;
   return `<div class="rowband${m ? ' led' : ''}" style="top:${y - 5}px;height:${GRID_CARD_H + 10}px"></div>
     <div class="leader${m ? ' led' : ''}" style="top:${y}px;width:${LEADER_W}px;height:${GRID_CARD_H}px" title="${m ? `${esc(m.name)} leads all three projects in this row: ${leadShare(m.pips)} faster, and beside what consultants do` : `A ${role.label.toLowerCase()} on your task force would lead this row ${leadShare(1)} to ${leadShare(3)} faster. Until then consultants do it, one project at a time`}">${inside}</div><i class="wire${m ? ' led' : ''}" style="left:${LEADER_W}px;top:${y + GRID_CARD_H / 2 - 1}px"></i>`;
