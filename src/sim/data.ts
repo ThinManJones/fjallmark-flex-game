@@ -1,6 +1,7 @@
 // World and balance data for the MVP region. Money is in kronor (kr).
 // Values marked WIKI are anchored in flex-wiki (flexnavet.se); the rest are design assumptions.
 
+import { loc } from '../i18n/i18n.ts';
 import type { DirectorPerk } from './dsoData.ts';
 export type AssetType = 'industry' | 'freezer' | 'genset' | 'heatpump' | 'ev' | 'battery';
 export const ASSET_TYPES: AssetType[] = ['industry', 'freezer', 'genset', 'heatpump', 'ev', 'battery'];
@@ -27,22 +28,22 @@ export interface AssetSpec {
 }
 
 export const ASSETS: Record<AssetType, AssetSpec> = {
-  industry: { label: 'Industrial load', mw: 5, firstYear: 2012, recruitCost: 400_000, share: 0.4, fastFactor: 0, fastFromYear: 9999, slow: true, tariffService: true, hours: 2, reliability: [0.85, 0.95], winterOnly: false },
-  freezer: { label: 'Freezer warehouse', mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
+  industry: { label: loc('Industrial load'), mw: 5, firstYear: 2012, recruitCost: 400_000, share: 0.4, fastFactor: 0, fastFromYear: 9999, slow: true, tariffService: true, hours: 2, reliability: [0.85, 0.95], winterOnly: false },
+  freezer: { label: loc('Freezer warehouse'), mw: 0.3, firstYear: 2012, recruitCost: 60_000, share: 0.35, fastFactor: 0.5, fastFromYear: 2017, slow: false, tariffService: true, hours: 1, reliability: [0.9, 0.97], winterOnly: false },
   // Hospitals, waterworks and phone exchanges own diesel sets that stand still all year. They run for hours and hit the evening peak whole,
   // but start too slowly for the frequency reserve, and somebody has to pay for the fuel (see FUEL_CRISIS).
-  genset: { label: 'Backup generator', mw: 0.5, firstYear: 2014, recruitCost: 110_000, share: 0.5, fastFactor: 0, fastFromYear: 9999, slow: false, tariffService: true, hours: 4, reliability: [0.94, 0.97], winterOnly: false, peakFit: 2.4 },
-  heatpump: { label: 'Heat pump cluster (100 homes)', mw: 0.2, firstYear: 2017, recruitCost: 100_000, share: 0.2, fastFactor: 0.3, fastFromYear: 2017, slow: false, tariffService: true, hours: 2, reliability: [0.93, 0.93], winterOnly: true, peakFit: 2.5 },
-  ev: { label: 'EV charger cluster (50 chargers)', mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.4, fastFromYear: 2019, slow: false, tariffService: true, hours: 2, reliability: [0.9, 0.9], winterOnly: false, peakFit: 2.2 },
-  battery: { label: 'Grid battery (owned), in 0.25 MW / 0.25 MWh modules', mw: 0.25, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
+  genset: { label: loc('Backup generator'), mw: 0.5, firstYear: 2014, recruitCost: 110_000, share: 0.5, fastFactor: 0, fastFromYear: 9999, slow: false, tariffService: true, hours: 4, reliability: [0.94, 0.97], winterOnly: false, peakFit: 2.4 },
+  heatpump: { label: loc('Heat pump cluster (100 homes)'), mw: 0.2, firstYear: 2017, recruitCost: 100_000, share: 0.2, fastFactor: 0.3, fastFromYear: 2017, slow: false, tariffService: true, hours: 2, reliability: [0.93, 0.93], winterOnly: true, peakFit: 2.5 },
+  ev: { label: loc('EV charger cluster (50 chargers)'), mw: 0.25, firstYear: 2019, recruitCost: 100_000, share: 0.2, fastFactor: 0.4, fastFromYear: 2019, slow: false, tariffService: true, hours: 2, reliability: [0.9, 0.9], winterOnly: false, peakFit: 2.2 },
+  battery: { label: loc('Grid battery (owned), in 0.25 MW / 0.25 MWh modules'), mw: 0.25, firstYear: 2014, recruitCost: 0, share: 1, fastFactor: 1, fastFromYear: 2017, slow: false, tariffService: false, hours: 1, reliability: [0.99, 0.99], winterOnly: false },
 };
 
 /** A group of sites (one town, one asset type) serves exactly one product at a time. */
 export type Product = 'tariff' | 'winter' | 'fast' | 'local' | 'conditional' | 'trade';
 export const PRODUCTS: Product[] = ['tariff', 'winter', 'fast', 'local', 'conditional', 'trade'];
 /** A label as it reads inside a sentence: lower case, with abbreviations kept. */
-export const inText = (label: string): string => label.toLowerCase().replace(/\bev\b/g, 'EV').replace(/\bfcr\b/g, 'FCR');
-export const PRODUCT_LABEL: Record<Product, string> = { tariff: 'Tariff savings', winter: 'Winter peak reserve', fast: 'Frequency reserve (FCR)', local: 'Local flexibility market', conditional: 'Conditional agreement', trade: 'Trading and balancing' };
+export const inText = (label: string): string => label.toLowerCase().replace(/\bev\b/g, 'EV').replace(/\bfcr\b/g, loc('FCR'));
+export const PRODUCT_LABEL: Record<Product, string> = { tariff: loc('Tariff savings'), winter: loc('Winter peak reserve'), fast: loc('Frequency reserve (FCR)'), local: loc('Local flexibility market'), conditional: loc('Conditional agreement'), trade: loc('Trading and balancing') };
 export type ResearchId = string;
 export interface ResearchSpec { name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; requires?: ResearchId[] }
 /** Latest result of one seasonal tender. bid is a fraction of the ceiling price. */
@@ -74,9 +75,9 @@ export const MODULE_MW = 0.25;
 export const MODULES_PER_MW = 4;
 /** Sizes a person can order: a small battery costs more per MW, a large one less. */
 export const BATTERY_SIZES = [
-  { id: 'small', label: 'Small', modules: 1, priceFactor: 1.25 },
-  { id: 'standard', label: 'Standard', modules: 4, priceFactor: 1 },
-  { id: 'large', label: 'Large', modules: 8, priceFactor: 0.92 },
+  { id: 'small', label: loc('Small'), modules: 1, priceFactor: 1.25 },
+  { id: 'standard', label: loc('Standard'), modules: 4, priceFactor: 1 },
+  { id: 'large', label: loc('Large'), modules: 8, priceFactor: 0.92 },
 ] as const;
 /** Price of one order of this many modules, kr (before any cable). */
 export const batteryOrderCost = (year: number, modules: number): number => modules * MODULE_MW * batteryCapex(year) * (modules >= 8 ? 0.92 : modules >= 4 ? 1 : 1.25);
@@ -92,9 +93,9 @@ export const FAST_RESERVE_OPENS = 2017;
 export type ReformId = 'fast' | 'local' | 'conditional';
 /** Market reforms. Each game draws the real date within spreadMonths of the base year; companies only ever see the nearest year. */
 export const REFORMS: Record<ReformId, { name: string; short: string; baseYear: number; opened: string }> = {
-  fast: { name: 'Frequency reserve opens to batteries and loads', short: 'the frequency reserve', baseYear: 2017, opened: 'Riksnätet opens the frequency containment reserve (FCR) to batteries, and to aggregated loads that pass prequalification.' },
-  local: { name: 'Local flexibility markets', short: 'local flexibility markets', baseYear: 2019, opened: 'Grid companies may now buy local flexibility where transformers run hot.' },
-  conditional: { name: 'Conditional connection agreements', short: 'conditional agreements', baseYear: 2022, opened: 'Grid companies may now sign conditional agreements (villkorade avtal) where transformers are strained: a fixed fee for accepting curtailment on their signal, and a smaller need to buy on the local market.' },
+  fast: { name: loc('Frequency reserve opens to batteries and loads'), short: loc('the frequency reserve'), baseYear: 2017, opened: loc('Riksnätet opens the frequency containment reserve (FCR) to batteries, and to aggregated loads that pass prequalification.') },
+  local: { name: loc('Local flexibility markets'), short: loc('local flexibility markets'), baseYear: 2019, opened: loc('Grid companies may now buy local flexibility where transformers run hot.') },
+  conditional: { name: loc('Conditional connection agreements'), short: loc('conditional agreements'), baseYear: 2022, opened: loc('Grid companies may now sign conditional agreements (villkorade avtal) where transformers are strained: a fixed fee for accepting curtailment on their signal, and a smaller need to buy on the local market.') },
 };
 /**
  * Conditional agreements (villkorade avtal, flexible connection agreements). WIKI: the customer pre-commits to curtailment on the grid company's
@@ -119,7 +120,7 @@ export const WINTER_RESERVE = { mwBought: 24, mwBoughtByZone: { FM3: 6, FM4: 18 
   /** No company may win more than this share of a zone's need: the system operator will not depend on one supplier. */
   maxShare: 0.6,
   /** Fjällkraft's reserve power plants offer the whole need in every tender. Their price drifts from year to year between these bounds (fractions of the ceiling) and is only known once the tender is held. */
-  incumbent: { id: 'incumbent', name: 'Fjällkraft reserve plants', start: 0.85, min: 0.62, max: 0.97, drift: 0.08 },
+  incumbent: { id: 'incumbent', name: loc('Fjällkraft reserve plants'), start: 0.85, min: 0.62, max: 0.97, drift: 0.08 },
   /** How far under last year's incumbent price a company should expect to bid to win. */
   expectedDiscount: 0.06 };
 /** Peak-tariff savings service, kr per MW per year gross. Assumption. */
@@ -132,9 +133,9 @@ export const SERVICE_COST: Record<AssetType, number> = { industry: 40_000, freez
 export const FUEL_CRISIS = 1.5;
 /** What the news says in January of the year a new kind of customer can be signed. */
 export const NEW_CUSTOMERS: Partial<Record<AssetType, string>> = {
-  genset: 'New customers: after a long autumn storm, hospitals, waterworks and phone exchanges may let their backup generators run for the grid as well. They sit idle all year and can cut a strained evening for hours, but they drink diesel.',
-  heatpump: 'New customers: heat pumps with a control box are now common enough that housing co-ops can be signed a hundred homes at a time.',
-  ev: 'New customers: charging depots and car parks with fifty chargers or more are open to being steered.',
+  genset: loc('New customers: after a long autumn storm, hospitals, waterworks and phone exchanges may let their backup generators run for the grid as well. They sit idle all year and can cut a strained evening for hours, but they drink diesel.'),
+  heatpump: loc('New customers: heat pumps with a control box are now common enough that housing co-ops can be signed a hundred homes at a time.'),
+  ev: loc('New customers: charging depots and car parks with fifty chargers or more are open to being steered.'),
 };
 /** Months from signature (or order) until the asset earns: installation, prequalification and testing; delivery and grid connection for batteries. */
 export const leadMonths = (asset: AssetType, year: number): number =>
@@ -157,9 +158,9 @@ export const LOCAL_MARKET = { opens: 2019, tariffKeep: 0.5, tariffKeepOptimizer:
  * further out the land is cheap, a cable must be laid and the grid company takes longer to connect it. */
 /** Battery plots per town: lease kr per MW and year, cable kr per MW, extra months, room in MW. */
 export const PLOTS = [
-  { name: 'Beside the substation', lease: 80_000, cable: 0, months: 0, cap: 2 },
-  { name: 'By the goods yard', lease: 40_000, cable: 150_000, months: 2, cap: 3 },
-  { name: 'Edge of the industrial area', lease: 15_000, cable: 400_000, months: 5, cap: 4 },
+  { name: loc('Beside the substation'), lease: 80_000, cable: 0, months: 0, cap: 2 },
+  { name: loc('By the goods yard'), lease: 40_000, cable: 150_000, months: 2, cap: 3 },
+  { name: loc('Edge of the industrial area'), lease: 15_000, cable: 400_000, months: 5, cap: 4 },
 ];
 /** The grid company's connection queue: behind a transformer that ran above strainedAbove it studies every connection first; goodwill shortens the wait. */
 export const PLOT_QUEUE = { strainedAbove: 0.95, strainedMonths: 3, goodwillCut: 0.5 };
@@ -172,10 +173,10 @@ export const CHURN = { basePerMonth: 0.004, perActivationHour: 0.0005 };
 export type MarketingKind = 'meeting' | 'sponsor' | 'partner' | 'doors';
 export const MARKETING_KINDS: MarketingKind[] = ['doors', 'meeting', 'sponsor', 'partner'];
 export const MARKETING: Record<MarketingKind, { label: string; lead: string; effect: string; cost: number; months: number; cooldownMonths: number; needsCustomers?: boolean }> = {
-  doors: { label: 'Door-to-door campaign', lead: 'Two weeks of knocking on factory gates and warehouse doors.', effect: 'Four more customer visits here this month, on top of what your team can manage.', cost: 100_000, months: 1, cooldownMonths: 6 },
-  meeting: { label: 'Town meeting and coffee', lead: 'An evening in the community hall: what flexibility is, and what it pays.', effect: 'For a year, rivals here tempt your customers about a third as often, and talking a wavering customer round works more often.', cost: 80_000, months: 12, cooldownMonths: 12, needsCustomers: true },
-  sponsor: { label: 'Sponsor the local club', lead: 'Your name on the ice-hockey shirts and the midsummer stage.', effect: 'For two years, signing fees here are 30% lower and fewer new customers fail their first test.', cost: 220_000, months: 24, cooldownMonths: 24 },
-  partner: { label: 'Joint study with the grid company', lead: 'Your analysts and theirs, one winter of data, one shared report.', effect: 'Goodwill with the grid company here rises by 35 points: peak-shaving income here goes up, fading as goodwill does.', cost: 300_000, months: 0, cooldownMonths: 12, needsCustomers: true },
+  doors: { label: loc('Door-to-door campaign'), lead: loc('Two weeks of knocking on factory gates and warehouse doors.'), effect: loc('Four more customer visits here this month, on top of what your team can manage.'), cost: 100_000, months: 1, cooldownMonths: 6 },
+  meeting: { label: loc('Town meeting and coffee'), lead: loc('An evening in the community hall: what flexibility is, and what it pays.'), effect: loc('For a year, rivals here tempt your customers about a third as often, and talking a wavering customer round works more often.'), cost: 80_000, months: 12, cooldownMonths: 12, needsCustomers: true },
+  sponsor: { label: loc('Sponsor the local club'), lead: loc('Your name on the ice-hockey shirts and the midsummer stage.'), effect: loc('For two years, signing fees here are 30% lower and fewer new customers fail their first test.'), cost: 220_000, months: 24, cooldownMonths: 24 },
+  partner: { label: loc('Joint study with the grid company'), lead: loc('Your analysts and theirs, one winter of data, one shared report.'), effect: loc('Goodwill with the grid company here rises by 35 points: peak-shaving income here goes up, fading as goodwill does.'), cost: 300_000, months: 0, cooldownMonths: 12, needsCustomers: true },
 };
 /** Fjällkraft's hydro dam. The spring melt sets how full the reservoir is for the year (0 dry, 1 brimming); Fjällkraft
  * bids high in the winter tender after a dry melt (the water is worth more held back) and low after a wet one.
@@ -253,7 +254,7 @@ export const TOWNS: TownSpec[] = [
 
 /** Map size in world units, and the transmission backbone drawn on it (flows on it are not simulated yet). */
 export const WORLD = { width: 1600, height: 1000, zoneBorderY: 410 };
-export const BACKBONE = { source: { id: 'TS', name: 'Fjällkraft hydro', x: 1120, y: 95 }, path: ['TS', 'H1', 'H2', 'H3'], limitsMw: [700, 560, 240] };
+export const BACKBONE = { source: { id: 'TS', name: loc('Fjällkraft hydro'), x: 1120, y: 95 }, path: ['TS', 'H1', 'H2', 'H3'], limitsMw: [700, 560, 240] };
 
 /**
  * The shape of the land the map painter follows. Distances are in world units; the standard map's values are below,
@@ -337,15 +338,15 @@ export const balancingKrPerMwYear = byYear({ 2019: 0, 2020: 150_000, 2022: 350_0
 // ---------- research ----------
 export const GENERAL_AVAILABILITY_YEARS = 5;
 export const RESEARCH: Record<ResearchId, ResearchSpec> = {
-  metering: { name: 'Hourly remote metering', description: 'Replace monthly manual readings with hourly remote meters at every customer.', effect: 'Customers deliver far more reliably when called, so fewer penalties.', cost: 400_000, months: 6, availableFrom: 2012 },
-  platform: { name: 'Control platform', description: 'One system to dispatch every site instead of phone calls and spreadsheets.', effect: 'Each employee can run twice as many sites and megawatts.', cost: 1_800_000, months: 9, availableFrom: 2014, requires: ['metering'] },
-  forecasting: { name: 'Baselines and forecasts', description: 'A baseline method the buyers have signed off, and a forecast of what each customer can deliver before it is promised. Halves shortfalls and customer fatigue, buyers can no longer dispute a season afterwards, and you can promise more from the same sites.', effect: 'Halves missed deliveries, ends clawbacks, and buyers pay 5% more.', cost: 700_000, months: 6, availableFrom: 2015, requires: ['metering'] },
-  fastPrequal: { name: 'Frequency prequalification', description: 'Sub-second control and the test regime Riksnätet demands of aggregated loads. Batteries never need this.', effect: 'Freezers, heat pumps and EV chargers may join the frequency reserve (FCR).', cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
-  onboarding: { name: 'Digital onboarding', description: 'Standard hardware kits and remote commissioning for new customers. Tests fail half as often.', effect: 'New customers cost 25% less to sign, and are installed 40% sooner.', cost: 500_000, months: 5, availableFrom: 2017, requires: ['metering'] },
-  optimizer: { name: 'Portfolio optimiser', description: 'Watches prices and tenders, moves each group of sites to the product that pays best every month, and stacks tariff savings on top of a reserve or a local market. Switch the autopilot on or off in Markets.', effect: 'Moves groups for you, and sites in a reserve or local market keep half their tariff savings.', cost: 1_200_000, months: 8, availableFrom: 2018, requires: ['forecasting'] },
-  trading: { name: 'Automated balancing', description: 'Algorithms that trade batteries against hourly prices and sell short bursts from every other site as balancing energy, whatever product it is in.', effect: 'Batteries trade 2.5 times better, and all other sites sell balancing energy on the side.', cost: 1_500_000, months: 7, availableFrom: 2020, requires: ['optimizer'] },
-  cloud: { name: 'Cloud connections', description: 'Heat pumps and chargers join through their makers\' own cloud services, with no box to install and no service visits.', effect: 'Heat pumps and EV chargers cost half as much to sign, and nothing to run.', cost: 500_000, months: 6, availableFrom: 2020, requires: ['onboarding'] },
-  twoWay: { name: 'Two-way control', description: 'Riksnätet starts to buy the reserve in both directions. Sites that can also use more power when the grid has too much are paid twice for the same hour.', effect: 'Everything you have in the frequency reserve earns 20% more.', cost: 1_200_000, months: 8, availableFrom: 2021, requires: ['fastPrequal'] },
+  metering: { name: loc('Hourly remote metering'), description: loc('Replace monthly manual readings with hourly remote meters at every customer.'), effect: loc('Customers deliver far more reliably when called, so fewer penalties.'), cost: 400_000, months: 6, availableFrom: 2012 },
+  platform: { name: loc('Control platform'), description: loc('One system to dispatch every site instead of phone calls and spreadsheets.'), effect: loc('Each employee can run twice as many sites and megawatts.'), cost: 1_800_000, months: 9, availableFrom: 2014, requires: ['metering'] },
+  forecasting: { name: loc('Baselines and forecasts'), description: loc('A baseline method the buyers have signed off, and a forecast of what each customer can deliver before it is promised. Halves shortfalls and customer fatigue, buyers can no longer dispute a season afterwards, and you can promise more from the same sites.'), effect: loc('Halves missed deliveries, ends clawbacks, and buyers pay 5% more.'), cost: 700_000, months: 6, availableFrom: 2015, requires: ['metering'] },
+  fastPrequal: { name: loc('Frequency prequalification'), description: loc('Sub-second control and the test regime Riksnätet demands of aggregated loads. Batteries never need this.'), effect: loc('Freezers, heat pumps and EV chargers may join the frequency reserve (FCR).'), cost: 1_800_000, months: 8, availableFrom: 2016, requires: ['platform'] },
+  onboarding: { name: loc('Digital onboarding'), description: loc('Standard hardware kits and remote commissioning for new customers. Tests fail half as often.'), effect: loc('New customers cost 25% less to sign, and are installed 40% sooner.'), cost: 500_000, months: 5, availableFrom: 2017, requires: ['metering'] },
+  optimizer: { name: loc('Portfolio optimiser'), description: loc('Watches prices and tenders, moves each group of sites to the product that pays best every month, and stacks tariff savings on top of a reserve or a local market. Switch the autopilot on or off in Markets.'), effect: loc('Moves groups for you, and sites in a reserve or local market keep half their tariff savings.'), cost: 1_200_000, months: 8, availableFrom: 2018, requires: ['forecasting'] },
+  trading: { name: loc('Automated balancing'), description: loc('Algorithms that trade batteries against hourly prices and sell short bursts from every other site as balancing energy, whatever product it is in.'), effect: loc('Batteries trade 2.5 times better, and all other sites sell balancing energy on the side.'), cost: 1_500_000, months: 7, availableFrom: 2020, requires: ['optimizer'] },
+  cloud: { name: loc('Cloud connections'), description: loc('Heat pumps and chargers join through their makers\' own cloud services, with no box to install and no service visits.'), effect: loc('Heat pumps and EV chargers cost half as much to sign, and nothing to run.'), cost: 500_000, months: 6, availableFrom: 2020, requires: ['onboarding'] },
+  twoWay: { name: loc('Two-way control'), description: loc('Riksnätet starts to buy the reserve in both directions. Sites that can also use more power when the grid has too much are paid twice for the same hour.'), effect: loc('Everything you have in the frequency reserve earns 20% more.'), cost: 1_200_000, months: 8, availableFrom: 2021, requires: ['fastPrequal'] },
 };
 /** Automated balancing: what a load earns on the side, as a share of the balancing price a battery gets. */
 export const BALANCING_SIDE = 0.1;
@@ -361,9 +362,9 @@ export const TWO_WAY = 1.2;
 export const MERGED_TECH: Record<string, ResearchId> = { baseline: 'forecasting', autopilot: 'optimizer' };
 /** The lab's three chains, top to bottom as the research window shows them. Remote metering, in the middle one, starts all three. A specialist of the row's role leads its projects. */
 export const LAB_ROWS: { name: string; role: Role; techs: ResearchId[] }[] = [
-  { name: 'Control', role: 'operator', techs: ['platform', 'fastPrequal', 'twoWay'] },
-  { name: 'Customers', role: 'sales', techs: ['metering', 'onboarding', 'cloud'] },
-  { name: 'Trading', role: 'analyst', techs: ['forecasting', 'optimizer', 'trading'] },
+  { name: loc('Control'), role: 'operator', techs: ['platform', 'fastPrequal', 'twoWay'] },
+  { name: loc('Customers'), role: 'sales', techs: ['metering', 'onboarding', 'cloud'] },
+  { name: loc('Trading'), role: 'analyst', techs: ['forecasting', 'optimizer', 'trading'] },
 ];
 /** Share of the usual months a project takes when the row has a leader. */
 export const LAB_LEAD: Record<Level, number> = { junior: 0.8, senior: 0.65 };
@@ -392,30 +393,30 @@ export interface FaultSpec { key: string; assets: AssetType[]; fromYear?: number
   /** A third, uncertain way out. */ third?: { label: string; detail: string; needs?: ResearchId; chance: number; okDays: number; failDays: number } }
 const SITES: AssetType[] = [...SITE_TYPES];
 export const FAULTS: FaultSpec[] = [
-  { key: 'link', assets: SITES, hit: 'half', title: 'Control link down in {town}', text: 'The control link to {what} in {town} has failed. {mw} MW earns nothing until it works again.',
-    waitLabel: 'Wait for the service round', waitDays: 24, fixLabel: 'Send a technician now', fixDays: 2, cost: 7_000,
-    third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.7, okDays: 0, failDays: 7 } },
-  { key: 'storm', assets: SITES, hit: 'all', title: 'Storm damage around {town}', text: 'A storm has brought down lines around {town}. {what} {are} without power or contact, and {mw} MW is out.',
-    waitLabel: 'Wait for the grid company to restore power', waitDays: 6, fixLabel: 'Rent mobile links and generators', fixDays: 1, cost: 9_000 },
-  { key: 'modem', assets: ['freezer', 'genset', 'heatpump', 'ev'], fromYear: 2018, hit: 'all', title: 'Old mobile network switched off', text: 'The mobile operator has shut down its old network, and the modems at {what} in {town} have lost contact. {mw} MW is out.',
-    waitLabel: "Wait for the supplier's free replacement", waitDays: 35, fixLabel: 'Buy new modems today', fixDays: 4, cost: 9_000 },
-  { key: 'firmware', assets: ['heatpump', 'ev'], fromYear: 2017, hit: 'all', title: 'Firmware update breaks control in {town}', text: 'The manufacturer pushed a firmware update overnight and {what} in {town} no longer answer your signals. {mw} MW is out.',
-    waitLabel: "Wait for the manufacturer's patch", waitDays: 18, fixLabel: 'Pay an integrator for a workaround', fixDays: 3, cost: 12_000,
-    third: { label: 'Roll back the update remotely', detail: 'Free with your control platform.', needs: 'platform', chance: 0.6, okDays: 0, failDays: 10 } },
-  { key: 'compressor', assets: ['freezer'], hit: 'one', title: 'Compressor breakdown in {town}', text: 'A compressor has failed at a freezer warehouse in {town}. The owner will not let it flex until the cold chain is safe again. {mw} MW is out.',
-    waitLabel: 'Let the owner repair it', waitDays: 30, fixLabel: 'Share the repair bill to speed it up', fixDays: 5, cost: 15_000 },
-  { key: 'rebuild', assets: ['industry'], hit: 'one', title: 'Production line rebuild in {town}', text: 'A plant in {town} is rebuilding a production line and says it cannot shed load during the works. {mw} MW is out.',
-    waitLabel: 'Accept the pause', waitDays: 45, fixLabel: 'Pay for a bypass so another line can flex', fixDays: 7, cost: 40_000,
-    third: { label: 'Negotiate a shorter pause', detail: 'Costs nothing but a favour.', chance: 0.5, okDays: 15, failDays: 45 } },
-  { key: 'staff', assets: ['industry', 'freezer'], hit: 'one', title: 'New shift manager in {town} refuses calls', text: 'A new shift manager at a customer in {town} hangs up on dispatch: nobody told them about the contract. {mw} MW does not respond.',
-    waitLabel: 'Send the paperwork again', waitDays: 14, fixLabel: 'Visit and train the shift', fixDays: 2, cost: 8_000 },
-  { key: 'inverter', assets: ['battery'], hit: 'one', title: 'Inverter fault in {town}', text: 'The inverter of your grid battery in {town} has failed. {mw} MW earns nothing until it is replaced.',
-    waitLabel: 'Wait for the warranty repair', waitDays: 24, fixLabel: 'Fly in a spare inverter', fixDays: 2, cost: 60_000 },
-  { key: 'cooling', assets: ['battery'], hit: 'one', title: 'Battery overheating in {town}', text: 'The battery container in {town} overheated. The fire inspector has shut it until the cooling is approved. {mw} MW is out.',
-    waitLabel: 'Wait for an inspection slot', waitDays: 40, fixLabel: 'Upgrade the cooling and pay for a priority inspection', fixDays: 6, cost: 90_000 },
-  { key: 'relay', assets: ['battery'], hit: 'one', title: 'Battery disconnected in {town}', text: 'A protection relay tripped and cut your battery in {town} off from the grid. {mw} MW is out.',
-    waitLabel: "Wait for the grid company's technician", waitDays: 9, fixLabel: 'Pay the call-out fee', fixDays: 1, cost: 12_000,
-    third: { label: 'Try a remote reset', detail: 'Free with your control platform.', needs: 'platform', chance: 0.8, okDays: 0, failDays: 9 } },
+  { key: 'link', assets: SITES, hit: 'half', title: loc('Control link down in {town}'), text: loc('The control link to {what} in {town} has failed. {mw} MW earns nothing until it works again.'),
+    waitLabel: loc('Wait for the service round'), waitDays: 24, fixLabel: loc('Send a technician now'), fixDays: 2, cost: 7_000,
+    third: { label: loc('Try a remote reset'), detail: loc('Free with your control platform.'), needs: 'platform', chance: 0.7, okDays: 0, failDays: 7 } },
+  { key: 'storm', assets: SITES, hit: 'all', title: loc('Storm damage around {town}'), text: loc('A storm has brought down lines around {town}. {what} {are} without power or contact, and {mw} MW is out.'),
+    waitLabel: loc('Wait for the grid company to restore power'), waitDays: 6, fixLabel: loc('Rent mobile links and generators'), fixDays: 1, cost: 9_000 },
+  { key: 'modem', assets: ['freezer', 'genset', 'heatpump', 'ev'], fromYear: 2018, hit: 'all', title: loc('Old mobile network switched off'), text: loc('The mobile operator has shut down its old network, and the modems at {what} in {town} have lost contact. {mw} MW is out.'),
+    waitLabel: loc("Wait for the supplier's free replacement"), waitDays: 35, fixLabel: loc('Buy new modems today'), fixDays: 4, cost: 9_000 },
+  { key: 'firmware', assets: ['heatpump', 'ev'], fromYear: 2017, hit: 'all', title: loc('Firmware update breaks control in {town}'), text: loc('The manufacturer pushed a firmware update overnight and {what} in {town} no longer answer your signals. {mw} MW is out.'),
+    waitLabel: loc("Wait for the manufacturer's patch"), waitDays: 18, fixLabel: loc('Pay an integrator for a workaround'), fixDays: 3, cost: 12_000,
+    third: { label: loc('Roll back the update remotely'), detail: loc('Free with your control platform.'), needs: 'platform', chance: 0.6, okDays: 0, failDays: 10 } },
+  { key: 'compressor', assets: ['freezer'], hit: 'one', title: loc('Compressor breakdown in {town}'), text: loc('A compressor has failed at a freezer warehouse in {town}. The owner will not let it flex until the cold chain is safe again. {mw} MW is out.'),
+    waitLabel: loc('Let the owner repair it'), waitDays: 30, fixLabel: loc('Share the repair bill to speed it up'), fixDays: 5, cost: 15_000 },
+  { key: 'rebuild', assets: ['industry'], hit: 'one', title: loc('Production line rebuild in {town}'), text: loc('A plant in {town} is rebuilding a production line and says it cannot shed load during the works. {mw} MW is out.'),
+    waitLabel: loc('Accept the pause'), waitDays: 45, fixLabel: loc('Pay for a bypass so another line can flex'), fixDays: 7, cost: 40_000,
+    third: { label: loc('Negotiate a shorter pause'), detail: loc('Costs nothing but a favour.'), chance: 0.5, okDays: 15, failDays: 45 } },
+  { key: 'staff', assets: ['industry', 'freezer'], hit: 'one', title: loc('New shift manager in {town} refuses calls'), text: loc('A new shift manager at a customer in {town} hangs up on dispatch: nobody told them about the contract. {mw} MW does not respond.'),
+    waitLabel: loc('Send the paperwork again'), waitDays: 14, fixLabel: loc('Visit and train the shift'), fixDays: 2, cost: 8_000 },
+  { key: 'inverter', assets: ['battery'], hit: 'one', title: loc('Inverter fault in {town}'), text: loc('The inverter of your grid battery in {town} has failed. {mw} MW earns nothing until it is replaced.'),
+    waitLabel: loc('Wait for the warranty repair'), waitDays: 24, fixLabel: loc('Fly in a spare inverter'), fixDays: 2, cost: 60_000 },
+  { key: 'cooling', assets: ['battery'], hit: 'one', title: loc('Battery overheating in {town}'), text: loc('The battery container in {town} overheated. The fire inspector has shut it until the cooling is approved. {mw} MW is out.'),
+    waitLabel: loc('Wait for an inspection slot'), waitDays: 40, fixLabel: loc('Upgrade the cooling and pay for a priority inspection'), fixDays: 6, cost: 90_000 },
+  { key: 'relay', assets: ['battery'], hit: 'one', title: loc('Battery disconnected in {town}'), text: loc('A protection relay tripped and cut your battery in {town} off from the grid. {mw} MW is out.'),
+    waitLabel: loc("Wait for the grid company's technician"), waitDays: 9, fixLabel: loc('Pay the call-out fee'), fixDays: 1, cost: 12_000,
+    third: { label: loc('Try a remote reset'), detail: loc('Free with your control platform.'), needs: 'platform', chance: 0.8, okDays: 0, failDays: 9 } },
 ];
 /** Buying a rival, and rivals bidding for a company that is deep in bank credit. */
 /** Reward for a hand-run company that holds every technology: a one-off grant, and a lasting lift on market income. */
@@ -434,7 +435,7 @@ export const TAKEOVER = {
 };
 /** Without agreed baselines (Baselines and forecasts), a buyer may dispute a season's deliveries afterwards and take back part of what it paid for that season. */
 export const CLAWBACK = { chance: 0.4, share: [0.1, 0.3] as [number, number], minKr: 15_000,
-  reasons: ['the meters could not tell the response from the ordinary swings in load', 'the baseline was set from too few days', 'the rebound after each activation was counted against the delivery', 'two sites behind one meter were paid as if each had delivered'] };
+  reasons: [loc('the meters could not tell the response from the ordinary swings in load'), loc('the baseline was set from too few days'), loc('the rebound after each activation was counted against the delivery'), loc('two sites behind one meter were paid as if each had delivered')] };
 /** How much milder a delivery audit is for a company with agreed baselines. */
 export const AUDIT_WITH_BASELINE = { costFactor: 0.35, luck: 0.85, outFactor: 0.33 };
 export type IncidentKind = 'cold' | 'fault' | 'request' | 'dilemma' | 'bid' | 'raise' | 'chance' | 'qual' | 'venture';
@@ -456,34 +457,34 @@ export interface Effect { costMonths?: number; floor?: number; /** Customers of 
 export interface DilemmaSpec { key: string; /** The option taken at the deadline, when it is not the first: the one that costs time, never a customer. */ safe?: string; who?: Speaker; quote?: string; /** A team role that lifts the odds of every gamble in it by this much. */ helper?: { role: Role; p: number }; /** The group it strikes: the largest of these asset types, or the whole company. */ target: AssetType[] | 'company'; title: string; text: string;
   options: { key: string; label: string; lead: string; effect: Effect }[] }
 export const DILEMMAS: DilemmaSpec[] = [
-  { key: 'share', safe: 'pause', who: { icon: 'industry', label: 'A plant owner in {town}' }, quote: 'You earn more from my furnaces than I do. That changes, or the phone stays on the hook.', helper: { role: 'bizdev', p: 0.2 }, target: ['industry'], title: 'A plant in {town} wants a bigger share', text: 'The owner of an industrial customer in {town} has seen what flexibility pays and wants a larger cut, or the plant stops taking your calls.', options: [
-    { key: 'refuse', label: 'Refuse and hope they stay', lead: 'They may be bluffing.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { loseSites: 1 } } } },
-    { key: 'pay', label: 'Pay a one-off bonus', lead: 'They stay.', effect: { costMonths: 1.2, floor: 120_000 } },
-    { key: 'pause', label: 'Offer two months without calls', lead: 'They stay, but earn you nothing meanwhile.', effect: { outDays: 60, outCount: 1 } } ] },
-  { key: 'audit', safe: 'suspend', who: { icon: 'gavel', label: 'The grid company auditor' }, quote: 'Your invoices say one thing and our meters another.', helper: { role: 'analyst', p: 0.2 }, target: ['industry', 'freezer', 'heatpump', 'ev'], title: 'Delivery audit in {town}', text: 'The grid company has audited {what} in {town} and claims you were paid for megawatts that never showed up.', options: [
-    { key: 'contest', label: 'Contest the claim', lead: 'Your meter data might hold up.', effect: { chance: { p: 0.4, lucky: {}, unlucky: { costMonths: 2.4, floor: 200_000 } } } },
-    { key: 'pay', label: 'Pay the claim', lead: 'The matter is closed.', effect: { costMonths: 1.2, floor: 100_000 } },
-    { key: 'suspend', label: 'Accept a suspension instead', lead: 'No money changes hands.', effect: { outDays: 45 } } ] },
-  { key: 'cyber', safe: 'shutdown', who: { icon: 'wrench', label: 'Your duty engineer' }, quote: 'The login came from an address none of us know. At three in the morning.', helper: { role: 'operator', p: 0.2 }, target: 'company', title: 'Intruder in the dispatch system', text: 'Someone has been inside your dispatch system. Nothing has been switched yet, but nobody can say what they left behind.', options: [
-    { key: 'carry', label: 'Carry on and watch the logs', lead: 'It may have been nothing.', effect: { chance: { p: 0.45, lucky: {}, unlucky: { costMonths: 2, floor: 200_000, loseSites: 2 } } } },
-    { key: 'shutdown', label: 'Shut everything down and rebuild', lead: 'Safe, and slow.', effect: { allOutDays: 14 } },
-    { key: 'consultants', label: 'Fly in security consultants', lead: 'Cleaned up over a weekend.', effect: { costMonths: 1.5, floor: 150_000 } } ] },
-  { key: 'engineer', safe: 'promise', who: { icon: 'team', label: 'Your lead engineer' }, quote: 'It is a good offer. I wanted you to hear it from me.', target: 'company', title: 'Your lead engineer has an offer', text: '{rival} has offered your lead engineer a job. Several customers deal with nobody else.', options: [
-    { key: 'letgo', label: 'Wish them well', lead: 'The customers they looked after follow them out.', effect: { staffLost: 1, loseSites: 2 } },
-    { key: 'counter', label: 'Make a counter-offer', lead: 'They stay.', effect: { costMonths: 1, floor: 100_000 } },
-    { key: 'promise', label: 'Promise a stake in the company later', lead: 'Words are cheap, and sometimes they work.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { staffLost: 1, loseSites: 2, fatigue: 10 } } } } ] },
-  { key: 'supplier', who: { icon: 'gavel', label: 'A certification inspector' }, quote: 'Half of these would not pass today. I am sorry.', helper: { role: 'operator', p: 0.2 }, target: ['freezer', 'heatpump', 'ev', 'industry'], title: 'Control box maker bankrupt', text: 'The maker of the control boxes at {what} in {town} has gone bankrupt, and half the boxes fail the new certification.', options: [
-    { key: 'limp', label: 'Run with what still passes', lead: 'The rest wait for a new supplier.', effect: { outDays: 60, outShare: 0.5 } },
-    { key: 'replace', label: 'Replace every box now', lead: 'New hardware within the week.', effect: { costMonths: 1.5, floor: 120_000 } },
-    { key: 'used', label: 'Buy second-hand boxes', lead: 'Cheaper, if they pass.', effect: { costMonths: 0.5, floor: 40_000, chance: { p: 0.6, lucky: {}, unlucky: { outDays: 60, outShare: 0.5 } } } } ] },
-  { key: 'union', safe: 'renegotiate', who: { icon: 'team', label: 'The union representative' }, quote: 'Nobody asked the night shift.', target: ['industry', 'freezer'], title: 'Union objects in {town}', text: 'The union at one of your customers in {town} objects to night-time activations and threatens to stop the contract.', options: [
-    { key: 'refuse', label: 'Hold to the contract', lead: 'The customer sides with its staff.', effect: { loseSites: 1 } },
-    { key: 'compensate', label: 'Pay shift compensation', lead: 'Everyone keeps working.', effect: { costMonths: 0.8, floor: 80_000 } },
-    { key: 'renegotiate', label: 'Stop calls while you renegotiate', lead: 'It takes a month and a half.', effect: { outDays: 45, outCount: 1 } } ] },
-  { key: 'rules', who: { icon: 'policy', label: 'Your lawyer' }, quote: 'Every contract. Yes, every single one.', helper: { role: 'bizdev', p: 0.2 }, target: 'company', title: 'New data protection rules', text: 'New rules on metering data come into force: every customer contract must be signed again before you may control the site.', options: [
-    { key: 'slow', label: 'Re-sign them yourselves', lead: 'Nothing runs until the paperwork is done.', effect: { allOutDays: 10 } },
-    { key: 'lawyers', label: 'Hire a law firm to do it in days', lead: 'No interruption.', effect: { costMonths: 1.2, floor: 120_000 } },
-    { key: 'ignore', label: 'Carry on and sign as contracts come up', lead: 'The regulator may not look.', effect: { chance: { p: 0.5, lucky: {}, unlucky: { costMonths: 2.5, floor: 250_000 } } } } ] },
+  { key: 'share', safe: 'pause', who: { icon: 'industry', label: loc('A plant owner in {town}') }, quote: loc('You earn more from my furnaces than I do. That changes, or the phone stays on the hook.'), helper: { role: 'bizdev', p: 0.2 }, target: ['industry'], title: loc('A plant in {town} wants a bigger share'), text: loc('The owner of an industrial customer in {town} has seen what flexibility pays and wants a larger cut, or the plant stops taking your calls.'), options: [
+    { key: 'refuse', label: loc('Refuse and hope they stay'), lead: loc('They may be bluffing.'), effect: { chance: { p: 0.5, lucky: {}, unlucky: { loseSites: 1 } } } },
+    { key: 'pay', label: loc('Pay a one-off bonus'), lead: loc('They stay.'), effect: { costMonths: 1.2, floor: 120_000 } },
+    { key: 'pause', label: loc('Offer two months without calls'), lead: loc('They stay, but earn you nothing meanwhile.'), effect: { outDays: 60, outCount: 1 } } ] },
+  { key: 'audit', safe: 'suspend', who: { icon: 'gavel', label: loc('The grid company auditor') }, quote: loc('Your invoices say one thing and our meters another.'), helper: { role: 'analyst', p: 0.2 }, target: ['industry', 'freezer', 'heatpump', 'ev'], title: loc('Delivery audit in {town}'), text: loc('The grid company has audited {what} in {town} and claims you were paid for megawatts that never showed up.'), options: [
+    { key: 'contest', label: loc('Contest the claim'), lead: loc('Your meter data might hold up.'), effect: { chance: { p: 0.4, lucky: {}, unlucky: { costMonths: 2.4, floor: 200_000 } } } },
+    { key: 'pay', label: loc('Pay the claim'), lead: loc('The matter is closed.'), effect: { costMonths: 1.2, floor: 100_000 } },
+    { key: 'suspend', label: loc('Accept a suspension instead'), lead: loc('No money changes hands.'), effect: { outDays: 45 } } ] },
+  { key: 'cyber', safe: 'shutdown', who: { icon: 'wrench', label: loc('Your duty engineer') }, quote: loc('The login came from an address none of us know. At three in the morning.'), helper: { role: 'operator', p: 0.2 }, target: 'company', title: loc('Intruder in the dispatch system'), text: loc('Someone has been inside your dispatch system. Nothing has been switched yet, but nobody can say what they left behind.'), options: [
+    { key: 'carry', label: loc('Carry on and watch the logs'), lead: loc('It may have been nothing.'), effect: { chance: { p: 0.45, lucky: {}, unlucky: { costMonths: 2, floor: 200_000, loseSites: 2 } } } },
+    { key: 'shutdown', label: loc('Shut everything down and rebuild'), lead: loc('Safe, and slow.'), effect: { allOutDays: 14 } },
+    { key: 'consultants', label: loc('Fly in security consultants'), lead: loc('Cleaned up over a weekend.'), effect: { costMonths: 1.5, floor: 150_000 } } ] },
+  { key: 'engineer', safe: 'promise', who: { icon: 'team', label: loc('Your lead engineer') }, quote: loc('It is a good offer. I wanted you to hear it from me.'), target: 'company', title: loc('Your lead engineer has an offer'), text: loc('{rival} has offered your lead engineer a job. Several customers deal with nobody else.'), options: [
+    { key: 'letgo', label: loc('Wish them well'), lead: loc('The customers they looked after follow them out.'), effect: { staffLost: 1, loseSites: 2 } },
+    { key: 'counter', label: loc('Make a counter-offer'), lead: loc('They stay.'), effect: { costMonths: 1, floor: 100_000 } },
+    { key: 'promise', label: loc('Promise a stake in the company later'), lead: loc('Words are cheap, and sometimes they work.'), effect: { chance: { p: 0.5, lucky: {}, unlucky: { staffLost: 1, loseSites: 2, fatigue: 10 } } } } ] },
+  { key: 'supplier', who: { icon: 'gavel', label: loc('A certification inspector') }, quote: loc('Half of these would not pass today. I am sorry.'), helper: { role: 'operator', p: 0.2 }, target: ['freezer', 'heatpump', 'ev', 'industry'], title: loc('Control box maker bankrupt'), text: loc('The maker of the control boxes at {what} in {town} has gone bankrupt, and half the boxes fail the new certification.'), options: [
+    { key: 'limp', label: loc('Run with what still passes'), lead: loc('The rest wait for a new supplier.'), effect: { outDays: 60, outShare: 0.5 } },
+    { key: 'replace', label: loc('Replace every box now'), lead: loc('New hardware within the week.'), effect: { costMonths: 1.5, floor: 120_000 } },
+    { key: 'used', label: loc('Buy second-hand boxes'), lead: loc('Cheaper, if they pass.'), effect: { costMonths: 0.5, floor: 40_000, chance: { p: 0.6, lucky: {}, unlucky: { outDays: 60, outShare: 0.5 } } } } ] },
+  { key: 'union', safe: 'renegotiate', who: { icon: 'team', label: loc('The union representative') }, quote: loc('Nobody asked the night shift.'), target: ['industry', 'freezer'], title: loc('Union objects in {town}'), text: loc('The union at one of your customers in {town} objects to night-time activations and threatens to stop the contract.'), options: [
+    { key: 'refuse', label: loc('Hold to the contract'), lead: loc('The customer sides with its staff.'), effect: { loseSites: 1 } },
+    { key: 'compensate', label: loc('Pay shift compensation'), lead: loc('Everyone keeps working.'), effect: { costMonths: 0.8, floor: 80_000 } },
+    { key: 'renegotiate', label: loc('Stop calls while you renegotiate'), lead: loc('It takes a month and a half.'), effect: { outDays: 45, outCount: 1 } } ] },
+  { key: 'rules', who: { icon: 'policy', label: loc('Your lawyer') }, quote: loc('Every contract. Yes, every single one.'), helper: { role: 'bizdev', p: 0.2 }, target: 'company', title: loc('New data protection rules'), text: loc('New rules on metering data come into force: every customer contract must be signed again before you may control the site.'), options: [
+    { key: 'slow', label: loc('Re-sign them yourselves'), lead: loc('Nothing runs until the paperwork is done.'), effect: { allOutDays: 10 } },
+    { key: 'lawyers', label: loc('Hire a law firm to do it in days'), lead: loc('No interruption.'), effect: { costMonths: 1.2, floor: 120_000 } },
+    { key: 'ignore', label: loc('Carry on and sign as contracts come up'), lead: loc('The regulator may not look.'), effect: { chance: { p: 0.5, lucky: {}, unlucky: { costMonths: 2.5, floor: 250_000 } } } } ] },
 ];
 
 /** The team. Founders and all-rounders are counted in Company.staff; specialists are listed one by one. Only a company run by a person hires specialists. */
@@ -492,17 +493,17 @@ export type Level = 'junior' | 'senior';
 export type Trait = 'loyal' | 'ambitious' | 'steady';
 export interface RoleSpec { label: string; icon: string; blurb: string; salary: number; /** Portfolio an employee can look after, in all-rounders. */ ops: [number, number]; /** Contracts signed per month. */ signs: [number, number]; /** Extra income from tenders, reserves and trading. */ market: [number, number]; /** Cut in signing fees and lobbying. */ fees: [number, number]; /** Cut in the price and the months of research projects. */ research?: [number, number] }
 export const ROLES: Record<Role, RoleSpec> = {
-  operator: { label: 'Operations engineer', icon: 'wrench', blurb: 'Keeps sites delivering. Runs far more portfolio than an all-rounder and can repair faults with your own crew.', salary: 600_000, ops: [1.5, 2.5], signs: [0, 0], market: [0, 0], fees: [0, 0] },
-  sales: { label: 'Sales person', icon: 'handshake', blurb: 'Closes deals. Each makes their own visits and lifts the chance of a yes; skill varies, and grows with every signature.', salary: 480_000, ops: [0, 0], signs: [3, 4], market: [0, 0], fees: [0, 0] },
-  analyst: { label: 'Market expert', icon: 'chart', blurb: 'Reads prices and tenders. Lifts income from the winter reserve, frequency reserve, local markets and trading.', salary: 560_000, ops: [0, 0], signs: [0, 0], market: [0.15, 0.25], fees: [0, 0] },
-  bizdev: { label: 'Business developer', icon: 'briefcase', blurb: 'Builds partnerships. Cuts signing fees and the cost of lobbying, and opens doors with grid companies.', salary: 560_000, ops: [0, 0], signs: [1, 1], market: [0, 0], fees: [0.15, 0.25] },
-  researcher: { label: 'Research engineer', icon: 'research', blurb: 'Runs your research lab: two projects at once, each technology a year before it is released, and a cut in price and months.', salary: 540_000, ops: [0, 0], signs: [0, 0], market: [0, 0], fees: [0, 0], research: [0.2, 0.3] },
+  operator: { label: loc('Operations engineer'), icon: 'wrench', blurb: loc('Keeps sites delivering. Runs far more portfolio than an all-rounder and can repair faults with your own crew.'), salary: 600_000, ops: [1.5, 2.5], signs: [0, 0], market: [0, 0], fees: [0, 0] },
+  sales: { label: loc('Sales person'), icon: 'handshake', blurb: loc('Closes deals. Each makes their own visits and lifts the chance of a yes; skill varies, and grows with every signature.'), salary: 480_000, ops: [0, 0], signs: [3, 4], market: [0, 0], fees: [0, 0] },
+  analyst: { label: loc('Market expert'), icon: 'chart', blurb: loc('Reads prices and tenders. Lifts income from the winter reserve, frequency reserve, local markets and trading.'), salary: 560_000, ops: [0, 0], signs: [0, 0], market: [0.15, 0.25], fees: [0, 0] },
+  bizdev: { label: loc('Business developer'), icon: 'briefcase', blurb: loc('Builds partnerships. Cuts signing fees and the cost of lobbying, and opens doors with grid companies.'), salary: 560_000, ops: [0, 0], signs: [1, 1], market: [0, 0], fees: [0.15, 0.25] },
+  researcher: { label: loc('Research engineer'), icon: 'research', blurb: loc('Runs your research lab: two projects at once, each technology a year before it is released, and a cut in price and months.'), salary: 540_000, ops: [0, 0], signs: [0, 0], market: [0, 0], fees: [0, 0], research: [0.2, 0.3] },
 };
 export const ROLE_IDS = Object.keys(ROLES) as Role[];
 export const TRAITS: Record<Trait, { label: string; blurb: string; power: number; quit: number; asks: number }> = {
-  loyal: { label: 'Loyal', blurb: 'Rarely asks for more and stays through hard times.', power: 1, quit: 0.4, asks: 0.4 },
-  ambitious: { label: 'Ambitious', blurb: 'Delivers more, asks for raises often and leaves quickly if let down.', power: 1.25, quit: 1.6, asks: 2 },
-  steady: { label: 'Steady', blurb: 'No surprises.', power: 1, quit: 1, asks: 1 },
+  loyal: { label: loc('Loyal'), blurb: loc('Rarely asks for more and stays through hard times.'), power: 1, quit: 0.4, asks: 0.4 },
+  ambitious: { label: loc('Ambitious'), blurb: loc('Delivers more, asks for raises often and leaves quickly if let down.'), power: 1.25, quit: 1.6, asks: 2 },
+  steady: { label: loc('Steady'), blurb: loc('No surprises.'), power: 1, quit: 1, asks: 1 },
 };
 export interface Member { id: number; role: Role; level: Level; trait: Trait; /** kr per year. */ salary: number; ops: number; signs: number; market: number; fees: number;
   /** Research engineers only: cut in research price and months (old saves lack it). */ research?: number;
@@ -513,10 +514,10 @@ export interface Candidate extends Omit<Member, 'sinceHour' | 'askedHour' | 'sou
 /** The founder's background, picked on the title card (hand-run company only). Each is worth about the same: a small, steady edge. */
 export type Perk = 'seller' | 'trader' | 'frugal' | 'engineer';
 export const PERKS: Record<Perk, { label: string; about: string; close?: number; /** Extra founder visits a month. */ signs?: number; /** Multiplier on signing fees. */ fees?: number; /** Extra share of tariff-savings income. */ tariff?: number; market?: number; wages?: number; goodwill?: number; dam?: number }> = {
-  seller: { label: 'Born seller', about: 'Your own visits win a yes more often, you make one extra visit a month, and customers sign for a quarter less in fees.', close: 0.1, signs: 1, fees: 0.75 },
-  trader: { label: 'Old trader', about: 'Reserves, local markets and trading pay you 5% more.', market: 0.05 },
-  frugal: { label: 'Frugal', about: 'Every wage costs you 10% less.', wages: 0.9 },
-  engineer: { label: 'Grid engineer', about: 'Your tariff-savings service earns 10% more, and the grid companies and the dam chief start out knowing you.', tariff: 0.1, goodwill: 0.25, dam: 30 },
+  seller: { label: loc('Born seller'), about: loc('Your own visits win a yes more often, you make one extra visit a month, and customers sign for a quarter less in fees.'), close: 0.1, signs: 1, fees: 0.75 },
+  trader: { label: loc('Old trader'), about: loc('Reserves, local markets and trading pay you 5% more.'), market: 0.05 },
+  frugal: { label: loc('Frugal'), about: loc('Every wage costs you 10% less.'), wages: 0.9 },
+  engineer: { label: loc('Grid engineer'), about: loc('Your tariff-savings service earns 10% more, and the grid companies and the dam chief start out knowing you.'), tariff: 0.1, goodwill: 0.25, dam: 30 },
 };
 export const PERK_IDS = Object.keys(PERKS) as Perk[];
 /** Who runs the hand-run company: shown on the title card, in the town view and to rivals. */
@@ -547,44 +548,44 @@ export const TEAM = {
 export const SALES = { close: { junior: [0.03, 0.12] as [number, number], senior: [0.1, 0.2] as [number, number] }, knack: 0.08, learn: 0.01, learnMax: 0.06, juniorReads: 0.35 };
 /** Openings: the same shape as dilemmas, but something can be won. The first option is to let it pass. */
 export const OPPORTUNITIES: DilemmaSpec[] = [
-  { key: 'referral', target: ['industry', 'freezer', 'heatpump', 'ev'], who: { icon: 'handshake', label: 'A customer in {town}' }, quote: 'My neighbour across the yard keeps asking what you pay us. Shall I send him over?', helper: { role: 'sales', p: 0.25 },
-    title: 'A customer in {town} recommends you', text: 'One of {what} in {town} is pleased with the arrangement and has talked about it. The neighbours are curious.', options: [
-    { key: 'later', label: 'Not now', lead: 'The moment passes.', effect: {} },
-    { key: 'sign', label: 'Sign the neighbour', lead: 'A quick contract on the usual terms.', effect: { costMonths: 0.25, floor: 40_000, gainSites: 1 } },
-    { key: 'pitch', label: 'Pitch the whole business park', lead: 'A week of meetings.', effect: { costMonths: 0.3, floor: 50_000, chance: { p: 0.45, lucky: { gainSites: 3 }, unlucky: {} } } } ] },
-  { key: 'pilot', target: 'company', who: { icon: 'bolt', label: 'The grid company' }, quote: 'We need someone who can show the board that flexibility works. Are you in?', helper: { role: 'bizdev', p: 0.25 },
-    title: 'The grid company invites you to a pilot', text: 'A grid company wants to try flexibility in its planning and is looking for a partner. A pilot costs time, but they remember who helped.', options: [
-    { key: 'decline', label: 'Decline politely', lead: 'Someone else takes the place.', effect: {} },
-    { key: 'join', label: 'Join the pilot', lead: 'Your people spend a few weeks on it.', effect: { costMonths: 0.4, floor: 60_000, goodwill: 0.35 } },
-    { key: 'lead', label: 'Offer to lead it, for a fee', lead: 'Bold.', effect: { chance: { p: 0.45, lucky: { gainMonths: 1.5, gainFloor: 200_000, goodwill: 0.5 }, unlucky: { goodwill: -0.15 } } } } ] },
-  { key: 'press', target: 'company', who: { icon: 'news', label: 'A reporter at Fjällmarks-Posten' }, quote: 'Our readers have never heard of flexibility. Give me something they will remember.', helper: { role: 'sales', p: 0.2 },
-    title: 'The newspaper wants a profile', text: 'Fjällmarks-Posten is writing about the new energy companies and wants to interview you.', options: [
-    { key: 'decline', label: 'No comment', lead: 'The article is about your rivals instead.', effect: {} },
-    { key: 'modest', label: 'Give a careful interview', lead: 'Dull, and safe.', effect: { goodwill: 0.12 } },
-    { key: 'bold', label: 'Promise the moon', lead: 'It makes the front page.', effect: { chance: { p: 0.5, lucky: { gainSites: 2, goodwill: 0.2 }, unlucky: { fatigue: 40, goodwill: -0.15 } } } } ] },
-  { key: 'grant', target: 'company', who: { icon: 'policy', label: 'The Energy Agency' }, quote: 'Applications close on Friday. Twelve pages, and a budget we can believe.', helper: { role: 'bizdev', p: 0.25 },
-    title: 'An innovation grant is announced', text: 'The Energy Agency funds projects that show how flexibility can relieve the grid. Writing a good application takes work, and most are turned down.', options: [
-    { key: 'skip', label: 'Skip it', lead: 'No time for paperwork.', effect: {} },
-    { key: 'apply', label: 'Write the application yourselves', lead: 'Late nights.', effect: { costMonths: 0.15, floor: 30_000, chance: { p: 0.3, lucky: { gainMonths: 2.5, gainFloor: 400_000 }, unlucky: {} } } },
-    { key: 'consult', label: 'Hire a grant writer', lead: 'They know what the agency wants.', effect: { costMonths: 0.5, floor: 110_000, chance: { p: 0.55, lucky: { gainMonths: 2.5, gainFloor: 400_000 }, unlucky: {} } } } ] },
-  { key: 'forward', target: 'company', who: { icon: 'chart', label: 'A power trader' }, quote: 'I think this winter gets ugly. Sell me your flexibility forward and we both win, or neither.', helper: { role: 'analyst', p: 0.2 },
-    title: 'A trader offers a forward deal', text: 'A trading house wants to buy an option on your portfolio for the coming months. If prices swing you are paid well; if they stay flat you owe the difference.', options: [
-    { key: 'pass', label: 'Pass', lead: 'You keep to what you know.', effect: {} },
-    { key: 'small', label: 'Take a small position', lead: 'A toe in the water.', effect: { chance: { p: 0.5, lucky: { gainMonths: 0.6, gainFloor: 80_000 }, unlucky: { costMonths: 0.4, floor: 50_000 } } } },
-    { key: 'large', label: 'Take a large position', lead: 'Real money either way.', effect: { chance: { p: 0.5, lucky: { gainMonths: 2, gainFloor: 250_000 }, unlucky: { costMonths: 1.4, floor: 180_000 } } } } ] },
-  { key: 'talent', target: 'company', who: { icon: 'team', label: 'A seasoned specialist' }, quote: 'I have had enough of {rival}. I would rather build something than defend it.',
-    title: 'A specialist wants to leave {rival}', text: 'An experienced hand at {rival} has let it be known that they are open to offers. They are loyal to those who treat them well, and they do not come cheap.', options: [
-    { key: 'pass', label: 'Let it be', lead: 'Someone else will call.', effect: {} },
-    { key: 'ops', label: 'Offer an operations job', lead: 'A senior operations engineer joins.', effect: { costMonths: 0.3, floor: 150_000, hire: 'operator' } },
-    { key: 'market', label: 'Offer a market job', lead: 'A senior market expert joins.', effect: { costMonths: 0.3, floor: 150_000, hire: 'analyst' } } ] },
+  { key: 'referral', target: ['industry', 'freezer', 'heatpump', 'ev'], who: { icon: 'handshake', label: loc('A customer in {town}') }, quote: loc('My neighbour across the yard keeps asking what you pay us. Shall I send him over?'), helper: { role: 'sales', p: 0.25 },
+    title: loc('A customer in {town} recommends you'), text: loc('One of {what} in {town} is pleased with the arrangement and has talked about it. The neighbours are curious.'), options: [
+    { key: 'later', label: loc('Not now'), lead: loc('The moment passes.'), effect: {} },
+    { key: 'sign', label: loc('Sign the neighbour'), lead: loc('A quick contract on the usual terms.'), effect: { costMonths: 0.25, floor: 40_000, gainSites: 1 } },
+    { key: 'pitch', label: loc('Pitch the whole business park'), lead: loc('A week of meetings.'), effect: { costMonths: 0.3, floor: 50_000, chance: { p: 0.45, lucky: { gainSites: 3 }, unlucky: {} } } } ] },
+  { key: 'pilot', target: 'company', who: { icon: 'bolt', label: loc('The grid company') }, quote: loc('We need someone who can show the board that flexibility works. Are you in?'), helper: { role: 'bizdev', p: 0.25 },
+    title: loc('The grid company invites you to a pilot'), text: loc('A grid company wants to try flexibility in its planning and is looking for a partner. A pilot costs time, but they remember who helped.'), options: [
+    { key: 'decline', label: loc('Decline politely'), lead: loc('Someone else takes the place.'), effect: {} },
+    { key: 'join', label: loc('Join the pilot'), lead: loc('Your people spend a few weeks on it.'), effect: { costMonths: 0.4, floor: 60_000, goodwill: 0.35 } },
+    { key: 'lead', label: loc('Offer to lead it, for a fee'), lead: loc('Bold.'), effect: { chance: { p: 0.45, lucky: { gainMonths: 1.5, gainFloor: 200_000, goodwill: 0.5 }, unlucky: { goodwill: -0.15 } } } } ] },
+  { key: 'press', target: 'company', who: { icon: 'news', label: loc('A reporter at Fjällmarks-Posten') }, quote: loc('Our readers have never heard of flexibility. Give me something they will remember.'), helper: { role: 'sales', p: 0.2 },
+    title: loc('The newspaper wants a profile'), text: loc('Fjällmarks-Posten is writing about the new energy companies and wants to interview you.'), options: [
+    { key: 'decline', label: loc('No comment'), lead: loc('The article is about your rivals instead.'), effect: {} },
+    { key: 'modest', label: loc('Give a careful interview'), lead: loc('Dull, and safe.'), effect: { goodwill: 0.12 } },
+    { key: 'bold', label: loc('Promise the moon'), lead: loc('It makes the front page.'), effect: { chance: { p: 0.5, lucky: { gainSites: 2, goodwill: 0.2 }, unlucky: { fatigue: 40, goodwill: -0.15 } } } } ] },
+  { key: 'grant', target: 'company', who: { icon: 'policy', label: loc('The Energy Agency') }, quote: loc('Applications close on Friday. Twelve pages, and a budget we can believe.'), helper: { role: 'bizdev', p: 0.25 },
+    title: loc('An innovation grant is announced'), text: loc('The Energy Agency funds projects that show how flexibility can relieve the grid. Writing a good application takes work, and most are turned down.'), options: [
+    { key: 'skip', label: loc('Skip it'), lead: loc('No time for paperwork.'), effect: {} },
+    { key: 'apply', label: loc('Write the application yourselves'), lead: loc('Late nights.'), effect: { costMonths: 0.15, floor: 30_000, chance: { p: 0.3, lucky: { gainMonths: 2.5, gainFloor: 400_000 }, unlucky: {} } } },
+    { key: 'consult', label: loc('Hire a grant writer'), lead: loc('They know what the agency wants.'), effect: { costMonths: 0.5, floor: 110_000, chance: { p: 0.55, lucky: { gainMonths: 2.5, gainFloor: 400_000 }, unlucky: {} } } } ] },
+  { key: 'forward', target: 'company', who: { icon: 'chart', label: loc('A power trader') }, quote: loc('I think this winter gets ugly. Sell me your flexibility forward and we both win, or neither.'), helper: { role: 'analyst', p: 0.2 },
+    title: loc('A trader offers a forward deal'), text: loc('A trading house wants to buy an option on your portfolio for the coming months. If prices swing you are paid well; if they stay flat you owe the difference.'), options: [
+    { key: 'pass', label: loc('Pass'), lead: loc('You keep to what you know.'), effect: {} },
+    { key: 'small', label: loc('Take a small position'), lead: loc('A toe in the water.'), effect: { chance: { p: 0.5, lucky: { gainMonths: 0.6, gainFloor: 80_000 }, unlucky: { costMonths: 0.4, floor: 50_000 } } } },
+    { key: 'large', label: loc('Take a large position'), lead: loc('Real money either way.'), effect: { chance: { p: 0.5, lucky: { gainMonths: 2, gainFloor: 250_000 }, unlucky: { costMonths: 1.4, floor: 180_000 } } } } ] },
+  { key: 'talent', target: 'company', who: { icon: 'team', label: loc('A seasoned specialist') }, quote: loc('I have had enough of {rival}. I would rather build something than defend it.'),
+    title: loc('A specialist wants to leave {rival}'), text: loc('An experienced hand at {rival} has let it be known that they are open to offers. They are loyal to those who treat them well, and they do not come cheap.'), options: [
+    { key: 'pass', label: loc('Let it be'), lead: loc('Someone else will call.'), effect: {} },
+    { key: 'ops', label: loc('Offer an operations job'), lead: loc('A senior operations engineer joins.'), effect: { costMonths: 0.3, floor: 150_000, hire: 'operator' } },
+    { key: 'market', label: loc('Offer a market job'), lead: loc('A senior market expert joins.'), effect: { costMonths: 0.3, floor: 150_000, hire: 'analyst' } } ] },
 ];
 
 /** Difficulty applies to the company run by a person only; rivals and scripted play always run at medium. */
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export interface Ease { /** Cash at the start, kr. */ cash: number; /** Multipliers on every income from flexibility, on salaries, and on the price of repairs and paid ways out of events. */ income: number; wages: number; events: number; /** Multiplier on the fee for signing or winning over a customer. */ fees: number; /** Extra bank credit, kr (may be negative). */ credit: number }
 export const DIFFICULTY: Record<Difficulty, Ease & { label: string; about: string }> = {
-  easy: { label: 'Easy', about: 'More cash, better pay, cheaper staff. Room to learn and to make mistakes.', cash: 10_000_000, income: 1.15, wages: 0.65, events: 0.6, fees: 0.65, credit: 3_000_000 },
-  medium: { label: 'Medium', about: 'The game as designed: careful signing and market work pay off.', cash: FINANCE.handStartCash, income: 1, wages: 1, events: 1, fees: 1, credit: 0 },
-  hard: { label: 'Hard', about: 'Less cash and thinner margins. Every contract has to earn its place.', cash: 5_000_000, income: 0.9, wages: 1.1, events: 1.25, fees: 1, credit: -1_000_000 },
+  easy: { label: loc('Easy'), about: loc('More cash, better pay, cheaper staff. Room to learn and to make mistakes.'), cash: 10_000_000, income: 1.15, wages: 0.65, events: 0.6, fees: 0.65, credit: 3_000_000 },
+  medium: { label: loc('Medium'), about: loc('The game as designed: careful signing and market work pay off.'), cash: FINANCE.handStartCash, income: 1, wages: 1, events: 1, fees: 1, credit: 0 },
+  hard: { label: loc('Hard'), about: loc('Less cash and thinner margins. Every contract has to earn its place.'), cash: 5_000_000, income: 0.9, wages: 1.1, events: 1.25, fees: 1, credit: -1_000_000 },
 };
 export const DIFFICULTIES = Object.keys(DIFFICULTY) as Difficulty[];

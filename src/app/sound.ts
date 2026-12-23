@@ -1,4 +1,5 @@
 // Sound, all synthesised in the browser: a composed waltz theme played by a small synthetic ensemble, and a few quiet interface sounds. Nothing is downloaded.
+import { loc } from '../i18n/i18n.ts';
 const KEY = 'fjallmark.sound', KEY_VOL = 'fjallmark.volume', KEY_TRACK = 'fjallmark.track';
 /** Interface sounds, and the mini games' own: countdown tick, phase chime, in-band tone and out-of-band buzz, relay clunk,
  * bus horn (and a sad one for a vehicle that leaves short), clamp click, energise thump, fanfare for a clean job, thud for a botch. */
@@ -188,9 +189,9 @@ function reel(b: Band, start: number): Tick {
 
 export interface Track { id: string; name: string; make: (b: Band, start: number) => Tick }
 export const TRACKS: Track[] = [
-  { id: 'waltz', name: 'Fjällmark Waltz', make: waltz },
-  { id: 'lights', name: 'Northern Lights', make: ambience },
-  { id: 'reel', name: 'Midsummer Reel', make: reel },
+  { id: 'waltz', name: loc('Fjällmark Waltz'), make: waltz },
+  { id: 'lights', name: loc('Northern Lights'), make: ambience },
+  { id: 'reel', name: loc('Midsummer Reel'), make: reel },
 ];
 let hallBuf: { ctx: Ctx; cv: AudioBuffer } | undefined;
 function makeBand(ctx: Ctx, out: AudioNode): Band {

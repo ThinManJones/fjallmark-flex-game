@@ -1,6 +1,7 @@
 // The task force: a few named people the managing director picks to modernise a grid company that has always built and mended.
 // One of each kind at most, and only so many desks. Each leads the research in their own row, faster and beside the other rows,
 // and has a daily job as well. Someone from your own staff is cheap, loyal and new to the work; someone from outside is good at once.
+import { loc } from '../i18n/i18n.ts';
 import * as D from './data.ts';
 import { GRID_TECH, GRID_TECH_IDS, type GridTech } from './dsoResearch.ts';
 import type { TownBoost } from './dsoMarket.ts';
@@ -13,18 +14,18 @@ export type ForceRole = 'automation' | 'data' | 'planner' | 'flexdev';
 export interface ForceSpec { label: string; icon: string; about: string; /** The first project of the research row they lead (the flex developer leads none). */ row?: GridTech; /** The daily job, at one, two and three pips. */ power: [number, number, number];
   /** Where people of this kind come from, and what they say. */ own: [string, string][]; hired: [string, string][] }
 export const FORCE: Record<ForceRole, ForceSpec> = {
-  automation: { label: 'Automation engineer', icon: 'wrench', about: 'Keeps the switches and the crews in step on stormy nights.', row: 'switches', power: [0.08, 0.14, 0.2],
-    own: [['your storm crew', 'I have climbed every pole you own. Let the poles do the work.'], ['your control room', 'Ten years of nights here. Half the calls could answer themselves.']],
-    hired: [['a car factory', 'Our robots never drove into the forest to flip a switch.'], ['the railway', 'We moved trains from a desk in 1995. You can move a switch.']] },
-  data: { label: 'Data analyst', icon: 'chart', about: 'Reads the meters every morning and finds the transformer that is about to give up.', row: 'sensors', power: [0.3, 0.45, 0.6],
-    own: [['your meter readers', 'I have read these meters on foot. I know which ones lie.'], ['your billing office', 'The numbers were there all along. Nobody asked.']],
-    hired: [['the weather service', 'We forecast clouds. Your load is easier.'], ['a games studio', 'I used to guess what ten million players would do. Try me.']] },
-  planner: { label: 'Digital planner', icon: 'town', about: 'Counts what customers really use, not what they once asked for, and finds room others miss.', row: 'model', power: [0.015, 0.025, 0.035],
-    own: [['your drawing office', 'I drew most of these substations. On paper, sadly.'], ['your permit desk', 'I know why it takes three years. It does not have to.']],
-    hired: [['a map company', 'You still have cables that exist on one sheet of paper.'], ['a consultancy', 'I made these plans for your neighbours. Yours will be better.']] },
-  flexdev: { label: 'Flex developer', icon: 'handshake', about: 'Gets homes and firms to become flexible, one town at a time. Draws up agreements for free.', power: [0.25, 0.4, 0.55],
-    own: [['your customer service', 'They ring me about their bills. I may as well offer them something.'], ['your sales of wood and poles', 'I can sell anything to a farmer. Even waiting.']],
-    hired: [['a flex company down south', 'I have signed four hundred freezers. They are nicer than people.'], ['a heat pump maker', 'I know where every heat pump in the country lives.']] },
+  automation: { label: loc('Automation engineer'), icon: 'wrench', about: loc('Keeps the switches and the crews in step on stormy nights.'), row: 'switches', power: [0.08, 0.14, 0.2],
+    own: [[loc('your storm crew'), loc('I have climbed every pole you own. Let the poles do the work.')], [loc('your control room'), loc('Ten years of nights here. Half the calls could answer themselves.')]],
+    hired: [[loc('a car factory'), loc('Our robots never drove into the forest to flip a switch.')], [loc('the railway'), loc('We moved trains from a desk in 1995. You can move a switch.')]] },
+  data: { label: loc('Data analyst'), icon: 'chart', about: loc('Reads the meters every morning and finds the transformer that is about to give up.'), row: 'sensors', power: [0.3, 0.45, 0.6],
+    own: [[loc('your meter readers'), loc('I have read these meters on foot. I know which ones lie.')], [loc('your billing office'), loc('The numbers were there all along. Nobody asked.')]],
+    hired: [[loc('the weather service'), loc('We forecast clouds. Your load is easier.')], [loc('a games studio'), loc('I used to guess what ten million players would do. Try me.')]] },
+  planner: { label: loc('Digital planner'), icon: 'town', about: loc('Counts what customers really use, not what they once asked for, and finds room others miss.'), row: 'model', power: [0.015, 0.025, 0.035],
+    own: [[loc('your drawing office'), loc('I drew most of these substations. On paper, sadly.')], [loc('your permit desk'), loc('I know why it takes three years. It does not have to.')]],
+    hired: [[loc('a map company'), loc('You still have cables that exist on one sheet of paper.')], [loc('a consultancy'), loc('I made these plans for your neighbours. Yours will be better.')]] },
+  flexdev: { label: loc('Flex developer'), icon: 'handshake', about: loc('Gets homes and firms to become flexible, one town at a time. Draws up agreements for free.'), power: [0.25, 0.4, 0.55],
+    own: [[loc('your customer service'), loc('They ring me about their bills. I may as well offer them something.')], [loc('your sales of wood and poles'), loc('I can sell anything to a farmer. Even waiting.')]],
+    hired: [[loc('a flex company down south'), loc('I have signed four hundred freezers. They are nicer than people.')], [loc('a heat pump maker'), loc('I know where every heat pump in the country lives.')]] },
 };
 export const FORCE_ROLES = Object.keys(FORCE) as ForceRole[];
 export const FORCE_RULES = {
@@ -62,7 +63,7 @@ export function candidate(sim: Simulation, u: UtilityState, role: ForceRole, own
   return { role, own, name: `${pick(first)} ${pick(LAST)}`, from, says, pips, salary: Math.round((R.salary[pips - 1] * (own ? 1 : R.outside)) / 100_000) * 100_000, sinceHour: sim.hour };
 }
 export function hireBlock(u: UtilityState, role: ForceRole): string {
-  return u.bankrupt ? 'Bankrupt' : memberOf(u, role) ? 'The desk is taken' : (u.force?.members.length ?? 0) >= desksOf(u) ? `All ${desksOf(u)} desks are taken` : '';
+  return u.bankrupt ? loc('Bankrupt') : memberOf(u, role) ? loc('The desk is taken') : (u.force?.members.length ?? 0) >= desksOf(u) ? loc`All ${desksOf(u)} desks are taken` : '';
 }
 /** Everyone's pay for a year, kr. */
 export const forcePay = (u: UtilityState): number => (u.force?.members ?? []).reduce((n, m) => n + m.salary, 0);

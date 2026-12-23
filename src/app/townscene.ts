@@ -4,6 +4,7 @@
  * and the lots are set along those streets by a small placer, so no two towns share a grid.
  * The static town is painted once per show() (and again for snow); each frame adds ownership, progress, glow, light and a little motion.
  */
+import { loc } from '../i18n/i18n.ts';
 import type { TownSpec } from '../sim/data.ts';
 import { SCENE_H, SCENE_W, type BigSite, type Lot, type LotKind, type LotState, type SceneState, type SiteAsset, type TownLayout } from './townTypes.ts';
 import { bigScale, drawPlaque, paintBig } from './townBig.ts';
@@ -140,7 +141,7 @@ const SKETCH: Record<string, () => Feat> = {
   // Tallfors: a mill town where the railway and the high road cross a river at its rapids.
   T01: () => {
     const river = riv(46, [1010, -400], [960, 60], [1020, 260], [958, 470], [1010, 700], [952, 900], [990, 1400]); river.rapids = [0.22, 0.36];
-    return base('Mill town at the rapids', {
+    return base(loc('Mill town at the rapids'), {
       square: [500, 400], church: [330, 380], townhall: [480, 570], substation: [1230, 120], gridoffice: [1400, 560], sports: [400, 870], station: [470, 230],
       industry: [[1150, 330], [820, 640]], freezer: [[780, 300], [1350, 310], [260, 320]], ev: [[720, 560], [400, 640], [1130, 540]],
       heatpump: [[220, 660], [420, 740], [740, 830], [1200, 760], [1400, 680], [800, 120], [1420, 860]],
@@ -153,7 +154,7 @@ const SKETCH: Record<string, () => Feat> = {
     ], { rivers: [river], rail: spline([[-400, 220], [300, 190], [800, 200], [1200, 240], [1600, 230], [2000, 180]]), areas: [{ kind: 'allotment', x: 270, y: 560, w: 150, h: 96 }], birch: 0.2, industry: ['sawmill', 'paper'] });
   },
   // Norrsund: a long bridge across the sound, the main street along the shore and the church on the point.
-  T02: () => base('Bridge town on the sound', {
+  T02: () => base(loc('Bridge town on the sound'), {
     square: [820, 330], church: [990, 300], townhall: [680, 560], substation: [1420, 860], gridoffice: [1200, 620], sports: [260, 860],
     industry: [[300, 200]], freezer: [[1260, 380], [520, 260]], ev: [[960, 540], [560, 340]], heatpump: [[380, 540], [560, 640], [420, 800], [1060, 660], [1300, 730]],
   }, [
@@ -167,7 +168,7 @@ const SKETCH: Record<string, () => Feat> = {
     piers: [{ pts: [[1180, 260], [1210, 170]], w: 10 }, { pts: [[730, 50], [700, -40]], w: 10 }], birch: 0.4, industry: ['dairy'],
   }),
   // Isfjärd: a narrow bay from the west, the town round its head, a switchback road up to the church on the rock.
-  T03: () => base('Bay-head town under the rock', {
+  T03: () => base(loc('Bay-head town under the rock'), {
     square: [850, 590], church: [1080, 220], townhall: [930, 650], substation: [1420, 150], gridoffice: [1300, 640], sports: [560, 870],
     industry: [[1330, 780]], freezer: [[430, 250], [360, 770]], ev: [[880, 400], [1110, 620]], heatpump: [[700, 830], [1090, 390], [1400, 420], [240, 180], [1000, 860]],
   }, [
@@ -185,7 +186,7 @@ const SKETCH: Record<string, () => Feat> = {
   // Stålvik: a planned steel town, avenues out from a round centre, the works and the station by the railway.
   T04: () => {
     const cx = 760, cy = 500; const ring: P[] = []; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ring.push([cx + Math.cos(a) * 320, cy + Math.sin(a) * 235]); }
-    return base('Steel town round a ring', {
+    return base(loc('Steel town round a ring'), {
       square: [700, 440], church: [840, 410], townhall: [690, 570], substation: [1440, 880], gridoffice: [1180, 470], sports: [240, 820], station: [1000, 190],
       industry: [[1260, 210], [1430, 400]], freezer: [[1250, 700], [1400, 640], [1330, 850], [1130, 830], [1100, 690], [1480, 760], [1260, 570], [980, 860]],
       ev: [[560, 380], [950, 380], [560, 640], [960, 640], [420, 300], [1100, 380], [420, 700], [620, 840]],
@@ -200,7 +201,7 @@ const SKETCH: Record<string, () => Feat> = {
     ], { rail: spline([[400, -400], [1000, 140], [1300, 300], [1600, 420], [2000, 500]]), birch: 0.25, fields: 0.7, industry: ['foundry', 'foundry'] });
   },
   // Stålvik hamn: a fishing harbour on a curved bay, cold stores along the quay, the town climbing the hill behind.
-  T05: () => base('Fishing harbour on the bay', {
+  T05: () => base(loc('Fishing harbour on the bay'), {
     square: [820, 590], church: [470, 200], townhall: [720, 510], substation: [130, 600], gridoffice: [420, 620], sports: [880, 180],
     industry: [[1170, 260]], freezer: [[560, 790], [800, 760], [1040, 700], [1230, 620], [330, 830], [1300, 470]],
     ev: [[700, 540], [1000, 480], [460, 540], [1160, 380], [330, 300]], heatpump: [[320, 420], [560, 320], [760, 330], [200, 160]],
@@ -216,7 +217,7 @@ const SKETCH: Record<string, () => Feat> = {
     birch: 0.35, fields: 0.6, industry: ['dairy'],
   }),
   // Gråvik: a round cove with grey rock, the village ringed round the water.
-  T06: () => base('Village round a rocky cove', {
+  T06: () => base(loc('Village round a rocky cove'), {
     square: [700, 330], church: [1300, 760], townhall: [560, 320], substation: [1420, 140], gridoffice: [1290, 560], sports: [250, 180],
     industry: [], freezer: [[480, 760], [1150, 770], [300, 760], [1420, 640]], ev: [[900, 290], [340, 600], [1140, 350], [640, 180], [1050, 180]],
     heatpump: [[180, 700], [300, 440], [1300, 340], [1450, 480], [520, 500], [140, 860], [1000, 140], [440, 180]],
@@ -231,7 +232,7 @@ const SKETCH: Record<string, () => Feat> = {
     rocky: true, birch: 0.4, fields: 0.7,
   }),
   // Kvarnlid: a hillside village on a mill stream, with a millpond, allotments and a winding road.
-  T07: () => base('Hillside village on the mill stream', {
+  T07: () => base(loc('Hillside village on the mill stream'), {
     square: [600, 390], church: [470, 220], townhall: [800, 340], substation: [1450, 880], gridoffice: [1310, 690], sports: [230, 180], mill: [930, 520],
     industry: [], freezer: [[1100, 720], [330, 890]], ev: [[810, 610], [560, 240], [1360, 420]], heatpump: [[150, 580], [900, 790], [1450, 300], [880, 200], [1050, 860], [180, 800]],
   }, [
@@ -243,7 +244,7 @@ const SKETCH: Record<string, () => Feat> = {
     areas: [{ kind: 'allotment', x: 380, y: 545, w: 170, h: 100 }], birch: 0.5, fields: 1.2,
   }),
   // Björkhamn: a birch-lined harbour town on a bay, marina pontoons, the shore street and streets fanning inland.
-  T08: () => base('Birch harbour with a marina', {
+  T08: () => base(loc('Birch harbour with a marina'), {
     square: [600, 560], church: [570, 300], townhall: [720, 650], substation: [1450, 120], gridoffice: [1060, 500], sports: [950, 150],
     industry: [[1440, 450]], freezer: [[620, 770], [1000, 780], [1450, 800], [1170, 760], [1300, 720], [820, 720], [1480, 620]],
     ev: [[500, 420], [720, 480], [1000, 300], [1300, 250], [760, 200], [1400, 350], [960, 600]],
@@ -261,7 +262,7 @@ const SKETCH: Record<string, () => Feat> = {
     birch: 0.8, fields: 0.6,
   }),
   // Solnäs: farm country, two roads meeting at a village green with a maypole, a lake with a beach to the north-east.
-  T09: () => base('Crossroads village by the lake', {
+  T09: () => base(loc('Crossroads village by the lake'), {
     square: [880, 600], church: [880, 420], townhall: [620, 640], substation: [180, 180], gridoffice: [500, 470], sports: [1220, 820],
     industry: [], freezer: [[250, 720], [1320, 760], [150, 500], [1000, 860]], ev: [[600, 720], [960, 700], [480, 390], [1300, 540], [1000, 470], [420, 640]],
     heatpump: [[400, 290], [580, 230], [950, 260], [340, 820], [1180, 460], [1420, 820], [600, 860], [1000, 150]],
@@ -272,7 +273,7 @@ const SKETCH: Record<string, () => Feat> = {
     dead('lane', [740, 250], [480, 230], [300, 280]), dead('lane', [1500, 640], [1480, 860]),
   ], { water: [lake(1500, 40, 380, 250, 93)], areas: [{ kind: 'green', x: 618, y: 404, w: 104, h: 82 }], birch: 0.5, fields: 1.6 }),
   // Skärö: an island village with a causeway to the mainland and a little harbour on the south side.
-  T10: () => base('Island village with a causeway', {
+  T10: () => base(loc('Island village with a causeway'), {
     square: [760, 600], church: [1000, 220], townhall: [900, 620], substation: [1320, 380], gridoffice: [500, 450], sports: [500, 260],
     industry: [], freezer: [[700, 820], [1000, 800]], ev: [[600, 650], [1100, 460]], heatpump: [[400, 560], [1060, 660], [640, 300], [1250, 520], [320, 720]],
   }, [
@@ -288,7 +289,7 @@ const SKETCH: Record<string, () => Feat> = {
   }),
 };
 /** A town without a sketch gets a plain crossroads village. */
-const fallback = (): Feat => base('Crossroads village', {
+const fallback = (): Feat => base(loc('Crossroads village'), {
   square: [800, 430], church: [960, 400], townhall: [650, 560], substation: [1420, 150], gridoffice: [1200, 620], sports: [260, 820],
   industry: [[1300, 300]], freezer: [[1200, 760], [400, 760], [1000, 840]], ev: [[700, 300], [950, 600], [500, 450]], heatpump: [[300, 300], [520, 200], [1100, 220], [300, 620], [700, 820], [1350, 500]],
 }, [rd('main', [-400, 520], [400, 500], [800, 500], [1200, 470], [2000, 520]), rd('street', [780, -400], [800, 500], [760, 1400]), dead('lane', [400, 500], [380, 800]), dead('lane', [1200, 470], [1250, 760])]);

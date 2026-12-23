@@ -1,4 +1,5 @@
 // Draws the region and the grid with PixiJS. Reads snapshots; knows nothing about game rules.
+import { loc } from '../i18n/i18n.ts';
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { BACKBONE, GEO, HUBS, TOWNS, WORLD } from '../sim/data.ts';
 import { PAINT } from './terrain.ts';
@@ -16,9 +17,9 @@ const lerp = (a: number, b: number, t: number) => { const A = hex(a), B = hex(b)
 export function loadingColor(r: number): number { return r < 0.55 ? lerp(0x2f7fd0, 0xf2f2f2, Math.max(0, r - 0.2) / 0.35) : r < 0.85 ? lerp(0xf2f2f2, 0xff9a2e, (r - 0.55) / 0.3) : r < 1 ? lerp(0xff9a2e, 0xe0261c, (r - 0.85) / 0.15) : 0xff2a1a; }
 /** Grid value 0.1 to 2: muted green when peak shaving is worth little, amber around 1, red from 1.5. */
 /** Grid value: grey (little) to hot pink to crimson (a lot). */
-export function loadWord(peak: number): string { return peak < 0.6 ? 'Calm' : peak < 0.85 ? 'Busy' : peak < 1 ? 'Strained' : 'Overloaded'; }
+export function loadWord(peak: number): string { return peak < 0.6 ? loc('Calm') : peak < 0.85 ? loc('Busy') : peak < 1 ? loc('Strained') : loc('Overloaded'); }
 export function valueColor(v: number): number { return v < 0.9 ? lerp(0xcfd4d2, 0xff4fa3, Math.max(0, v - 0.1) / 0.8) : lerp(0xff4fa3, 0xb3002d, Math.min(1, (v - 0.9) / 0.8)); }
-const valueWord = (v: number) => (v < 0.4 ? 'low' : v < 0.9 ? 'medium' : v < 1.5 ? 'high' : 'very high');
+const valueWord = (v: number) => (v < 0.4 ? loc('low') : v < 0.9 ? loc('medium') : v < 1.5 ? loc('high') : loc('very high'));
 /** Price: pale lilac (cheap) to deep violet (expensive). */
 export function priceColor(p: number): number { return p < 500 ? lerp(0xf1e4ff, 0xa66bff, p / 500) : lerp(0xa66bff, 0x4a1fb8, Math.min(1, (p - 500) / 800)); }
 const POS: Record<string, { x: number; y: number }> = Object.fromEntries([...TOWNS, ...HUBS, BACKBONE.source].map((n) => [n.id, { x: n.x, y: n.y }]));
@@ -267,7 +268,7 @@ export class MapView {
       z.rect(PAINT.x0, WORLD.zoneBorderY, PAINT.x1 - PAINT.x0, PAINT.y1 - WORLD.zoneBorderY).fill({ color: priceColor(s.price.FM4), alpha: 0.34 });
     }
     for (let x = PAINT.x0; x < PAINT.x1; x += 22) z.moveTo(x, WORLD.zoneBorderY).lineTo(x + 11, WORLD.zoneBorderY).stroke({ width: 2, color: 0x1a2526, alpha: lens === 'price' ? 0.8 : 0.3 });
-    this.zoneText.FM3.text = lens === 'price' ? `Zone FM3 · ${Math.round(s.price.FM3 / 10) * 10} kr/MWh` : 'Zone FM3'; this.zoneText.FM4.text = lens === 'price' ? `Zone FM4 · ${Math.round(s.price.FM4 / 10) * 10} kr/MWh` : 'Zone FM4';
+    this.zoneText.FM3.text = lens === 'price' ? loc`Zone FM3 · ${Math.round(s.price.FM3 / 10) * 10} kr/MWh` : loc('Zone FM3'); this.zoneText.FM4.text = lens === 'price' ? loc`Zone FM4 · ${Math.round(s.price.FM4 / 10) * 10} kr/MWh` : loc('Zone FM4');
     const zy = Math.min(H - 40, Math.max(40, sy(WORLD.zoneBorderY)));
     plate(put(this.zoneText.FM3, 62, zy - 6, 0, 1), 0.7); plate(put(this.zoneText.FM4, 62, zy + 6, 0, 0), 0.7);
 
@@ -321,9 +322,9 @@ export class MapView {
       if (lens === 'contracts') {
         const sum = Object.values(d.mwByCompany).reduce((a, b) => a + b, 0); const R = r + 5 + Math.sqrt(sum) * 5; let a0 = -Math.PI / 2;
         for (const [id, mw] of Object.entries(d.mwByCompany)) { if (mw <= 0) continue; const a1 = a0 + (mw / sum) * Math.PI * 2; n.moveTo(t.x, t.y).arc(t.x, t.y, R, a0, a1).closePath().fill({ color: COMPANY_COLORS[id] ?? 0x999999, alpha: 0.85 }).stroke({ width: 1, color: 0x10181a }); a0 = a1; }
-        value = sum > 0 ? `${sum.toFixed(1)} MW contracted` : '';
+        value = sum > 0 ? loc`${sum.toFixed(1)} MW contracted` : '';
       }
-      if (lens === 'value') { const c = valueColor(d.gridValue); n.circle(t.x, t.y, r + 4 + d.gridValue * 14).fill({ color: c, alpha: 0.38 }).stroke({ width: 2, color: c, alpha: 0.95 }); value = `peak ${(d.stress * 100).toFixed(0)}% · value ${valueWord(d.gridValue)}`; }
+      if (lens === 'value') { const c = valueColor(d.gridValue); n.circle(t.x, t.y, r + 4 + d.gridValue * 14).fill({ color: c, alpha: 0.38 }).stroke({ width: 2, color: c, alpha: 0.95 }); value = loc`peak ${(d.stress * 100).toFixed(0)}% · value ${valueWord(d.gridValue)}`; }
       if (active || sm.p > 1) n.circle(t.x, t.y, r + 6 + pulse * 7).stroke({ width: 2.5, color: active ? 0xe2a94b : 0xff6a4a, alpha: 0.9 - pulse * 0.6 });
       const ring = lens === 'loading' ? loadingColor(loading) : lens === 'price' ? priceColor(s.price[t.zone]) : lens === 'value' ? valueColor(d.gridValue) : 0x2b3a37;
       n.circle(t.x + 1.2, t.y + 1.8, r + 1).fill({ color: 0x10181a, alpha: 0.3 });
@@ -333,10 +334,10 @@ export class MapView {
       if (d.marketOpen) n.poly([t.x + r + 3, t.y - r - 9, t.x + r + 9, t.y - r - 3, t.x + r + 3, t.y - r + 3, t.x + r - 3, t.y - r - 3]).fill({ color: 0xe2a94b }).stroke({ width: 1.5, color: 0x10181a });
       // Hollow ring to the lower left: the player has sites or batteries here still in qualification or on order.
       if (s.role !== 'dso' && Object.values(d.pendingMine).some((k) => k > 0)) n.circle(t.x - r - 5, t.y + r - 1, 4).fill({ color: 0x10181a, alpha: 0.7 }).stroke({ width: 2, color: COMPANY_COLORS.player });
-      if (lens === 'loading') value = loadWord(sm.p) + (this.speed > 0 ? '' : ` · ${(d.demandMw / d.limitMw * 100).toFixed(0)}% now`);
-      if (lens === 'potential') value = d.freeMw > 0 ? `${d.freeMw.toFixed(1)} MW unsigned` : 'fully signed';
-      if (lens === 'queue') value = waits > 0.05 ? `${waits.toFixed(1)} MW waiting` : 'nobody waiting';
-      if (lens === 'price') value = d.marketOpen ? `local market · ${d.needMw.toFixed(1)} MW wanted` : '';
+      if (lens === 'loading') value = loadWord(sm.p) + (this.speed > 0 ? '' : loc` · ${(d.demandMw / d.limitMw * 100).toFixed(0)}% now`);
+      if (lens === 'potential') value = d.freeMw > 0 ? loc`${d.freeMw.toFixed(1)} MW unsigned` : loc('fully signed');
+      if (lens === 'queue') value = waits > 0.05 ? loc`${waits.toFixed(1)} MW waiting` : loc('nobody waiting');
+      if (lens === 'price') value = d.marketOpen ? loc`local market · ${d.needMw.toFixed(1)} MW wanted` : '';
       this.townText[t.id].value.text = value;
     }
     // Town labels in screen space: names first, then second lines where they do not cover a neighbour.

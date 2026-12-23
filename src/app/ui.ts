@@ -1,7 +1,7 @@
 // Small helpers shared by the page modules: element lookup, escaping, money and the line-icon set.
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-export const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
+export const money = (kr: number) => (Math.abs(kr) >= 1e6 ? loc`${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? loc('0 kr') : loc`${Math.round(kr / 1000)} kkr`);
 export const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 /** Line icons (24 x 24, stroke only), in the same style as the research tree. */
@@ -16,6 +16,7 @@ export const ICONS: Record<string, string> = {
   research: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/><path d="M7.5 15h9"/>',
   finance: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   who: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 2.6 3.8 5.4 3.8 8.5s-.8 5.9-3.8 8.5c-3-2.6-3.8-5.4-3.8-8.5S9 6.1 12 3.5z"/>',
   restart: '<path d="M4 12a8 8 0 108-8H7"/><path d="M10 1L7 4l3 3"/>',
   bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
   gear: '<path d="M10.15 5.04 L10.38 2.54 L13.62 2.54 L13.85 5.04 L15.61 5.77 L17.54 4.16 L19.84 6.46 L18.23 8.39 L18.96 10.15 L21.46 10.38 L21.46 13.62 L18.96 13.85 L18.23 15.61 L19.84 17.54 L17.54 19.84 L15.61 18.23 L13.85 18.96 L13.62 21.46 L10.38 21.46 L10.15 18.96 L8.39 18.23 L6.46 19.84 L4.16 17.54 L5.77 15.61 L5.04 13.85 L2.54 13.62 L2.54 10.38 L5.04 10.15 L5.77 8.39 L4.16 6.46 L6.46 4.16 L8.39 5.77Z" stroke-linejoin="round"/><circle cx="12" cy="12" r="3"/>',
@@ -52,7 +53,7 @@ export const ICONS: Record<string, string> = {
 };
 export const icon = (k: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] ?? ''}</svg>`;
 /** A round gold-rimmed medallion holding a line icon: the game's way to pick between options (never text tabs). */
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS = [loc('January'), loc('February'), loc('March'), loc('April'), loc('May'), loc('June'), loc('July'), loc('August'), loc('September'), loc('October'), loc('November'), loc('December')];
 /** '2021-06' as 'June 2021'. */
 export const when = (d: string): string => { const m = /^(\d{4})-(\d\d)$/.exec(d); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : d; };
 export const medalSvg = (inner: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -70,36 +71,37 @@ export const MEDAL_ICONS: Record<string, string> = {
 /** Four pips for a 0 to 3 level, such as grid value. */
 export const pips = (level: number, n = 4) => `<span class="pips lv${level}">${Array.from({ length: n }, (_, i) => `<i class="${i <= level ? 'on' : ''}"></i>`).join('')}</span>`;
 export const gvLevel = (v: number) => (v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3);
-export const gvWord = (v: number) => ['low', 'medium', 'high', 'very high'][gvLevel(v)];
+export const gvWord = (v: number) => [loc('low'), loc('medium'), loc('high'), loc('very high')][gvLevel(v)];
 
+import { loc } from '../i18n/i18n.ts';
 import { LAB_LEAD, LAB_ROWS, ROLES, SALES, TOWNS, TRAITS, type Level, type Role } from '../sim/data.ts';
 /** The kind of customer a sales person knows best, in words. */
-const KNACK_LABEL: Record<string, string> = { industry: 'industrial sites', freezer: 'cold stores', genset: 'backup generators', heatpump: 'housing co-ops', ev: 'charging depots' };
+const KNACK_LABEL: Record<string, string> = { industry: loc('industrial sites'), freezer: loc('cold stores'), genset: loc('backup generators'), heatpump: loc('housing co-ops'), ev: loc('charging depots') };
 /** A team role as a round badge: its own icon and its own colour, so neither carries the meaning alone. */
-export const roleBadge = (role: Role | 'all' | 'founder', cls = '') => `<span class="rb r-${role} ${cls}" title="${role === 'all' ? 'All-rounder' : role === 'founder' ? 'Founder' : ROLES[role].label}">${icon(role === 'all' || role === 'founder' ? 'who' : ROLES[role].icon)}</span>`;
+export const roleBadge = (role: Role | 'all' | 'founder', cls = '') => `<span class="rb r-${role} ${cls}" title="${role === 'all' ? loc('All-rounder') : role === 'founder' ? loc('Founder') : ROLES[role].label}">${icon(role === 'all' || role === 'founder' ? 'who' : ROLES[role].icon)}</span>`;
 /** What a specialist adds, in plain numbers. */
 export function brings(m: { role?: Role; level?: Level; ops: number; signs: number; market: number; fees: number; research?: number; close?: number; knack?: string; reads?: boolean; won?: number }): string[] {
   const out: string[] = [];
-  if (m.ops) out.push(`Runs as much portfolio as ${m.ops} all-rounders`);
+  if (m.ops) out.push(loc`Runs as much portfolio as ${m.ops} all-rounders`);
   if (m.role === 'sales') {
     const exp = Math.min(SALES.learnMax, (m.won ?? 0) * SALES.learn);
-    out.push(`Closes +${Math.round(((m.close ?? 0) + exp) * 100)}% on their visits${exp ? ` (${Math.round(exp * 100)} from experience)` : ''}`);
-    if (m.knack) out.push(`Best with ${KNACK_LABEL[m.knack] ?? m.knack}: +${Math.round(SALES.knack * 100)}% more there`);
-    if (m.reads) out.push('Reads what a customer cares about before you meet them');
-    out.push(`${m.signs} visits a month${m.won ? `, ${m.won} signed so far` : ''}`);
-  } else if (m.signs) out.push(`Makes ${m.signs} customer ${m.signs === 1 ? 'visit' : 'visits'} a month`);
-  if (m.market) out.push(`+${Math.round(m.market * 100)}% income from reserves, local markets and trading`);
-  if (m.fees) out.push(`−${Math.round(m.fees * 100)}% on signing fees and lobbying`);
-  if (m.research) out.push(`Research projects cost ${Math.round(m.research * 100)}% less and finish ${Math.round(m.research * 100)}% sooner`);
-  const row = LAB_ROWS.find((r) => r.role === m.role); if (row && m.level) out.push(`Leads ${row.name.toLowerCase()} research: ${Math.round((1 - LAB_LEAD[m.level]) * 100)}% less time`);
+    out.push(loc`Closes +${Math.round(((m.close ?? 0) + exp) * 100)}% on their visits${exp ? loc` (${Math.round(exp * 100)} from experience)` : ''}`);
+    if (m.knack) out.push(loc`Best with ${KNACK_LABEL[m.knack] ?? m.knack}: +${Math.round(SALES.knack * 100)}% more there`);
+    if (m.reads) out.push(loc('Reads what a customer cares about before you meet them'));
+    out.push(loc`${m.signs} visits a month${m.won ? loc`, ${m.won} signed so far` : ''}`);
+  } else if (m.signs) out.push(loc`Makes ${m.signs} customer ${m.signs === 1 ? 'visit' : 'visits'} a month`);
+  if (m.market) out.push(loc`+${Math.round(m.market * 100)}% income from reserves, local markets and trading`);
+  if (m.fees) out.push(loc`−${Math.round(m.fees * 100)}% on signing fees and lobbying`);
+  if (m.research) out.push(loc`Research projects cost ${Math.round(m.research * 100)}% less and finish ${Math.round(m.research * 100)}% sooner`);
+  const row = LAB_ROWS.find((r) => r.role === m.role); if (row && m.level) out.push(loc`Leads ${row.name.toLowerCase()} research: ${Math.round((1 - LAB_LEAD[m.level]) * 100)}% less time`);
   return out;
 }
-export const memberTitle = (m: { role: Role; level: string }) => `${m.level === 'senior' ? 'Senior' : 'Junior'} ${ROLES[m.role].label.toLowerCase()}`;
+export const memberTitle = (m: { role: Role; level: string }) => `${m.level === 'senior' ? loc('Senior') : loc('Junior')} ${ROLES[m.role].label.toLowerCase()}`;
 export const traitChip = (t: keyof typeof TRAITS) => (t === 'steady' ? '' : `<i class="trait t-${t}" title="${TRAITS[t].blurb}">${TRAITS[t].label}</i>`);
 
 /** A chance as a short bar with quarter ticks, never a number (the number is only for screen readers). */
-export const oddsBar = (p: number, cls = ''): string => `<span class="obar ${cls}" role="img" aria-label="${Math.round(p * 100)}% chance"><i style="width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%"></i></span>`;
+export const oddsBar = (p: number, cls = ''): string => loc`<span class="obar ${cls}" role="img" aria-label="${Math.round(p * 100)}% chance"><i style="width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%"></i></span>`;
 
 /** Battery modules (0.25 MW each) as megawatts, e.g. 6 → "1.5 MW". */
-export const mwOf = (modules: number): string => `${Number((modules * 0.25).toFixed(2))} MW`;
+export const mwOf = (modules: number): string => loc`${Number((modules * 0.25).toFixed(2))} MW`;
 export const townName = (id: string): string => TOWNS.find((t) => t.id === id)?.name ?? id;

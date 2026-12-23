@@ -2,6 +2,7 @@
 // site to cut a set load within a ramp window, hold it, then restore. The player switches cold-room compressors off
 // and on by hand; a room left off too long warms past -18 °C and the goods are at risk. Scored on how much of the hold
 // the measured cut stays inside the band, with penalties for a late ramp, a warm room and a slow restore.
+import { loc, show } from '../i18n/i18n.ts';
 import { Rng } from '../sim/rng.ts';
 import type { QualGame } from './qualTypes.ts';
 import { sound } from './sound.ts';
@@ -35,7 +36,7 @@ export const activationGame: QualGame = (host, opts) => {
   const rooms = makeRooms(rng, target);
   const yMax = Math.max(target * 1.6, rooms.reduce((s, r) => s + r.kw, 0) * 0.75);
   const root = document.createElement('div'); root.className = 'qa';
-  root.innerHTML = `
+  root.innerHTML = loc`
     <div class="qa-top">
       <div class="qa-brief"><b>Activation test</b><span>Cut <em>${target} kW</em> in ${RAMP} s, hold it in the gold band, then restore. No room above ${LIMIT} °C.</span></div>
       <div class="qa-phase"><span class="ph">Ready</span><span class="tm">${END} s</span></div>
@@ -45,7 +46,7 @@ export const activationGame: QualGame = (host, opts) => {
       <div class="qa-trace"><canvas></canvas><div class="qa-start"><button type="button">Start test</button><small>Click a room, or press 1 to 6, to switch its compressor.</small></div></div>
       <div class="qa-read"><small>Measured cut</small><strong class="cut">0</strong><span class="unit">kW</span><small class="tg">target ${target} ± ${Math.round(target * BAND)}</small><div class="qa-gauge"><i class="band"></i><i class="needle"></i></div></div>
     </div>
-    <div class="qa-rooms">${rooms.map((r, i) => `<button type="button" class="qa-room" data-state="run" data-i="${i}" disabled><span class="nm">${fan}Room ${i + 1}</span><span class="tp"></span><span class="ln"><span class="kw">${r.kw} kW</span><span class="st">Running</span></span><span class="th"><i></i><b></b></span></button>`).join('')}</div>`;
+    <div class="qa-rooms">${rooms.map((r, i) => loc`<button type="button" class="qa-room" data-state="run" data-i="${i}" disabled><span class="nm">${fan}Room ${i + 1}</span><span class="tp"></span><span class="ln"><span class="kw">${r.kw} kW</span><span class="st">Running</span></span><span class="th"><i></i><b></b></span></button>`).join('')}</div>`;
   host.appendChild(root);
 
   const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
@@ -65,8 +66,8 @@ export const activationGame: QualGame = (host, opts) => {
   const paintRooms = (): void => rooms.forEach((r, i) => {
     const b = btns[i]; b.dataset.state = r.on ? 'run' : 'off';
     const risk = r.temp > LIMIT ? 'hot' : r.temp > LIMIT - 1.2 ? 'warm' : 'cold'; b.dataset.risk = risk;
-    b.querySelector<HTMLElement>('.tp')!.textContent = `${r.temp.toFixed(1)} °C`;
-    b.querySelector<HTMLElement>('.st')!.textContent = r.on ? (r.surge > 0 ? 'Starting' : 'On') : 'Off';
+    b.querySelector<HTMLElement>('.tp')!.textContent = `${show(r.temp.toFixed(1))} °C`;
+    b.querySelector<HTMLElement>('.st')!.textContent = r.on ? (r.surge > 0 ? loc('Starting') : loc('On')) : loc('Off');
     // The thermometer: -25 at the bottom, -16 at the top, with the limit marked.
     b.querySelector<HTMLElement>('.th i')!.style.height = `${Math.max(0, Math.min(1, (r.temp - FLOOR) / 9)) * 100}%`;
   });
@@ -87,7 +88,7 @@ export const activationGame: QualGame = (host, opts) => {
     g.fillStyle = '#9fb0a6'; g.font = "11.5px 'Figtree', 'Segoe UI', system-ui, sans-serif"; g.textAlign = 'right'; g.textBaseline = 'middle';
     for (const kw of [0, target]) g.fillText(String(kw), L - 4, Y(kw));
     g.textAlign = 'center'; g.textBaseline = 'top';
-    for (const [s, label] of [[RAMP / 2, 'ramp'], [(RAMP + HOLD_END) / 2, 'hold'], [(HOLD_END + END) / 2, 'restore']] as const) g.fillText(label, X(s), T + ph + 4);
+    for (const [s, label] of [[RAMP / 2, 'ramp'], [(RAMP + HOLD_END) / 2, 'hold'], [(HOLD_END + END) / 2, 'restore']] as const) g.fillText(loc(label), X(s), T + ph + 4);
     // The measured cut.
     if (trace.length > 1) {
       g.strokeStyle = '#5fc4b8'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath(); trace.forEach(([s, kw], i) => (i ? g.lineTo(X(s), Y(kw)) : g.moveTo(X(s), Y(kw)))); g.stroke();
@@ -114,7 +115,7 @@ export const activationGame: QualGame = (host, opts) => {
   const paintHud = (): void => {
     const phase = !running && !finished ? 'Ready' : finished ? 'Test over' : t < RAMP ? 'Ramp' : t < HOLD_END ? 'Hold' : 'Restore';
     const left = !running && !finished ? END : finished ? 0 : t < RAMP ? RAMP - t : t < HOLD_END ? HOLD_END - t : END - t;
-    phEl.textContent = phase; tmEl.textContent = `${Math.ceil(left)} s`; root.dataset.phase = phase.toLowerCase().replace(' ', '-');
+    phEl.textContent = loc(phase); tmEl.textContent = `${Math.ceil(left)} s`; root.dataset.phase = phase.toLowerCase().replace(' ', '-');
     cutEl.textContent = String(Math.round(Math.max(0, measured)));
     const ok = Math.abs(measured - target) <= target * BAND; cutEl.classList.toggle('ok', ok && t > 0 && t <= HOLD_END);
     snd.update(phase, left, running && t > RAMP && t <= HOLD_END ? ok : null);
@@ -125,10 +126,10 @@ export const activationGame: QualGame = (host, opts) => {
     const held = inBand / (HOLD_END - RAMP); const overs = rooms.reduce((s, r) => s + r.overs, 0);
     const late = firstIn < 0 || firstIn > RAMP; const score = Math.max(0, Math.min(1, held - 0.12 * Math.min(4, overs) - (late ? 0.1 : 0) - (restoreOk ? 0 : 0.1)));
     const warmRooms = rooms.map((r, i) => (r.overs ? i + 1 : 0)).filter(Boolean);
-    const bits = [`You held the cut for ${Math.round(held * 100)}% of the test`];
-    if (warmRooms.length) bits.push(`${warmRooms.length === 1 ? `room ${warmRooms[0]}` : `rooms ${warmRooms.join(' and ')}`} went over ${LIMIT} °C`);
-    if (late && firstIn >= 0) bits.push('the ramp was late'); else if (firstIn < 0) bits.push('the cut never reached the band');
-    if (!restoreOk) bits.push('the load was not back in time');
+    const bits = [loc`You held the cut for ${Math.round(held * 100)}% of the test`];
+    if (warmRooms.length) bits.push(loc`${warmRooms.length === 1 ? loc`room ${warmRooms[0]}` : loc`rooms ${warmRooms.join(loc(' and '))}`} went over ${LIMIT} °C`);
+    if (late && firstIn >= 0) bits.push(loc('the ramp was late')); else if (firstIn < 0) bits.push(loc('the cut never reached the band'));
+    if (!restoreOk) bits.push(loc('the load was not back in time'));
     paintHud(); draw();
     opts.done(Math.round(score * 100) / 100, `${bits.join('; ')}.`);
   };

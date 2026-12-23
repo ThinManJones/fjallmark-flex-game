@@ -1,4 +1,5 @@
 // Scripted strategies. They stand in for the player in headless tests and drive the computer rivals.
+import { loc } from '../i18n/i18n.ts';
 import * as D from './data.ts';
 import type { Action, Bot, Company, Simulation } from './sim.ts';
 
@@ -207,7 +208,7 @@ export const PLAYER_BOTS: Record<string, { label: string; bot: Bot }> = {
   idle: { label: 'Script: sign one contract, then do nothing', bot: idle },
 };
 
-export function newGame(seed: number, playerBot?: Bot, playerName = 'Your company', difficulty: D.Difficulty = 'medium', mapSeed = 0, founder?: D.Founder): Simulation {
+export function newGame(seed: number, playerBot?: Bot, playerName = loc('Your company'), difficulty: D.Difficulty = 'medium', mapSeed = 0, founder?: D.Founder): Simulation {
   // The towns must be the right map's before the game is built from them.
   useMap(mapSeed);
   const sim = new SimulationCtor({ seed, companies: [

@@ -1,10 +1,11 @@
 // High scores: one line per finished run, kept in the browser. A run counts when it ends by itself: the timeline runs out, the company is sold, or it goes bankrupt.
+import { LANG, LOCALE, loc, nth } from '../i18n/i18n.ts';
 import type { Snapshot } from './protocol.ts';
 import { esc, icon, money as small } from './ui.ts';
 import { DIFFICULTY, type Difficulty } from '../sim/data.ts';
 
 export interface Score { name: string; value: number; mw: number; year: number; end: 'finished' | 'sold' | 'bankrupt'; rank: number; of: number; at: number; level?: Difficulty; /** Missing for a flexibility company. */ role?: 'dso'; /** The regulator's points, for a grid company. */ points?: number }
-const money = (kr: number): string => (Math.abs(kr) >= 1e8 ? `${Math.round(kr / 1e6).toLocaleString('en')} Mkr` : small(kr)).replace('-', '−');
+const money = (kr: number): string => (Math.abs(kr) >= 1e8 ? loc`${Math.round(kr / 1e6).toLocaleString(LOCALE)} Mkr` : small(kr)).replace('-', '−');
 const rate = (r: Score): number => (r.role === 'dso' ? r.points ?? 0 : r.value);
 /** The best 40 of each kind are kept, so runs of one kind never push out the other. */
 const best = (list: Score[]): Score[] => { const of = (dso: boolean) => list.filter((x) => (x.role === 'dso') === dso).sort((a, b) => rate(b) - rate(a) || b.value - a.value).slice(0, 40); return [...of(false), ...of(true)]; };
@@ -18,20 +19,20 @@ export const lastDifficulty = (): Difficulty => { try { const v = localStorage.g
 export const rememberDifficulty = (d: Difficulty): void => { try { localStorage.setItem(LEVEL_KEY, d); } catch { /* no storage */ } };
 export const rememberName = (n: string): void => { try { localStorage.setItem(NAME_KEY, n); } catch { /* no storage */ } };
 
-const END_WORD: Record<Score['end'], string> = { finished: 'ran to the end', sold: 'taken over', bankrupt: 'bankrupt' };
+const END_WORD: Record<Score['end'], string> = { finished: loc('ran to the end'), sold: loc('taken over'), bankrupt: loc('bankrupt') };
 
 export function createScores(): { record(s: Snapshot): void; reset(level?: Difficulty): void; open(): void; close(): void; isOpen(): boolean } {
   const root = document.createElement('div'); root.id = 'scores'; root.className = 'modal'; document.body.appendChild(root);
   let isOpen = false; let done = false; let latest = 0; let now = false; let level: Difficulty = 'medium'; let dso = false;
   const paint = (): void => {
     root.classList.toggle('open', isOpen); if (!isOpen) return;
-    const list = best(load()).filter((r) => (r.role === 'dso') === dso).slice(0, 12); const nth = (r: Score): string => `${['1st', '2nd', '3rd'][r.rank - 1] ?? r.rank + 'th'} of ${r.of}`;
-    const rows = list.map((r, i) => `<tr class="${r.at === latest ? 'new' : ''}"><td class="pos">${i + 1}</td><td class="l"><b>${esc(r.name)}</b></td><td class="l"><span class="lvl ${r.level ?? 'medium'}">${DIFFICULTY[r.level ?? 'medium'].label}</span></td><td>${r.end === 'bankrupt' ? '–' : dso ? `${r.points} points` : money(r.value)}</td><td>${dso ? (r.end === 'bankrupt' ? '–' : money(r.value)) : `${r.mw.toFixed(1)} MW`}</td><td class="l">${END_WORD[r.end]} ${r.year}${r.end === 'finished' ? ` · ${nth(r)}` : ''}</td><td class="l dim">${new Date(r.at).toLocaleDateString()}</td></tr>`).join('');
+    const list = best(load()).filter((r) => (r.role === 'dso') === dso).slice(0, 12); const place = (r: Score): string => loc`${nth(r.rank)} of ${r.of}`;
+    const rows = list.map((r, i) => `<tr class="${r.at === latest ? 'new' : ''}"><td class="pos">${i + 1}</td><td class="l"><b>${esc(r.name)}</b></td><td class="l"><span class="lvl ${r.level ?? 'medium'}">${DIFFICULTY[r.level ?? 'medium'].label}</span></td><td>${r.end === 'bankrupt' ? '–' : dso ? loc`${r.points} points` : money(r.value)}</td><td>${dso ? (r.end === 'bankrupt' ? '–' : money(r.value)) : loc`${r.mw.toFixed(1)} MW`}</td><td class="l">${END_WORD[r.end]} ${r.year}${r.end === 'finished' ? ` · ${place(r)}` : ''}</td><td class="l dim">${new Date(r.at).toLocaleDateString(LANG === 'sv' ? 'sv' : undefined)}</td></tr>`).join('');
     const medal = (on: boolean, kind: string, ic: string, label: string): string => `<button class="pickm${on ? ' on' : ''}" data-kind="${kind}" aria-pressed="${on}"><span class="medal">${icon(ic)}</span><b>${label}</b></button>`;
-    root.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('rivals')}High scores</h2>
-      <div class="kinds">${medal(!dso, 'fsp', 'bolt', 'Flexibility companies')}${medal(dso, 'dso', 'lensLoading', 'Grid companies')}</div>
-      <div class="note">${dso ? 'The regulator\'s points at the end of each run: value created, bills, outages and the queue.' : 'Company value at the end of each run you played yourself.'} ${stored ? 'Kept in this browser.' : 'This browser does not allow saving, so the list lasts until the page is closed.'}</div>
-      <div class="slist">${list.length ? `<table class="scores"><tr><th></th><th class="l">Company</th><th class="l">Level</th><th>${dso ? 'Points' : 'Value'}</th><th>${dso ? 'Value created' : 'Portfolio'}</th><th class="l">Ending</th><th class="l">Played</th></tr>${rows}</table>` : `<div class="note">No finished runs yet. A run is listed when it reaches the end of 2026${dso ? '' : ', is taken over,'} or goes bankrupt.</div>`}</div></div>`;
+    root.innerHTML = loc`<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('rivals')}High scores</h2>
+      <div class="kinds">${medal(!dso, 'fsp', 'bolt', loc('Flexibility companies'))}${medal(dso, 'dso', 'lensLoading', loc('Grid companies'))}</div>
+      <div class="note">${dso ? loc('The regulator\'s points at the end of each run: value created, bills, outages and the queue.') : loc('Company value at the end of each run you played yourself.')} ${stored ? loc('Kept in this browser.') : loc('This browser does not allow saving, so the list lasts until the page is closed.')}</div>
+      <div class="slist">${list.length ? loc`<table class="scores"><tr><th></th><th class="l">Company</th><th class="l">Level</th><th>${dso ? loc('Points') : loc('Value')}</th><th>${dso ? loc('Value created') : loc('Portfolio')}</th><th class="l">Ending</th><th class="l">Played</th></tr>${rows}</table>` : loc`<div class="note">No finished runs yet. A run is listed when it reaches the end of 2026${dso ? '' : loc(', is taken over,')} or goes bankrupt.</div>`}</div></div>`;
   };
   root.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement; const k = t.closest<HTMLElement>('[data-kind]'); if (k) { dso = k.dataset.kind === 'dso'; paint(); return; } if (t === root || t.closest('[data-close]')) { isOpen = false; paint(); } });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) { isOpen = false; paint(); } });

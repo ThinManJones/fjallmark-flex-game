@@ -3,6 +3,7 @@
 // brackets pulse around the button to press. It never comes back once finished or skipped, also after a reload (the state
 // lives in localStorage per run and is cleared when a new game starts). Only for a company run by a person. The grid company
 // has four steps of its own (gridView): its tightest town, that town's transformer, the task force, and the loan.
+import { loc } from '../i18n/i18n.ts';
 import { START_YEAR, TOWNS } from '../sim/data.ts';
 import { runKey } from './savegame.ts';
 import type { Snapshot } from './protocol.ts';
@@ -17,7 +18,7 @@ export interface Tutorial { update(s: Snapshot): void; clear(): void; /** Reads 
 
 const load = (): State | null => { try { const v = JSON.parse(localStorage.getItem(runKey(KEY)) ?? 'null'); return v && typeof v.step === 'number' ? (v as State) : null; } catch { return null; } };
 const COMPASS = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>';
-const townName = (id?: string) => TOWNS.find((t) => t.id === id)?.name ?? 'the town';
+const townName = (id?: string) => TOWNS.find((t) => t.id === id)?.name ?? loc('the town');
 
 export function createTutorial(hooks: TutorialHooks): Tutorial {
   const el = document.createElement('div'); el.id = 'guide-card'; el.setAttribute('role', 'status'); document.body.appendChild(el);
@@ -28,7 +29,7 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
 
   // A way back in from the gear menu, above New game.
   const menu = document.getElementById('menu'); const restart = document.getElementById('restart');
-  const again = document.createElement('button'); again.id = 'guide-restart'; again.innerHTML = `${COMPASS}Guided first steps`; again.title = 'Show the four first steps again';
+  const again = document.createElement('button'); again.id = 'guide-restart'; again.innerHTML = loc`${COMPASS}Guided first steps`; again.title = loc('Show the four first steps again');
   if (menu) menu.insertBefore(again, restart && restart.parentElement === menu ? restart : null);
   again.addEventListener('click', () => { st = { step: 0, done: false }; keep(); html = ''; if (menu) menu.className = ''; document.getElementById('menu-btn')?.classList.remove('on'); if (last) api.update(last); });
 
@@ -65,34 +66,34 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
     const name = townName(st!.town); const nm = esc(name); const inside = hooks.townOpen();
     if (st!.step === 0) {
       const paneOpen = !!document.querySelector('#map.town-open:not(.tp-hidden)');
-      return { title: `Walk into ${name}`, text: `Its transformer works hardest at the winter peak, so customers there earn the most for easing it. Open the town and step inside to meet the people who run its factories.`,
-        buttons: paneOpen ? `<button data-g="enter" class="go">Walk in</button>` : `<button data-g="show" class="go">Show ${nm}</button>`, spot: paneOpen ? '#townpanel .enterbig' : '' };
+      return { title: loc`Walk into ${name}`, text: loc`Its transformer works hardest at the winter peak, so customers there earn the most for easing it. Open the town and step inside to meet the people who run its factories.`,
+        buttons: paneOpen ? loc`<button data-g="enter" class="go">Walk in</button>` : loc`<button data-g="show" class="go">Show ${nm}</button>`, spot: paneOpen ? '#townpanel .enterbig' : '' };
     }
     if (st!.step === 1) {
       const card = document.querySelector('#townview .pitches');
       const spot = !inside ? '#townpanel .enterbig' : card ? (document.querySelector('#townview .pitch.best:not([disabled])') ? '#townview .pitch.best:not([disabled])' : '#townview .pitches') : '#townview .tvrow[data-tv-lot^="industry"]';
-      const text = !inside ? `Factories are the strongest start: big loads that the winter reserve pays well for. Walk into a town and pick one.`
-        : card ? `Pick the pitch that matches what they care about: their words are your clue. A visit uses one of this month's visits; you pay the signing fee only on a yes.`
-          : `Click a factory or a mill to meet its manager. The bar shows your chances of a yes.`;
-      return { title: 'Sign your first factory', text, buttons: inside ? '' : `<button data-g="enter" class="go">Walk into ${nm}</button>`, spot };
+      const text = !inside ? loc`Factories are the strongest start: big loads that the winter reserve pays well for. Walk into a town and pick one.`
+        : card ? loc`Pick the pitch that matches what they care about: their words are your clue. A visit uses one of this month's visits; you pay the signing fee only on a yes.`
+          : loc`Click a factory or a mill to meet its manager. The bar shows your chances of a yes.`;
+      return { title: loc('Sign your first factory'), text, buttons: inside ? '' : loc`<button data-g="enter" class="go">Walk into ${nm}</button>`, spot };
     }
     if (st!.step === 2) {
       const month = Math.floor((s.hour % 8760) / HOURS_MONTH);
-      return { title: 'The winter reserve', text: `Your factory needs a few months to qualify. Industry earns most in the winter reserve, bought in a tender each ${month >= 10 ? 'autumn' : 'October'}. Fjällkraft's hydro bids too, so bid just under it to win. Open Markets to see the tender.`,
-        buttons: `<button data-g="markets" class="go">Open Markets</button>`, spot: '#markets-btn' };
+      return { title: loc('The winter reserve'), text: loc`Your factory needs a few months to qualify. Industry earns most in the winter reserve, bought in a tender each ${month >= 10 ? 'autumn' : loc('October')}. Fjällkraft's hydro bids too, so bid just under it to win. Open Markets to see the tender.`,
+        buttons: loc`<button data-g="markets" class="go">Open Markets</button>`, spot: '#markets-btn' };
     }
-    return { title: 'Mind the cash', text: 'Signing fees and wages come before any income. Keep about half a million in hand, sign about one site a month in strained towns, and let time run with the speed buttons.',
-      buttons: `<button data-g="finish" class="go">Finish the guide</button>`, spot: s.hour - (st!.since ?? s.hour) < HOURS_MONTH ? '#speed' : '' };
+    return { title: loc('Mind the cash'), text: loc('Signing fees and wages come before any income. Keep about half a million in hand, sign about one site a month in strained towns, and let time run with the speed buttons.'),
+      buttons: loc`<button data-g="finish" class="go">Finish the guide</button>`, spot: s.hour - (st!.since ?? s.hour) < HOURS_MONTH ? '#speed' : '' };
   }
 
   /** The grid company's four steps. */
   function gridView(s: Snapshot): { title: string; text: string; buttons: string; spot: string } {
     const g = s.grid!; const t = g.towns.find((x) => x.id === st!.town) ?? g.towns[0]; const name = townName(t.id); const nm = esc(name); const go = (k: string, label: string): string => `<button data-g="${k}" class="go">${label}</button>`;
-    if (st!.step === 0) return { title: `Start in ${name}`, text: `Every town hangs on one transformer. This one is the first to run out: its peak in ${s.year + 3} is expected at ${Math.round(t.outlook3 * 100)}% of the limit. The list to the left is sorted by it.`, buttons: go('show', `Show ${nm}`), spot: `.town-row[data-town="${t.id}"]` };
+    if (st!.step === 0) return { title: loc`Start in ${name}`, text: loc`Every town hangs on one transformer. This one is the first to run out: its peak in ${s.year + 3} is expected at ${Math.round(t.outlook3 * 100)}% of the limit. The list to the left is sorted by it.`, buttons: go('show', loc`Show ${nm}`), spot: `.town-row[data-town="${t.id}"]` };
     if (st!.step === 1) { const here = hooks.selected();
-      return { title: 'Look at its transformer', text: `A larger one takes about three years, so it is ordered long before it is needed. "Renew it" shows which year each size is enough for, and how old this one is. Ordering now is up to you.`, buttons: here ? '' : go('show', `Show ${nm}`), spot: here ? '#townpanel [data-dso^="trafo:"]' : '' }; }
-    if (st!.step === 2) return { title: 'Pick your task force', text: 'Your staff know how to build and mend. Pick a few people for what is new: they lead research in their own field and do a job for you every day. Your own staff cost less, outsiders are better at once.', buttons: go('force', 'Open Task force'), spot: '#dn-force' };
-    return { title: 'Mind the loan', text: 'Transformers are built on borrowed money. Loan room in the top bar is what the lenders will still give: three months past the limit and you are bankrupt. Bills follow what the regulator allows. Now let time run.', buttons: go('finish', 'Finish the guide'), spot: s.hour - (st!.since ?? s.hour) < HOURS_MONTH ? '#speed' : '' };
+      return { title: loc('Look at its transformer'), text: loc`A larger one takes about three years, so it is ordered long before it is needed. "Renew it" shows which year each size is enough for, and how old this one is. Ordering now is up to you.`, buttons: here ? '' : go('show', loc`Show ${nm}`), spot: here ? '#townpanel [data-dso^="trafo:"]' : '' }; }
+    if (st!.step === 2) return { title: loc('Pick your task force'), text: loc('Your staff know how to build and mend. Pick a few people for what is new: they lead research in their own field and do a job for you every day. Your own staff cost less, outsiders are better at once.'), buttons: go('force', loc('Open Task force')), spot: '#dn-force' };
+    return { title: loc('Mind the loan'), text: loc('Transformers are built on borrowed money. Loan room in the top bar is what the lenders will still give: three months past the limit and you are bankrupt. Bills follow what the regulator allows. Now let time run.'), buttons: go('finish', loc('Finish the guide')), spot: s.hour - (st!.since ?? s.hour) < HOURS_MONTH ? '#speed' : '' };
   }
 
   function place(): void {
@@ -131,7 +132,7 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
       if (st.done) { hide(); return; }
       if (blocked() || document.querySelector('#markets.open') || s.grid?.cards.length) { el.className = ''; ring.className = ''; return; }
       const v = s.grid ? gridView(s) : view(s); target = v.spot;
-      const next = `<div class="g-head">${COMPASS}<b>${esc(v.title)}</b><span class="g-step">Step ${st.step + 1} of ${STEPS}</span></div><p>${esc(v.text)}</p><div class="g-row">${v.buttons}<button data-g="skip" class="link">Skip guide</button></div>`;
+      const next = loc`<div class="g-head">${COMPASS}<b>${esc(v.title)}</b><span class="g-step">Step ${st.step + 1} of ${STEPS}</span></div><p>${esc(v.text)}</p><div class="g-row">${v.buttons}<button data-g="skip" class="link">Skip guide</button></div>`;
       if (next !== html) { el.innerHTML = next; html = next; }
       el.className = 'open'; place(); spotlight();
     },

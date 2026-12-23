@@ -1,6 +1,7 @@
 // The map of Fjällmark: the standard hand-made one, or a random one drawn from a map number.
 // A world is applied by rewriting TOWNS, HUBS, BACKBONE, WORLD and GEO in place, so every module that imported them sees the new map.
 // The simulation only reads the towns; positions, coasts and rivers are for the map painter.
+import { loc } from '../i18n/i18n.ts';
 import * as D from './data.ts';
 import { Rng } from './rng.ts';
 import { coastValue, mountainMask } from '../app/terrain.ts';
@@ -44,7 +45,7 @@ export function generateWorld(seed: number): WorldDef {
   const before = clone(D.GEO);
   try {
     for (let attempt = 0; attempt < 40; attempt++) { const w = tryWorld(seed, attempt); if (w) return w; }
-    throw new Error(`no map could be drawn for number ${seed}`);
+    throw new Error(loc`no map could be drawn for number ${seed}`);
   } finally { setGeo(before); }
 }
 
@@ -206,7 +207,7 @@ function tryWorld(seed: number, attempt: number): WorldDef | undefined {
     return { id: `H${i + 1}`, x: Math.round(h.x), y: Math.round(h.y), name: `${nearest.name} regional`, zone: i === 0 ? 'FM3' : 'FM4', limitMw: Math.round((mine.reduce((s, t) => s + t.peakMw, 0) * r(1.25, 1.5)) / 10) * 10 };
   });
   const sum = (f: (t: D.TownSpec) => boolean) => specs.filter(f).reduce((s, t) => s + t.peakMw, 0);
-  const backbone = { source: { id: 'TS', name: 'Fjällkraft hydro', x: Math.round(dam.x - 15), y: 95 }, path: ['TS', 'H1', 'H2', 'H3'],
+  const backbone = { source: { id: 'TS', name: loc('Fjällkraft hydro'), x: Math.round(dam.x - 15), y: 95 }, path: ['TS', 'H1', 'H2', 'H3'],
     limitsMw: [Math.round(sum(() => true) * 1.25 / 10) * 10, Math.round(sum((t) => t.zone === 'FM4') * 1.29 / 10) * 10, Math.round(sum((t) => t.hub === 'H3') * 1.45 / 10) * 10] };
 
   // ---- Roads to the two nearest towns, a ferry to the island, a wind farm on a ridge and one at sea, and label sides.
