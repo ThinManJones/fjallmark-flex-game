@@ -198,7 +198,7 @@ function tryWorld(seed: number, attempt: number): WorldDef | undefined {
     return {
       id: `T${String(n + 1).padStart(2, '0')}`, x: Math.round(t.x), y: Math.round(t.y), name: nameFor(k), zone: t.hub === 0 ? 'FM3' : 'FM4', hub: `H${t.hub + 1}`,
       peakMw: peak, limitMw: limit, growth: Math.round(a.growth * r(0.8, 1.2) * 1000) / 1000, ...(a.hotspot ? { hotspot: true } : {}), scene,
-      sites: { industry: a.sites.industry, freezer: jitter(a.sites.freezer, 8), heatpump: jitter(a.sites.heatpump, 10), ev: jitter(a.sites.ev, 8) },
+      sites: { industry: a.sites.industry, freezer: jitter(a.sites.freezer, 8), genset: a.sites.genset, heatpump: jitter(a.sites.heatpump, 10), ev: jitter(a.sites.ev, 8) },
     };
   });
   const hubs: D.HubSpec[] = hubsAt.map((h, i) => {

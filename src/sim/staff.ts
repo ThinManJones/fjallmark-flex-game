@@ -5,7 +5,7 @@ import { Rng } from './rng.ts';
 import { SALES, TRAITS, type Member, type Role, type Level, type Trait } from './data.ts';
 import { LAST, STAFF_MEN, STAFF_WOMEN, type SiteAsset } from './prospects.ts';
 
-const KNACKS: SiteAsset[] = ['industry', 'freezer', 'heatpump', 'ev'];
+const KNACKS: SiteAsset[] = ['industry', 'freezer', 'genset', 'heatpump', 'ev'];
 type Person = { id: number; role: Role; level: Level; trait: Trait } & Pick<Member, 'name' | 'close' | 'knack' | 'reads'>;
 
 /** Fills in a person's name and, for sales people, their closing skill, the customers they know best and whether they read people. Keeps what is already set. */

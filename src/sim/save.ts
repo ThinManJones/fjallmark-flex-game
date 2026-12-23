@@ -65,6 +65,13 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     }
     fresh.batteryModules = true;
   }
+  // Kinds of customer added since the save was made: nobody has signed any yet.
+  for (const c of fresh.companies) {
+    for (const a of D.ASSET_TYPES) {
+      c.fatigue[a] ??= 0;
+      for (const t of D.TOWNS) { c.holdings[t.id][a] ??= 0; c.assign[t.id][a] ??= 'tariff'; c.perf[t.id][a] ??= { thisYear: 0, lastYear: 0 }; }
+    }
+  }
   // Technologies that have since become part of another: whoever had one, or was building it, has or builds the whole.
   for (const c of fresh.companies) {
     c.research.done = [...new Set(c.research.done.map((id) => D.MERGED_TECH[id] ?? id))].filter((id) => D.RESEARCH[id]);

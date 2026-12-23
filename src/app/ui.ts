@@ -45,6 +45,7 @@ export const ICONS: Record<string, string> = {
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   industry: '<path d="M3 20V10l5 3V10l5 3V5h4v15z"/><path d="M3 20h18"/>',
   freezer: '<path d="M12 3v18M4.2 7.500l15.6 9M19.8 7.500l-15.6 9"/><path d="M9.5 4.500L12 7l2.5-2.500M9.5 19.500L12 17l2.5 2.5"/>',
+  genset: '<rect x="3" y="8" width="14" height="10" rx="1.500"/><path d="M6 18v2M14 18v2M17 11h2a1.500 1.500 0 001.500-1.500V5M7 8V5.500h4V8"/><path d="M10.500 10.500L8.500 13h3l-2 2.500"/>',
   heatpump: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="9" cy="12" r="3.2"/><path d="M15.5 10h2.500M15.5 14h2.5"/>',
   ev: '<path d="M4 16v-4l2-5h9l3 5h1a1 1 0 011 1v3h-2M4 16h2M10 16h5"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="17" cy="16.5" r="1.8"/>',
   battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.500v3M10 9.500L8 12h3l-2 2.5"/>',
@@ -73,7 +74,7 @@ export const gvWord = (v: number) => ['low', 'medium', 'high', 'very high'][gvLe
 
 import { LAB_LEAD, LAB_ROWS, ROLES, SALES, TOWNS, TRAITS, type Level, type Role } from '../sim/data.ts';
 /** The kind of customer a sales person knows best, in words. */
-const KNACK_LABEL: Record<string, string> = { industry: 'industrial sites', freezer: 'cold stores', heatpump: 'housing co-ops', ev: 'charging depots' };
+const KNACK_LABEL: Record<string, string> = { industry: 'industrial sites', freezer: 'cold stores', genset: 'backup generators', heatpump: 'housing co-ops', ev: 'charging depots' };
 /** A team role as a round badge: its own icon and its own colour, so neither carries the meaning alone. */
 export const roleBadge = (role: Role | 'all' | 'founder', cls = '') => `<span class="rb r-${role} ${cls}" title="${role === 'all' ? 'All-rounder' : role === 'founder' ? 'Founder' : ROLES[role].label}">${icon(role === 'all' || role === 'founder' ? 'who' : ROLES[role].icon)}</span>`;
 /** What a specialist adds, in plain numbers. */

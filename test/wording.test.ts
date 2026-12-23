@@ -8,7 +8,7 @@ test('wording: news and event cards read as proper sentences', () => {
   assert.equal(D.inText('Frequency reserve (FCR)'), 'frequency reserve (FCR)'); assert.equal(D.inText('EV charger cluster'), 'EV charger cluster');
   const sim = newGame(3, undefined, 'Testbolaget'); const me = sim.companies[0]; for (let i = 0; i < 24 * 40; i++) sim.step();
   const texts: string[] = [];
-  for (const n of [1, 3]) for (const a of ['industry', 'freezer', 'heatpump', 'ev', 'battery'] as const) {
+  for (const n of [1, 3]) for (const a of ['industry', 'freezer', 'genset', 'heatpump', 'ev', 'battery'] as const) {
     for (const t of D.TOWNS) for (const k of D.ASSET_TYPES) me.holdings[t.id][k] = 0;
     me.holdings.T04[a] = n * (a === 'battery' ? D.MODULES_PER_MW : 1);
     for (const kind of ['fault', 'dilemma', 'chance'] as const) for (const f of (kind === 'fault' ? D.FAULTS : kind === 'dilemma' ? D.DILEMMAS : D.OPPORTUNITIES)) {

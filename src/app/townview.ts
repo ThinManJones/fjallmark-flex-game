@@ -25,7 +25,7 @@ const PITCH: Record<Care, { label: string; say: string }> = {
 /** Towns in the town list's default order: where flexibility is worth most first. */
 export const townOrder = (s: Snapshot): string[] => [...s.towns].sort((a, b) => b.gridValue - a.gridValue).map((t) => t.id);
 export const chev = (d: string): string => `<svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const KIND_LABEL: Record<SiteAsset, string> = { industry: 'Industrial site', freezer: 'Cold store', heatpump: 'Heat pumps, about 100 homes', ev: 'EV chargers, about 50' };
+const KIND_LABEL: Record<SiteAsset, string> = { industry: 'Industrial site', freezer: 'Cold store', genset: 'Backup generator', heatpump: 'Heat pumps, about 100 homes', ev: 'EV chargers, about 50' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = (h: number) => `${MONTHS[Math.min(11, Math.floor((h % 8760) / 730))]} ${2012 + Math.floor(h / 8760)}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;

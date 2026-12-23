@@ -1,3 +1,4 @@
+import type { VentureView } from '../sim/ventures.ts';
 import type { AssetType, Candidate, Difficulty, Founder, Incident, MarketingKind, Member, Outcome, Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 export type { Product, ResearchId, ResearchView, TenderResult } from '../sim/data.ts';
 import type { Action, Ledger, Pending, Negotiation, ReformView, ProspectView, PlotView, HydroView } from '../sim/sim.ts';
@@ -73,6 +74,8 @@ export interface Snapshot {
   /** Market reforms as the public knows them: the expected year, never the exact date, until they have opened. */
   reforms: ReformView[];
   towns: TownSnap[]; companies: CompanySnap[]; player: PlayerSnap;
+  /** Big projects with an owner (ventures.ts), and the rival that leads the chase after the player with the town it goes for next March. */
+  ventures: VentureView[]; chase: { leader?: string; next?: string };
   /** Latest result of each seasonal tender (winter reserve per zone, local market per town). */
   tenders: TenderResult[];
   /** Fjällkraft's dam: reservoir, goodwill, hint and hedge. */

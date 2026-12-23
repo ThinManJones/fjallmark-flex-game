@@ -1,4 +1,6 @@
 // Runs the simulation off the main thread and posts snapshots for drawing.
+import { ventureViews } from '../sim/ventures.ts';
+import { raidTown } from '../sim/fightback.ts';
 import { newGame, PLAYER_BOTS } from '../sim/bots.ts';
 import * as D from '../sim/data.ts';
 import { goalPerks, goalViews } from '../sim/goals.ts';
@@ -22,7 +24,7 @@ const MONTH_START = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 
 function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snapshot {
   const me = s.companies[0];
-  const smalls = ['industry', 'freezer', 'heatpump', 'ev'] as const;
+  const smalls = D.SITE_TYPES;
   const events = s.events.slice(sent); sent = s.events.length;
   return {
     hour: s.hour, year: Math.min(s.year, D.END_YEAR), month: s.month, day: s.dayOfYear - MONTH_START[s.month] + 1, hourOfDay: s.hourOfDay, finished: s.finished,
@@ -45,7 +47,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
     }),
     companies: s.companies.map((c) => {
       const l = c.ledger[s.year] ?? c.ledger[s.year - 1];
-      const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.conditional + l.arbitrage : 0;
+      const income12 = l ? l.winter + l.tariff + l.fast + l.local + l.conditional + l.arbitrage + (l.ventures ?? 0) : 0;
       return { id: c.id, name: c.name, cash: c.cash, mw: s.totalMw(c), sites: s.sites(c), batteries: s.count(c, 'battery'), staff: s.headcount(c), bankrupt: c.bankrupt, active: s.active(c), income12, value: s.companyValue(c), assetValue: s.assetValue(c), startYear: c.startYear, distressed: c !== me && s.distressed(c), takeoverPrice: c !== me && s.active(c) ? s.takeoverCost(c) : 0, ownersPrice: c !== me && s.active(c) ? s.takeoverPrice(c) : 0, orders: c.pipeline.reduce((n, p) => n + p.count, 0), acquiredBy: c.acquiredBy };
     }),
     player: { manual, ...(me.founder ? { founder: me.founder } : {}), marketing: Object.fromEntries(D.TOWNS.map((t) => { const m = me.marketing?.[t.id]; return [t.id, { loyalUntil: m?.loyalUntil ?? 0, brandUntil: m?.brandUntil ?? 0, doors: s.doorsLeft(me, t.id), goodwill: me.ops.goodwill[t.id] ?? 0,
@@ -55,6 +57,7 @@ function snapshot(s: Simulation, result?: { ok: boolean; action: Action }): Snap
       placement: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.filter((a) => me.holdings[t.id][a] > 0 && !s.locked(me, t.id, a)).map((a) => [a, s.placementNow(me, t.id, a)]))])) as Record<string, Partial<Record<D.AssetType, { best: D.Product; gain: number }>>>,
       locked: Object.fromEntries(D.TOWNS.map((t) => [t.id, Object.fromEntries(D.ASSET_TYPES.map((a) => [a, s.locked(me, t.id, a)]))])) as Record<string, Record<D.AssetType, boolean>>,
       goals: goalViews(s, me), goalsDone: me.goalsDone?.length ?? 0, goalPerks: goalPerks(me), techLeader: me.techLeader, research: me.research, perf: me.perf, batteryResale: D.batteryResale(s.year), releaseFeeShare: D.RELEASE_FEE_SHARE, ledgers: me.ledger, cashAtYearEnd: me.cashAtYearEnd },
+    ventures: ventureViews(s), chase: { leader: s.chase.leader, ...(s.chase.leader && s.month <= 1 && s.year > (s.chase.targetYear ?? 0) ? { next: raidTown(s, me) } : {}) },
     tenders: s.tenders, hydro: s.hydroView(me), winterCeiling: D.WINTER_RESERVE.krPerMwSeason, winterNeedMw: D.WINTER_RESERVE.mwBoughtByZone, research: s.researchView(me),
     result, events,
     role: s.role, ...(s.utility ? { grid: dsoView(s) } : {}),

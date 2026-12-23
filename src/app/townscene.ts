@@ -120,7 +120,7 @@ interface Road { pts: P[]; w: number; kind: 'main' | 'street' | 'lane'; dead: bo
 interface WaterBody { kind: 'sea' | 'lake'; rings: P[][] }
 interface River { pts: P[]; w: number; rapids?: [number, number] }
 interface Area { kind: 'green' | 'allotment' | 'rocks'; x: number; y: number; w: number; h: number }
-interface Targets { square: P; church: P; townhall: P; substation: P; gridoffice: P; sports: P; station?: P; mill?: P; industry: P[]; freezer: P[]; ev: P[]; heatpump: P[] }
+interface Targets { square: P; church: P; townhall: P; substation: P; gridoffice: P; sports: P; station?: P; mill?: P; industry: P[]; freezer: P[]; ev: P[]; heatpump: P[]; /** Places with a backup generator; near the public buildings when not given. */ genset?: P[] }
 interface Feat {
   name: string; roads: Road[]; rail: P[] | null; water: WaterBody[]; rivers: River[]; piers: { pts: P[]; w: number }[]; quays: P[][]; skerries: P[]; areas: Area[];
   rocky: boolean; birch: number; fields: number; t: Targets; industry: string[];
@@ -295,7 +295,7 @@ const fallback = (): Feat => base('Crossroads village', {
 
 // ---------- layout ----------
 const SIZE: Record<string, [number, number]> = {
-  industry: [230, 150], freezer: [150, 68], heatpump: [140, 94], ev: [106, 70],
+  industry: [230, 150], freezer: [150, 68], genset: [112, 70], heatpump: [140, 94], ev: [106, 70],
   substation: [170, 120], plot: [100, 75], gridoffice: [120, 80], townhall: [140, 95], sports: [240, 150], square: [116, 96], church: [96, 74], station: [120, 40], mill: [70, 54],
 };
 /** Ground for a big customer, and how many a town has room for. */
@@ -377,7 +377,9 @@ function plan(spec: TownSpec, grid = false): Plan {
       const [x, y] = spot; fillCells(block, x, y, x + w, y + h); fillCells(hard, x, y, x + w, y + h); fillCells(built, x, y, x + w, y + h); bs = sat(block); ground.push({ id: `ground:${ground.length}`, kind: 'big', slot: ground.length, x, y, w, h }); break;
     }
   }
-  for (const a of ['freezer', 'ev', 'heatpump'] as SiteAsset[]) for (let i = 0; i < spec.sites[a]; i++) put(`${a}:${i}`, 'site', at(T[a], i), 'road', a, i);
+  for (const a of ['freezer', 'ev', 'heatpump'] as SiteAsset[]) for (let i = 0; i < spec.sites[a]; i++) put(`${a}:${i}`, 'site', at(T[a as 'freezer'], i), 'road', a, i);
+  // Hospitals, waterworks and exchanges: on the edges of the town's public places, so the older customers keep their ground.
+  { const G: P[] = T.genset ?? [T.sports, T.townhall, T.gridoffice, T.church]; for (let i = 0; i < spec.sites.genset; i++) put(`genset:${i}`, 'site', at(G, i), 'road', 'genset', i); }
   // plot:0 is the one nearest the substation.
   const sub = lots.find((l) => l.kind === 'substation')!; const sc: P = [sub.x + sub.w / 2, sub.y + sub.h / 2];
   const plots = lots.filter((l) => l.kind === 'plot').sort((a, b) => Math.hypot(a.x + a.w / 2 - sc[0], a.y + a.h / 2 - sc[1]) - Math.hypot(b.x + b.w / 2 - sc[0], b.y + b.h / 2 - sc[1]));
@@ -388,7 +390,7 @@ function plan(spec: TownSpec, grid = false): Plan {
   planCache.set(cacheKey, p); return p;
 }
 const KIND_ORDER = ['substation', 'gridoffice', 'plot', 'townhall', 'sports', 'site'];
-function order(l: Lot): number { return KIND_ORDER.indexOf(l.kind) * 1000 + (l.kind === 'plot' ? Number(l.id.slice(5)) : l.kind === 'site' ? ['industry', 'freezer', 'ev', 'heatpump'].indexOf(l.asset!) * 100 + (l.slot ?? 0) : 0); }
+function order(l: Lot): number { return KIND_ORDER.indexOf(l.kind) * 1000 + (l.kind === 'plot' ? Number(l.id.slice(5)) : l.kind === 'site' ? ['industry', 'freezer', 'ev', 'heatpump', 'genset'].indexOf(l.asset!) * 100 + (l.slot ?? 0) : 0); }
 
 /** The lots of one town, the same every time for the same town. */
 export function layoutTown(spec: TownSpec, grid = false): TownLayout {
@@ -527,6 +529,7 @@ function paintTown(p: Plan, R: number, snow: boolean): Painted {
   for (const l of p.lots) {
     if (l.kind === 'site' && l.asset === 'industry') paintIndustry(ctx, l, p.industryKind[l.slot!] ?? 'sawmill');
     else if (l.kind === 'site' && l.asset === 'freezer') paintFreezer(ctx, l);
+    else if (l.kind === 'site' && l.asset === 'genset') paintGenset(ctx, l);
     else if (l.kind === 'site' && l.asset === 'heatpump') paintHomes(ctx, l);
     else if (l.kind === 'site' && l.asset === 'ev') paintParking(ctx, l);
     else if (l.kind === 'substation') paintSubstation(ctx, l);
@@ -772,6 +775,20 @@ export function paintFreezer(c: PaintCtx, l: Box): void {
   for (let i = 0; i < 2; i++) if (rnd() < 0.8) lorry(c, x + 16 + i * 60 + rnd() * 10, y + h - 18, [64 + i * 60, 110, 150]);
   g.fillStyle = 'rgba(120,180,210,0.9)'; g.fillRect(x + w - 26, y + 12, 12, 8);
   for (let i = 0; i < 3; i++) lights.push([x + 10 + rnd() * (w - 20), y + h * 0.66, 1]);
+}
+/** A public building (hospital, waterworks, exchange) with its diesel set in a container by the gable: a tank, a stack and a red cable drum. */
+function paintGenset(c: PaintCtx, l: Box): void {
+  const { g, lights, chimneys } = c; const { x, y, w, h } = l;
+  yard(c, l, [172, 170, 160], false, 6);
+  flatRoof(c, x + 6, y + 6, w * 0.6, h * 0.62, [232, 226, 214], 9);
+  g.fillStyle = '#fff'; g.fillRect(x + 6 + w * 0.3 - 9, y + 6 + h * 0.31 - 9, 18, 18); g.fillStyle = '#4f7fa8'; g.fillRect(x + 6 + w * 0.3 - 2.5, y + 6 + h * 0.31 - 7, 5, 14); g.fillRect(x + 6 + w * 0.3 - 7, y + 6 + h * 0.31 - 2.5, 14, 5);
+  const cx = x + w * 0.7, cy = y + 10, cw = w * 0.24, ch = h * 0.5;
+  g.fillStyle = 'rgba(20,30,30,0.3)'; g.fillRect(cx + 3, cy + 4, cw, ch); g.fillStyle = rgba(c.S([206, 152, 52], 0.35)); g.fillRect(cx, cy, cw, ch);
+  g.strokeStyle = 'rgba(60,40,16,0.5)'; g.lineWidth = 1; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(cx + 2, cy + (ch / 6) * i); g.lineTo(cx + cw - 2, cy + (ch / 6) * i); g.stroke(); }
+  g.fillStyle = '#2f3436'; g.beginPath(); g.arc(cx + cw - 7, cy + 7, 4, 0, Math.PI * 2); g.fill(); chimneys.push([cx + cw - 7, cy + 7]);
+  g.fillStyle = rgba(c.S([176, 184, 188], 0.3)); roundRect(g, cx, cy + ch + 6, cw, 12, 6); g.fill();
+  lorry(c, x + 16, y + h - 16, [150, 60, 50]);
+  lights.push([x + 14, y + h * 0.74, 1], [cx + cw / 2, cy + ch + 3, 1]);
 }
 function paintHomes(c: PaintCtx, l: Box): void {
   const { g, rnd } = c; const { x, y, w, h } = l;
