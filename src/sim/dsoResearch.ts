@@ -1,5 +1,7 @@
-// Research for the grid company: nine projects in three chains, one at a time, paid when they start. Each changes one thing for good.
+// Research for the grid company: nine projects in three chains, paid when they start. Each changes one thing for good.
+// Consultants run one at a time; the task force (dsoForce.ts) runs more beside it.
 import * as D from './data.ts';
+import { leaderFor, monthsFor } from './dsoForce.ts';
 import type { UtilityState } from './dso.ts';
 import type { Simulation } from './sim.ts';
 
@@ -26,23 +28,25 @@ export const GRID_TECH: Record<GridTech, GridTechSpec> = {
   control: { name: 'Direct control', about: 'The control room can turn down customers with flexible agreements itself, second by second.', effect: `Up to ${pct(E.flexShare)} of a transformer may be on flexible agreements, not just a quarter.`, done: `Up to ${pct(E.flexShare)} of a transformer may be on flexible agreements.`, cost: 15_000_000, months: 8, from: 2018, needs: ['map'] },
 };
 export const GRID_TECH_IDS = Object.keys(GRID_TECH) as GridTech[];
-export interface GridResearch { done: GridTech[]; active?: { id: GridTech; startHour: number; readyHour: number } }
+export interface GridRun { id: GridTech; startHour: number; readyHour: number; /** Led by someone on the task force, not by consultants. */ led?: boolean }
+export interface GridResearch { done: GridTech[]; runs: GridRun[] }
 
 export const has = (u: UtilityState | undefined, id: GridTech): boolean => !!u?.research?.done.includes(id);
-/** Why a project cannot be started now ('' = it can). */
+/** Why a project cannot be started now ('' = it can). Consultants take one at a time; someone on the task force runs their own row beside that. */
 export function techBlock(sim: Simulation, u: UtilityState, id: GridTech): string {
-  const T = GRID_TECH[id]; const r = u.research; if (!T) return 'Unknown';
+  const T = GRID_TECH[id]; const runs = u.research?.runs ?? []; if (!T) return 'Unknown'; const led = !!leaderFor(u, id);
   const missing = (T.needs ?? []).filter((x) => !has(u, x));
-  return u.bankrupt ? 'Bankrupt' : has(u, id) ? 'In use' : r?.active?.id === id ? 'Under way' : sim.year < T.from ? `From ${T.from}` : missing.length ? `Needs ${missing.map((x) => GRID_TECH[x].name).join(' and ')}` : r?.active ? 'One at a time' : sim.hour + T.months * 730 >= (D.END_YEAR + 1 - D.START_YEAR) * 8760 ? 'Too late to finish' : '';
+  return u.bankrupt ? 'Bankrupt' : has(u, id) ? 'In use' : runs.some((x) => x.id === id) ? 'Under way' : sim.year < T.from ? `From ${T.from}` : missing.length ? `Needs ${missing.map((x) => GRID_TECH[x].name).join(' and ')}` : !led && runs.some((x) => !x.led) ? 'Consultants are busy' : sim.hour + monthsFor(u, id) * 730 >= (D.END_YEAR + 1 - D.START_YEAR) * 8760 ? 'Too late to finish' : '';
 }
 /** One project on the screen. */
-export interface GridTechView { id: GridTech; name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; requires: GridTech[]; state: 'done' | 'active' | 'available' | 'needs' | 'future'; block: string }
-export function researchView(sim: Simulation, u: UtilityState): { items: GridTechView[]; active?: GridResearch['active'] } {
+export interface GridTechView { id: GridTech; name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; requires: GridTech[]; state: 'done' | 'active' | 'available' | 'needs' | 'future'; block: string; /** Who on the task force leads this row. */ lead?: string; run?: GridRun }
+export function researchView(sim: Simulation, u: UtilityState): { items: GridTechView[]; runs: GridRun[] } {
   return {
     items: GRID_TECH_IDS.map((id) => {
       const T = GRID_TECH[id]; const needs = T.needs ?? [];
-      const state = has(u, id) ? 'done' : u.research?.active?.id === id ? 'active' : sim.year < T.from ? 'future' : needs.every((x) => has(u, x)) ? 'available' : 'needs';
-      return { id, name: T.name, description: T.about, effect: T.effect, cost: T.cost, months: T.months, availableFrom: T.from, requires: needs, state, block: techBlock(sim, u, id) };
-    }), ...(u.research?.active ? { active: u.research.active } : {}),
+      const run = u.research?.runs.find((x) => x.id === id); const lead = leaderFor(u, id)?.name;
+      const state = has(u, id) ? 'done' : run ? 'active' : sim.year < T.from ? 'future' : needs.every((x) => has(u, x)) ? 'available' : 'needs';
+      return { id, name: T.name, description: T.about, effect: T.effect, cost: T.cost, months: monthsFor(u, id), availableFrom: T.from, requires: needs, state, block: techBlock(sim, u, id), ...(lead ? { lead } : {}), ...(run ? { run } : {}) };
+    }), runs: u.research?.runs ?? [],
   };
 }

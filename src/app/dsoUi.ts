@@ -13,6 +13,9 @@ import { sheet, type Sheet } from './world.ts';
 import { bigCard, bigName, bigSites, feeLine, flexTip, townOverview } from './dsoTown.ts';
 import type { BigSite } from './townTypes.ts';
 import { booksSheet, type BooksPage } from './dsoBooks.ts';
+import { forceSheet, forceTile } from './dsoForce.ts';
+import { portrait } from './portrait.ts';
+import type { ForceRole } from '../sim/dsoForce.ts';
 import { boostLine, boostSheet, thinAt } from './dsoBoost.ts';
 import { trafoLine, trafoSheet } from './dsoTrafo.ts';
 import { hydroSheet, nearDam, townNames, waterLevel } from './dsoHydro.ts';
@@ -82,6 +85,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   const navBtn = (id: string, ic: string, label: string, tip: string) => `<button id="${id}" class="dso" title="${tip}">${icon(ic)}<span class="lbl">${label}</span></button>`;
   nav.insertAdjacentHTML('beforeend', navBtn('dn-network', 'town', 'Network', 'Every town, your repair crews, and how much new load to connect')
     + navBtn('dn-research', 'research', 'Research', 'Projects that change how your grid works, for good')
+    + navBtn('dn-force', 'team', 'Task force', 'The people who modernise your company')
     + navBtn('dn-regulator', 'gavel', 'Regulator', 'What you may bill, and the rules on flexibility')
     + navBtn('dn-books', 'finance', 'Books', 'Year by year: bills, costs, outages and the queue')
     + navBtn('dn-league', 'rivals', 'League', 'The regulator\'s league table of grid companies'));
@@ -94,6 +98,11 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     else if (kind === 'crews') act({ type: 'crews', level: v as G.CrewLevel });
     else if (kind === 'connect') act({ type: 'connect', share: Math.round((g.connectShare + Number(v)) * 100) / 100 });
   });
+  const force = sheet('d-force', (s, a) => forceSheet(s.grid!, a, townName, hourMonth), (k) => {
+    const [kind, v, w] = k.split(':'); const g = snap?.grid; if (!g) return;
+    if (kind === 'hire') act({ type: 'hireForce', role: v as ForceRole, own: w === 'own' }); else if (kind === 'leave') act({ type: 'leaveForce', role: v as ForceRole }); else if (kind === 'research') open('research');
+    else if (kind === 'post') { const ids = api.order(snap!); const at = ids.indexOf(g.force.list.find((d) => d.role === 'flexdev')?.member?.town ?? ''); act({ type: 'post', town: ids[(at + Number(v) + ids.length) % ids.length] }); }
+  });
   const regulator = sheet('d-reg', (s, a) => regulatorSheet(s, a), (k) => {
     const [kind] = k.split(':'); if (!snap?.grid) return;
     if (kind === 'lobby') act({ type: 'lobbyFlex' });
@@ -102,7 +111,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   let booksPage: BooksPage = 'charts';
   const books = sheet('d-books', (s) => booksSheet(s, booksPage), (k) => { booksPage = k.slice(5) as BooksPage; });
   const league = sheet('d-league', (s) => leagueSheet(s), (k) => { if (k === 'restart') { league.close(); o.restart(); } });
-  const sheets: Record<string, Sheet> = { network, research: o.research, regulator, books, league };
+  const sheets: Record<string, Sheet> = { network, research: o.research, force, regulator, books, league };
   const open = (k: string): void => { const sh = sheets[k]; if (!sh || !snap) return; for (const x of Object.values(sheets)) if (x !== sh) x.close(); sh.update(snap); sh.open(); };
   for (const k of Object.keys(sheets)) $(`dn-${k}`).addEventListener('click', () => (sheets[k].isOpen() ? sheets[k].close() : open(k)));
 
@@ -165,17 +174,17 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const [id, key] = b.dataset.card!.split(':'); o.send({ type: 'dso', action: { type: 'answer', id: Number(id), choice: key } });
   });
   deck.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-  const KIND_ICON: Record<string, string> = { request: 'bolt', storm: 'wind', cold: 'temp', flood: 'drop', breakdown: 'wrench' };
+  const KIND_ICON: Record<string, string> = { request: 'bolt', storm: 'wind', cold: 'temp', flood: 'drop', breakdown: 'wrench', offer: 'team' };
   const paintDeck = (s: Snapshot): void => {
     const g = s.grid!; const c = g.cards[0];
     const html = !c || g.bankrupt || s.finished ? '' : (() => {
       const left = Math.max(0, Math.ceil((c.until - s.hour) / 24));
       const line = (x: typeof c.options[number]) => x.block ? esc(x.block) : x.odds !== undefined ? `${x.cost ? `${money(x.cost)} ` : x.note ? `${esc(x.note)} ` : ''}${oddsBar(x.odds)}` : esc(x.note ?? (x.cost ? money(x.cost) : 'no cost'));
-      const other = c.options.find((x) => x.key === c.fallback);
-      return `<div class="dcard k-${c.kind}"><div class="dch"><span class="medal">${icon(c.matter ? MATTERS[c.matter].icon : KIND_ICON[c.kind] ?? 'bolt')}</span><b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em title="More decisions waiting behind this one">+${g.cards.length - 1} more</em>` : ''}</div>
+      const other = c.options.find((x) => x.key === c.fallback); const asks = c.role && g.force.list.find((d) => d.role === c.role)?.member?.name;
+      return `<div class="dcard k-${c.kind}"><div class="dch">${asks ? portrait(asks) : `<span class="medal">${icon(c.matter ? MATTERS[c.matter].icon : KIND_ICON[c.kind] ?? 'bolt')}</span>`}<b>${esc(c.title)}</b>${g.cards.length > 1 ? `<em title="More decisions waiting behind this one">+${g.cards.length - 1} more</em>` : ''}</div>
         <p>${esc(c.text)}</p>
         <div class="dco">${c.options.map((x) => `<button data-card="${c.id}:${x.key}" ${x.block ? 'disabled' : ''} title="${esc(x.about)}"><b>${esc(x.label)}</b><small>${line(x)}</small></button>`).join('')}</div>
-        <div class="dcf"><span>${left <= 1 ? 'Decide today' : `${left} days to decide`}${other ? `, or: ${esc(other.label.charAt(0).toLowerCase() + other.label.slice(1))}` : ''}</span>${sel === c.town ? '' : `<button class="link" data-show="${c.town}">Show ${esc(townName(c.town))}</button>`}</div></div>`;
+        <div class="dcf"><span>${left <= 1 ? 'Decide today' : `${left} days to decide`}${other ? `, or: ${esc(other.label.charAt(0).toLowerCase() + other.label.slice(1))}` : ''}</span>${!c.town || sel === c.town ? '' : `<button class="link" data-show="${c.town}">Show ${esc(townName(c.town))}</button>`}</div></div>`;
     })();
     if (deck.dataset.h !== html) { deck.dataset.h = html; deck.innerHTML = html; }
   };
@@ -217,10 +226,10 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const supply = `<div class="card tile" data-dso="open:network" title="Open the network"><div class="ctitle"><span>${icon('wrench')}Supply ${s.year}</span><b>${G.CREWS[g.crews].label} crews</b></div>
       <div class="duo"><div title="Storms this year: repairs and compensation"><small>Storms</small><b>${money(y.storms + y.compensation)}</b></div><div title="Load cut when transformers were overloaded this year"><small>Load cut</small><b class="${y.shedMwh > 0 ? 'neg' : ''}">${y.shedMwh.toFixed(0)} MWh</b></div></div>
       ${last ? `<div class="meter-row" title="Minutes without power per customer last year. Under ${G.QUALITY.normMinutes} earns a bonus, over it costs."><span>Minutes off</span><span class="meter${last.saidi > G.QUALITY.normMinutes ? ' bad' : ' good'}"><i style="width:${(Math.min(1, last.saidi / (G.QUALITY.normMinutes * 2)) * 100).toFixed(0)}%"></i></span><b>${Math.round(last.saidi)} (norm ${G.QUALITY.normMinutes})</b></div>` : ''}</div>`;
-    const lab = g.research.active; const T = lab && g.research.items.find((x) => x.id === lab.id); const ready = g.research.items.filter((x) => x.state === 'available').length; const left = g.research.items.some((x) => x.state !== 'done');
+    const runs = g.research.runs; const lab = [...runs].sort((a, b) => a.readyHour - b.readyHour)[0]; const T = lab && g.research.items.find((x) => x.id === lab.id); const ready = g.research.items.filter((x) => x.state === 'available').length; const left = g.research.items.some((x) => x.state !== 'done');
     const research = `<div class="card tile" data-dso="open:research" title="Open research"><div class="ctitle"><span>${icon('research')}Research</span><b class="${!lab && ready ? 'warnc' : ''}">${lab ? `ready ${hourMonth(lab.readyHour)}` : ready ? `${ready} to start` : left ? 'nothing to start' : 'all in use'}</b></div>
-      <div class="labrow"><span>${T ? esc(T.name) : 'Nothing under way'}</span><span class="meter"><i style="width:${lab ? Math.round(Math.min(1, (s.hour - lab.startHour) / (lab.readyHour - lab.startHour)) * 100) : 0}%"></i></span></div></div>`;
-    return head + moneyTile + capTile + queue + supply + research;
+      <div class="labrow"><span>${T ? `${esc(T.name)}${runs.length > 1 ? `, +${runs.length - 1}` : ''}` : 'Nothing under way'}</span><span class="meter"><i style="width:${lab ? Math.round(Math.min(1, (s.hour - lab.startHour) / (lab.readyHour - lab.startHour)) * 100) : 0}%"></i></span></div></div>`;
+    return head + moneyTile + capTile + queue + supply + research + forceTile(g);
   }
 
   /** A town's cards: its name and chips, transformer, queue, local flexibility and hydro. */
@@ -291,14 +300,14 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     const g = s.grid!; const list = api.order(s).map((id) => g.towns.find((t) => t.id === id)!).filter((t) => !custTown || t.id === custTown);
     const one = custTown ? list[0] : undefined;
     const rows = list.flatMap((t) => [
-      ...t.requests.map((q) => ({ t, q, state: 'Waiting', key: 'flex', act: 'Flexible agreement', tip: flexTip() })),
+      ...t.requests.map((q) => ({ t, q, state: 'Waiting', key: 'flex', act: 'Flexible agreement', tip: flexTip(g) })),
       ...t.connected.filter((q) => q.flexible).map((q) => ({ t, q, state: 'Flexible', key: 'firm', act: 'Make it firm', tip: 'It pays the rest of the fee, counts against the transformer like everyone else, and is no longer cut first.' })),
       ...t.connected.filter((q) => !q.flexible).map((q) => ({ t, q, state: 'Firm', key: '', act: '', tip: '' }))]);
     const cut = g.cur.curtailedMwh ?? 0;
     return `<h2>${icon('handshake')}Big customers${one ? `, ${esc(townName(one.id))}` : ''}</h2>
       <p class="lede">A flexible agreement connects a customer at once, even without room. It is cut first when the transformer is overloaded. ${one ? `Here ${t1(one.flexibleMw)} of at most ${mw(one.flexLimitMw, 1)} may be on such terms.` : `At most ${pct(g.flexShare)} of each transformer may be on such terms.`} ${cut >= 0.5 ? `Cut so far this year: ${Math.round(cut)} MWh.` : 'Nobody has been cut this year.'}</p>
       ${rows.length ? `<table class="dtab cust"><tr>${one ? '' : '<th>Town</th>'}<th>Customer</th><th>Size</th><th>Terms</th><th>Since</th><th></th></tr>
-      ${rows.map(({ t, q, state, key, act: label, tip }) => `<tr>${one ? '' : `<td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td>`}<td>${esc(q.name)}</td><td>${mw(q.mw, 1)}</td><td class="${state === 'Waiting' ? 'warnc' : state === 'Flexible' ? 'pos' : ''}">${state}${q.look?.clues.length ? `<span class="srs" title="How serious it looks, from what you have seen">${oddsBar(q.look.serious)}</span>` : ''}</td><td>${q.year}</td><td>${key ? `<button class="order" data-do="${key}:${q.id}" ${q.block ? 'disabled' : ''} title="${esc(tip)}"><b>${label}</b><small>${q.block ? esc(q.block) : feeLine(q, key === 'flex')}</small></button>` : ''}</td></tr>`).join('')}</table>` : `<div class="fine">No big customers ${one ? 'here ' : ''}yet.</div>`}
+      ${rows.map(({ t, q, state, key, act: label, tip }) => `<tr>${one ? '' : `<td><button class="tlink" data-do="town:${t.id}">${esc(townName(t.id))}</button></td>`}<td>${esc(q.name)}</td><td>${mw(q.mw, 1)}</td><td class="${state === 'Waiting' ? 'warnc' : state === 'Flexible' ? 'pos' : ''}">${state}${q.look?.clues.length ? `<span class="srs" title="How serious it looks, from what you have seen">${oddsBar(q.look.serious)}</span>` : ''}</td><td>${q.year}</td><td>${key ? `<button class="order" data-do="${key}:${q.id}" ${q.block ? 'disabled' : ''} title="${esc(tip)}"><b>${label}</b><small>${q.block ? esc(q.block) : feeLine(q, key === 'flex' ? g.drawUpKr : 0)}</small></button>` : ''}</td></tr>`).join('')}</table>` : `<div class="fine">No big customers ${one ? 'here ' : ''}yet.</div>`}
       ${one ? '<div class="fine"><button class="link" data-do="all">Show every town</button></div>' : ''}`;
   }
 
@@ -336,7 +345,9 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
     if (a.type === 'answer') { const quiet: Record<string, string> = { queue: 'It joins the queue.', cut: 'Load is cut in turns until the cold lets go.', wait: 'Your own crews carry on.' }; if (quiet[a.choice]) o.toast(quiet[a.choice]); return; }
     const t = 'town' in a ? s.grid!.towns.find((x) => x.id === a.town) : undefined; const name = t ? townName(t.id) : '';
     if (a.type === 'reinforce' && t?.project) o.toast(`New transformer for ${name} ordered, ready in January ${t.project.readyYear}.`);
-    else if (a.type === 'research') { const lab = s.grid!.research; const T = lab.items.find((x) => x.id === a.id); if (T && lab.active) o.toast(`Research started: ${T.name}, ready in ${hourMonth(lab.active.readyHour)}.`); }
+    else if (a.type === 'research') { const T = s.grid!.research.items.find((x) => x.id === a.id); if (T?.run) o.toast(`Research started: ${T.name}, ready in ${hourMonth(T.run.readyHour)}.`); }
+    else if (a.type === 'hireForce') { const m = s.grid!.force.list.find((d) => d.role === a.role)?.member; if (m) o.toast(`${m.name} joins the task force.`); }
+    else if (a.type === 'leaveForce') o.toast('The desk is free.');
     else if (a.type === 'refurbish') o.toast(`The transformer in ${name} has new oil and new windings.`);
     else if (a.type === 'rush' && t?.project) o.toast(`The transformer for ${name} is now due in January ${t.project.readyYear}.`);
     else if (a.type === 'joinBonus' && t) o.toast(`Homes and firms in ${name} can join: about ${mw(t.market.joinMw, 1)} more for providers to sign.`);
@@ -376,7 +387,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
           const y = g.books[g.books.length - 1]; const queued = g.towns.reduce((n, t) => n + t.requests.length, 0);
           o.toast(`${s.year} begins. ${y ? `Last year: ${signed(yearResult(y))}, ${Math.round(y.saidi)} minutes off per customer.` : ''}${queued ? ` ${queued} big customer${queued === 1 ? '' : 's'} waiting.` : ''}`, false, 8000);
         } else { const free = nearDam(g).filter((t) => !t.hydro.block); const hydro = free.length ? `This is the last month to book hydro for ${townNames(free)}.` : ''; o.toast(`Winter is coming. ${g.localOpen ? 'Set the local tenders before 1 November. ' : ''}${hydro}`.trim(), false, 8000); }
-      } else if (!s.dsoResult) { const bad = s.events.find((e) => e.own && e.kind === 'loss'); const lab = bad ? undefined : s.events.find((e) => e.own && e.text.startsWith('Research done')); if (bad) o.toast(bad.text, true, 7000); else if (lab) o.toast(lab.text, false, 8000); }
+      } else if (!s.dsoResult) { const bad = s.events.find((e) => e.own && e.kind === 'loss'); const lab = bad ? undefined : s.events.find((e) => e.own && /^(Research done|Task force)/.test(e.text)); if (bad) o.toast(bad.text, true, 7000); else if (lab) o.toast(lab.text, false, 8000); }
       if (s.dsoResult) said(s, s.dsoResult);
       showEnd(s);
     },

@@ -2,6 +2,7 @@
 // providers sell what they have signed elsewhere. A join bonus works on the first, a provider bonus on the second.
 import * as D from './data.ts';
 import * as G from './dsoData.ts';
+import { devIn } from './dsoForce.ts';
 import type { UtilityState } from './dso.ts';
 import type { Action, Company, Simulation, TownState } from './sim.ts';
 
@@ -10,7 +11,7 @@ const SMALL: Small[] = ['heatpump', 'ev', 'freezer'];
 const SITES = ['industry', ...SMALL] as const;
 
 /** What a town has had: rounds of the join bonus (the sites they brought, and the hour until which signing is free), and the last winter of the provider bonus (the year it starts in). */
-export interface TownBoost { rounds: number; sites: Partial<Record<Small, number>>; freeUntil: number; bonusTo?: number }
+export interface TownBoost { rounds: number; sites: Partial<Record<Small, number>>; freeUntil: number; bonusTo?: number; /** MW of customers a flex developer has won over here. */ dev?: number }
 
 export const joinMw = (t: TownState): number => G.JOIN_BONUS.shareOfLimit * t.limitMw;
 /** The next round's price: later rounds have to persuade those who said no. */
@@ -54,7 +55,7 @@ export function marketDepth(sim: Simulation, town: string): { couldMw: number; s
 export function steer(sim: Simulation, u: UtilityState, c: Company): Action[] {
   const out: Action[] = []; if (u.bankrupt) return out;
   for (const t of sim.towns) {
-    const id = t.spec.id; const join = joining(sim, u, id), bonus = bonusOn(sim, u, id); if (!join && !bonus) continue;
+    const id = t.spec.id; const join = joining(sim, u, id) || devIn(u, id), bonus = bonusOn(sim, u, id); if (!join && !bonus) continue;
     let n = join ? G.JOIN_BONUS.signsPerMonth : G.PROVIDER_BONUS.signsPerMonth;
     for (const a of SMALL) { if (n <= 0 || sim.year < D.ASSETS[a].firstYear) continue; const k = Math.min(n, sim.freeSites(id, a)); if (k > 0) { out.push({ type: 'recruit', town: id, asset: a, count: k }); n -= k; } }
     if (!bonus || sim.month !== 9 || !t.announced) continue;

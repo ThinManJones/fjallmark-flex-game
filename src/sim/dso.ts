@@ -6,6 +6,7 @@ import { bonusBlock, bonusOn, extraSites, joinBlock, joinCost, joinMw, marketDep
 import { MATTERS, type MatterOption, type MatterTown } from './dsoMatters.ts';
 import { breakRisk, breaksToday, type Condition, conditionOf, dealTrafos, enoughTo, refurbishCost, sizeCost, wearYears, type Trafo, type TrafoSize } from './dsoTrafo.ts';
 import { GRID_TECH, GRID_TECH_EFFECT, has, researchView, techBlock, type GridResearch, type GridTech } from './dsoResearch.ts';
+import { candidate, desksOf, develop, devFull, devIn, FORCE, FORCE_ROLES, FORCE_RULES, forcePay, hireBlock, leaderFor, memberOf, monthsFor, powerOf, rowIds, type ForceMember, type ForceRole, type TaskForce } from './dsoForce.ts';
 import { clueOf, lookBlock, looksFor, seriousness, strikeBlock, type Clue, type Spot } from './dsoVisits.ts';
 import { careful, newGame } from './bots.ts';
 import { Rng } from './rng.ts';
@@ -37,8 +38,10 @@ export type DsoAction =
   | { type: 'offerFlex'; id: number } | { type: 'makeFirm'; id: number }
   /** Look into a waiting big customer (one sign for each thing), or strike one off the queue as only on paper. */
   | { type: 'look'; id: number; spot: Spot } | { type: 'strike'; id: number }
-  /** Start a research project: one at a time, paid at once. */
+  /** Start a research project, paid at once. */
   | { type: 'research'; id: GridTech }
+  /** The task force: hire one of the two people on offer for a desk, let someone go, or send the flex developer to a town. */
+  | { type: 'hireForce'; role: ForceRole; own: boolean } | { type: 'leaveForce'; role: ForceRole } | { type: 'post'; town: string }
   /** Answer a decision card. */
   | { type: 'answer'; id: number; choice: string }
   /** Lobby the regulator to cover more than what flexibility costs (a reward on top, once flexibility is covered at all). */
@@ -50,7 +53,7 @@ export interface BigRequest { id: number; year: number; town: string; mw: number
 
 /** A decision put to the player. Unanswered by `until` (an hour), it takes its fallback. */
 export interface DsoCard {
-  id: number; kind: 'request' | 'storm' | 'cold' | 'flood' | 'matter' | 'breakdown'; town: string; hour: number; until: number; title: string; text: string;
+  id: number; kind: 'request' | 'storm' | 'cold' | 'flood' | 'matter' | 'breakdown' | 'offer'; /** '' if it is not about a town. */ town: string; /** Whose offer from another company it is. */ role?: ForceRole; hour: number; until: number; title: string; text: string;
   options: { key: string; label: string; cost: number; about: string; /** Shown under the label instead of the price. */ note?: string; block?: string; odds?: number }[];
   fallback: string; reqId?: number;
   /** An everyday matter: which one, and the MW it is about. */
@@ -125,14 +128,18 @@ export interface UtilityState {
   buried: Record<string, boolean>; released: Record<string, number>;
   /** Months in which big customers ask this year; the year each everyday matter last came up, and the hour the next is due. */
   arrivals: number[]; matters: Record<string, number>; nextMatter: number;
+  /** The hour before which nobody on the task force gets another offer. */
+  nextOffer?: number;
   /** An autumn storm has already asked for a decision in the first year. */
   firstStorm?: boolean;
   /** Our crews are worn out after double shifts until this hour; a neighbour owes us a favour for crews we lent. */
   tiredUntil?: number; favour?: boolean;
   /** The managing director's background (absent in older saves: none). */
   director?: G.DirectorPerk;
-  /** Research in use, and the project under way (absent in older saves: none). */
+  /** Research in use, and the projects under way (absent in older saves: none). */
   research?: GridResearch;
+  /** The task force (absent in older saves: nobody yet). */
+  force?: TaskForce;
   /** How hard the run is (absent in older saves: medium). */
   level?: D.Difficulty;
   /** Reward on top of covered flexibility costs (0.1 = the cap covers 110%), won by lobbying, and lobbying attempts so far. */
@@ -160,9 +167,11 @@ const flexShare = (u: UtilityState): number => (has(u, 'control') ? GRID_TECH_EF
 /** Years a new transformer takes after the year it is ordered: a digital grid model takes one off the larger ones. */
 const leadOf = (u: UtilityState, size: TrafoSize = 'mid'): number => G.TRAFO.sizes[size].leadYears - (size !== 'same' && has(u, 'model') ? GRID_TECH_EFFECT.planYears : 0);
 /** The chance that a town's transformer breaks down within a year: sensors catch some of the faults in time. */
-const riskOf = (u: UtilityState, x: Trafo, year: number): number => breakRisk(x, year) * (has(u, 'sensors') ? GRID_TECH_EFFECT.breakRisk : 1);
+const riskOf = (u: UtilityState, x: Trafo, year: number): number => breakRisk(x, year) * (has(u, 'sensors') ? GRID_TECH_EFFECT.breakRisk : 1) * (1 - powerOf(u, 'data'));
 /** What a big customer pays to connect, kr. */
 const bigFee = (u: UtilityState, mw: number): number => mw * G.REQUESTS.feeKrPerMw * (perkOf(u).fees ?? 1);
+/** Load the January rule allows in a town: the share of its limit you set (a digital planner finds a little more), plus the flexibility secured there. MW. */
+const roomOf = (u: UtilityState, t: TownState): number => t.limitMw * (u.connectShare + powerOf(u, 'planner')) + (u.secured[t.spec.id] ?? 0);
 const rngOf = (u: UtilityState): Rng => { const r = new Rng(0); (r as unknown as { s: number }).s = u.rng; return r; };
 const keepRng = (u: UtilityState, r: Rng): void => { u.rng = (r as unknown as { s: number }).s; };
 const between = (r: Rng, [a, b]: [number, number]): number => a + (b - a) * r.next();
@@ -196,7 +205,7 @@ export function designPeak(sim: Simulation, u: UtilityState, t: TownState): numb
 function connect(sim: Simulation, u: UtilityState): void {
   const paid = (kr: number): void => { u.debt -= kr; u.cur.fees += kr; };
   for (const t of sim.towns) {
-    const id = t.spec.id; const room = t.limitMw * u.connectShare + (u.secured[id] ?? 0);
+    const id = t.spec.id; const room = roomOf(u, t);
     if ((u.peakTariff[id] ?? 9999) <= sim.year && !u.shaved[id]) { const back = u.released[id] ?? 0; u.organic[id] = ((u.organic[id] ?? 0) + back) * (1 - peakCut(u)) - back; u.shaved[id] = true; }
     const before = u.organic[id] ?? 0;
     u.organic[id] = Math.max(before, Math.min(organicMw(t, sim.year, u), room - connectedReqs(u, id).filter((q) => !q.flexible).reduce((n, q) => n + q.mw, 0)));
@@ -228,14 +237,14 @@ function newRequest(sim: Simulation, u: UtilityState): void {
     t = [...sim.towns].sort((a, b) => next(b) / b.limitMw - next(a) / a.limitMw)[0];
     mw = Math.max(R.first.minMw, t.limitMw - next(t) + between(r, R.first.overMw));
   } else {
-    const pull = (x: TownState): number => (map && next(x) + G.REQUESTS.mw[0] * 4 <= x.limitMw * u.connectShare + (u.secured[x.spec.id] ?? 0) ? GRID_TECH_EFFECT.roomPull : 1);
+    const pull = (x: TownState): number => (map && next(x) + G.REQUESTS.mw[0] * 4 <= roomOf(u, x) ? GRID_TECH_EFFECT.roomPull : 1);
     const weights = sim.towns.map((x) => x.spec.peakMw * (1 + 20 * x.spec.growth) * pull(x)); let x = r.next() * weights.reduce((a, b) => a + b, 0);
     t = sim.towns[weights.findIndex((w) => (x -= w) < 0)] ?? sim.towns[0];
     mw = between(r, R.mw); real = r.next() < (map ? GRID_TECH_EFFECT.realShare : R.realShare); patience = Math.round(between(r, R.patience));
   }
   keepRng(u, r);
   const q: BigRequest = { id: u.requests.length + 1, year: sim.year, town: t.spec.id, mw: Math.round(mw * 10) / 10, real, patience, status: 'waiting', ...(map ? { mapped: true } : {}) };
-  const room = t.limitMw * u.connectShare + (u.secured[t.spec.id] ?? 0);
+  const room = roomOf(u, t);
   const fits = next(t) + q.mw <= room; u.requests.push(q);
   if (fits) news(sim, 'grid', `${requestKind(q)}, ${t.spec.name}: asks for ${q.mw.toFixed(1)} MW. There is room, so it connects in January.`);
   else requestCard(sim, u, q, t);
@@ -250,9 +259,11 @@ const canBuild = (sim: Simulation, t: TownState, faster = 0, lead = leadOf(sim.u
 
 /** Why a big customer cannot be put on a flexible agreement now, or its agreement made firm ('' = it can). */
 const flexBlock = (u: UtilityState, t: TownState, mw: number): string => (u.bankrupt ? 'Bankrupt' : flexShare(u) * t.limitMw - flexibleMw(u, t.spec.id) < mw ? `At the ${Math.round(flexShare(u) * 100)}% limit` : '');
-const firmBlock = (u: UtilityState, t: TownState, mw: number): string => (u.bankrupt ? 'Bankrupt' : firmMw(u, t.spec.id) + mw > t.limitMw * u.connectShare + (u.secured[t.spec.id] ?? 0) ? 'No room yet' : '');
+const firmBlock = (u: UtilityState, t: TownState, mw: number): string => (u.bankrupt ? 'Bankrupt' : firmMw(u, t.spec.id) + mw > roomOf(u, t) ? 'No room yet' : '');
+/** What it costs to draw up a flexible agreement: nothing with a flex developer on the task force, kr. */
+const drawUp = (u: UtilityState): number => (memberOf(u, 'flexdev') ? 0 : G.FLEX_AGREEMENT.drawUpKr);
 /** The part of the connection fee paid when a flexible agreement is signed, and the rest when it is made firm, kr. */
-const flexFee = (u: UtilityState, mw: number): number => bigFee(u, mw) * G.FLEX_AGREEMENT.feeShare;
+const flexFee = (u: UtilityState, mw: number): number => bigFee(u, mw) * G.FLEX_AGREEMENT.feeShare * (1 + (memberOf(u, 'flexdev') ? FORCE_RULES.agreement[memberOf(u, 'flexdev')!.pips - 1] : 0));
 const firmFee = (u: UtilityState, mw: number): number => bigFee(u, mw) * (1 - G.FLEX_AGREEMENT.feeShare);
 /** Whoever stood in the queue in January leaves it now, and is not fined for in December. A paper request is gone for good. */
 function leaveQueue(sim: Simulation, u: UtilityState, q: BigRequest): void {
@@ -264,8 +275,8 @@ const wrongFine = (u: UtilityState, q: BigRequest): number => q.mw * G.VISIT.wro
 /** Connects a waiting customer on a flexible agreement. One that is only on paper withdraws instead. */
 function signFlexible(sim: Simulation, u: UtilityState, q: BigRequest, t: TownState): void {
   const name = `${requestKind(q)}, ${t.spec.name}`;
-  leaveQueue(sim, u, q); spend(u, 'opex', G.FLEX_AGREEMENT.drawUpKr);
-  if (!q.real) { news(sim, 'grid', `${name}: it withdraws. The project was only on paper, and the agreement cost ${mkr(G.FLEX_AGREEMENT.drawUpKr)} to draw up.`); return; }
+  leaveQueue(sim, u, q); const work = drawUp(u); spend(u, 'opex', work);
+  if (!q.real) { news(sim, 'grid', `${name}: it withdraws. The project was only on paper${work ? `, and the agreement cost ${mkr(work)} to draw up` : ''}.`); return; }
   q.status = 'connected'; q.connectedYear = sim.year; q.flexible = true;
   const kr = flexFee(u, q.mw); u.debt -= kr; u.cur.fees += kr;
   news(sim, 'grid', `${name}: connected on a flexible agreement, ${q.mw.toFixed(1)} MW.`);
@@ -284,7 +295,7 @@ function optionBlock(sim: Simulation, u: UtilityState, c: DsoCard, key: string):
 const mkr = (kr: number): string => `${(kr / 1e6).toFixed(kr < 1e7 ? 1 : 0)} Mkr`;
 
 function requestCard(sim: Simulation, u: UtilityState, q: BigRequest, t: TownState): void {
-  const name = requestKind(q); const fee = bigFee(u, q.mw);
+  const name = requestKind(q);
   const cofund = G.reinforceCost(t.limitMw) * (1 - G.COFUND.share);
   addCard(sim, u, {
     kind: 'request', town: t.spec.id, reqId: q.id, until: sim.hour + G.CARDS.requestDays * HOURS_DAY, fallback: 'queue',
@@ -292,7 +303,7 @@ function requestCard(sim: Simulation, u: UtilityState, q: BigRequest, t: TownSta
     text: `It wants ${q.mw.toFixed(1)} MW. The transformer in ${t.spec.name} is ${Math.round(t.limitMw)} MW and ${Math.round(wantedMw(t, sim.year, u) - q.mw)} MW is wanted already. Some requests are only on paper. Walk into town to look into this one.`,
     options: [
       { key: 'queue', label: 'Put it in the queue', cost: 0, note: `${mkr(q.mw * queueKr(u))} penalty a year`, about: 'It is connected in the first January with room for it. For every year it starts in the queue, the regulator fines you in December.' },
-      { key: 'flexible', label: 'Flexible agreement', cost: 0, note: `costs ${G.FLEX_AGREEMENT.drawUpKr / 1e6}, pays ${mkr(fee * G.FLEX_AGREEMENT.feeShare)}`, about: `Connect it now. It pays half the usual fee, and is the first to be cut on overloaded evenings, for ${G.FLEX_AGREEMENT.cutKrPerMwh.toLocaleString('en')} kr per MWh. At most ${Math.round(flexShare(u) * 100)}% of a transformer may be on such terms. Drawing it up costs ${mkr(G.FLEX_AGREEMENT.drawUpKr)}, also if the customer turns out to be only on paper.` },
+      { key: 'flexible', label: 'Flexible agreement', cost: 0, note: `${drawUp(u) ? `costs ${drawUp(u) / 1e6}, pays` : 'pays you'} ${mkr(flexFee(u, q.mw))}`, about: `Connect it now. It pays about half the usual fee, and is the first to be cut on overloaded evenings, for ${G.FLEX_AGREEMENT.cutKrPerMwh.toLocaleString('en')} kr per MWh. At most ${Math.round(flexShare(u) * 100)}% of a transformer may be on such terms. ${drawUp(u) ? `Drawing it up costs ${mkr(drawUp(u))}, also if the customer turns out to be only on paper.` : 'Your flex developer draws it up for free.'}` },
       { key: 'cofund', label: 'Share a transformer', cost: cofund, about: `The customer pays ${Math.round(G.COFUND.share * 100)}% of a new transformer for ${t.spec.name} and you pay the rest while it is built. It is ready in January ${sim.year + 1 + leadOf(u) - G.COFUND.fasterYears}, a year sooner than usual. A customer that is only on paper withdraws.` },
     ],
   });
@@ -446,6 +457,13 @@ function answerMatter(sim: Simulation, u: UtilityState, c: DsoCard, t: TownState
 function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): boolean {
   const o = c.options.find((x) => x.key === choice); if (!o || optionBlock(sim, u, c, choice)) return false;
   u.cards = u.cards.filter((x) => x.id !== c.id);
+  if (c.kind === 'offer') {
+    const m = memberOf(u, c.role!); if (!m) return true; let stays = choice === 'raise';
+    if (choice === 'raise') m.salary += o.cost;
+    if (choice === 'bonus') { spend(u, 'opex', o.cost); const r = rngOf(u); stays = r.next() < (o.odds ?? 1); keepRng(u, r); }
+    if (!stays) leave(u, m.role);
+    news(sim, stays || choice === 'go' ? 'grid' : 'loss', stays ? `${m.name} stays on the task force.` : `${m.name} leaves the task force${choice === 'bonus' ? ' all the same' : ''}. The desk is free.`); return true;
+  }
   const t = sim.towns.find((x) => x.spec.id === c.town)!;
   const town = t.spec.name;
   if (c.kind === 'request') {
@@ -502,6 +520,8 @@ function answer(sim: Simulation, u: UtilityState, c: DsoCard, choice: string): b
 export function upgradeUtility(u: UtilityState, sim: Simulation): void {
   u.cards ??= []; u.cardSeq ??= 0; u.townMode ??= {}; u.coldQuiet ??= {}; u.peakTariff ??= {}; u.boost ??= {}; u.hydro ??= {}; u.raised ??= {}; u.shaved ??= {};
   u.buried ??= {}; u.released ??= {}; u.arrivals ??= []; u.matters ??= {}; u.nextMatter ??= 0;
+  // Saved when research had one project at a time.
+  { const old = u.research as (GridResearch & { active?: GridResearch['runs'][number] }) | undefined; if (old && !old.runs) { old.runs = old.active ? [old.active] : []; delete old.active; } }
   // Saved before transformers had an age: those that are larger than at the start have been replaced since.
   if (!u.trafo) { u.trafo = dealTrafos(sim.seed, sim.towns.map((t) => t.spec.id)); for (const t of sim.towns) if (t.limitMw > t.spec.limitMw * 1.01) u.trafo[t.spec.id].built = Math.max(2012, sim.year - 2); }
 }
@@ -570,14 +590,15 @@ export const playerGrid: GridOperator = {
   // With a provider bonus every price in the tender is lifted by it; bids stay shares of the ceiling.
   tenderCeiling: (sim, t) => (sim.utility?.tender[t.spec.id]?.ceiling ?? D.LOCAL_MARKET.krPerMwSeason) * (sim.utility && bonusOn(sim, sim.utility, t.spec.id) ? 1 + G.PROVIDER_BONUS.share : 1),
   extraSites: (sim, town, asset) => extraSites(sim.utility, town, asset),
-  signingShare: (sim, town) => ((sim.utility?.boost[town]?.freeUntil ?? 0) > sim.hour ? 0 : 1),
+  signingShare: (sim, town) => ((sim.utility?.boost[town]?.freeUntil ?? 0) > sim.hour || (sim.utility && devIn(sim.utility, town)) ? 0 : 1),
   steer: (sim, c) => (sim.utility ? steer(sim, sim.utility, c) : []),
   designPeak: (sim, t) => designPeak(sim, sim.utility!, t),
 
   hour(sim) {
     const u = u$(sim); if (u.bankrupt) return;
     if (sim.hourOfDay === 0) {
-      const lab = u.research?.active; if (lab && sim.hour >= lab.readyHour) finishResearch(sim, u, lab.id);
+      for (const x of [...(u.research?.runs ?? [])]) if (sim.hour >= x.readyHour) finishResearch(sim, u, x.id);
+      forceDay(sim, u);
       storms(sim, u);
       sim.towns.forEach((t, i) => { const x = trafoOf(u, t.spec.id); if ((x.soundUntil ?? 0) <= sim.hour && breaksToday(sim.seed, sim.hour, sim.month, i, riskOf(u, x, sim.year))) breakdown(sim, u, t); });
       // One thing at a time: a matter waits while another card is open, and until something fits the season.
@@ -622,6 +643,11 @@ export const playerGrid: GridOperator = {
     const billed = u.expected / 12;
     u.debt -= billed; u.cur.tariffs += billed;
     spend(u, 'opex', (opexAllowance(sim, u) * G.CREWS[u.crews].opex * (has(u, 'drones') ? GRID_TECH_EFFECT.opex : 1)) / 12);
+    spend(u, 'opex', forcePay(u) / 12);
+    if (develop(sim, u)) {
+      const m = memberOf(u, 'flexdev')!; const was = m.town!; m.town = thinTown(sim, u);
+      if (m.town !== was) { const name = (id: string): string => sim.towns.find((t) => t.spec.id === id)!.spec.name; news(sim, 'market', `Task force: ${m.name} has asked everyone in ${name(was)} and goes on to ${name(m.town)}.`); }
+    }
     spend(u, 'reinvest', u.rab / G.GRID.lifeYears / 12);
     spend(u, 'interest', (Math.max(0, u.debt) * interestOf(u, sim.year)) / 12);
     // Paid in equal parts over the months left, also when it was ordered late in a year or rushed.
@@ -655,10 +681,38 @@ const flexCover = (year: number, u: UtilityState): number => (flexCovered(year) 
 
 /** A project is ready: it is in use from today. */
 function finishResearch(sim: Simulation, u: UtilityState, id: GridTech): void {
-  u.research = { done: [...(u.research?.done ?? []), id] };
+  const before = desksOf(u); u.research = { done: [...(u.research?.done ?? []), id], runs: (u.research?.runs ?? []).filter((x) => x.id !== id) };
   if (id === 'rating') for (const t of sim.towns) t.limitMw *= 1 + GRID_TECH_EFFECT.rating;
-  news(sim, 'grid', `Research done: ${GRID_TECH[id].name}. ${GRID_TECH[id].done}`);
+  news(sim, 'grid', `Research done: ${GRID_TECH[id].name}. ${GRID_TECH[id].done}${desksOf(u) > before ? ' There is room for one more on the task force.' : ''}`);
 }
+
+/** The task force grows with the work, and someone hired from outside gets an offer from another company now and then. */
+function forceDay(sim: Simulation, u: UtilityState): void {
+  const F = FORCE_RULES;
+  for (const m of u.force?.members ?? []) {
+    const days = Math.floor((sim.hour - m.sinceHour) / HOURS_DAY);
+    if (m.pips < 3 && days > 0 && days % (F.yearsPerPip * 365) === 0) { m.pips++; news(sim, 'grid', `Task force: ${m.name} has grown into the job${m.pips === 3 ? ' and is one of the best in the country' : ''}.`); }
+    if (m.own || sim.hour < (u.nextOffer ?? 0) || days < F.offerAfterDays || u.cards.length) continue;
+    const r = rngOf(u); const call = r.next() < F.offerPerDay; keepRng(u, r); if (!call) continue;
+    u.nextOffer = sim.hour + F.offerAfterDays * HOURS_DAY; const more = Math.round((m.salary * F.raise) / 100_000) * 100_000; const from = neighbourOf(sim); const first = m.name.split(' ')[0];
+    addCard(sim, u, {
+      kind: 'offer', town: '', role: m.role, until: sim.hour + F.days * HOURS_DAY, fallback: 'raise', title: `${m.name} has an offer`,
+      text: `${from} wants your ${FORCE[m.role].label.toLowerCase()}. ${first} has worked here since ${D.START_YEAR + Math.floor(m.sinceHour / 8760)}, and says the choice is yours.`,
+      options: [
+        { key: 'raise', label: 'Match the offer', cost: more, note: `${mkr(more)} more a year`, about: `${first} stays, with higher pay from now on.` },
+        { key: 'bonus', label: 'A bonus and a talk', cost: F.bonusKr, odds: F.bonusOdds, about: `You pay once and hope it is enough. If not, ${first} takes the bonus and leaves.` },
+        { key: 'go', label: 'Wish them luck', cost: 0, about: `${first} leaves today. The desk is free, and their projects go to consultants.` },
+      ],
+    });
+  }
+}
+/** Someone leaves the task force: what they led goes on with consultants. */
+function leave(u: UtilityState, role: ForceRole): void {
+  if (!u.force) return; u.force.members = u.force.members.filter((m) => m.role !== role); u.cards = u.cards.filter((c) => c.kind !== 'offer' || c.role !== role);
+  for (const x of u.research?.runs ?? []) if (rowIds(role).includes(x.id)) delete x.led;
+}
+/** The town that needs a flex developer the most: the tightest one where not everyone has been asked. */
+const thinTown = (sim: Simulation, u: UtilityState): string => { const left = sim.towns.filter((t) => !devFull(u.boost[t.spec.id], t.limitMw)); return [...(left.length ? left : sim.towns)].sort((a, b) => townOutlook(sim, u, b, 2) - townOutlook(sim, u, a, 2))[0].spec.id; };
 
 function storms(sim: Simulation, u: UtilityState): void {
   const S = G.STORMS; const r = rngOf(u);
@@ -670,7 +724,7 @@ function storms(sim: Simulation, u: UtilityState): void {
     // What kind of weather it is decides how bad it gets and what can be done about it.
     const kinds = Object.keys(G.STORM_KINDS) as G.StormKind[]; const weights = kinds.map((x) => G.STORM_KINDS[x].weight[sim.month]); let roll = r.next() * weights.reduce((n, w) => n + w, 0);
     const kind = due ? 'gale' : kinds.find((_, i) => (roll -= weights[i]) < 0) ?? 'gale'; const K = G.STORM_KINDS[kind];
-    const hours = K.hours * ((u.tiredUntil ?? 0) > sim.hour ? G.OVERTIME.tiredHours : 1) * (due ? between(r, F.hours) : S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage * (perkOf(u).storm ?? 1) * (has(u, 'selfheal') ? GRID_TECH_EFFECT.stormHours : 1);
+    const hours = K.hours * ((u.tiredUntil ?? 0) > sim.hour ? G.OVERTIME.tiredHours : 1) * (due ? between(r, F.hours) : S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage * (perkOf(u).storm ?? 1) * (has(u, 'selfheal') ? GRID_TECH_EFFECT.stormHours : 1) * (1 - powerOf(u, 'automation'));
     if (!hit.length) { keepRng(u, r); news(sim, 'grid', `${K.name} over ${struck.map((t) => t.spec.name).join(', ')}. The lines are underground, and nobody notices.`); return; }
     let out = 0; let minutes = 0;
     for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share) * K.share; out += c; minutes += c * hours * 60; }
@@ -715,9 +769,20 @@ export function dsoAct(sim: Simulation, a: DsoAction): boolean {
   }
   if (a.type === 'research') {
     if (techBlock(sim, u, a.id)) return false; const T = GRID_TECH[a.id];
-    spend(u, 'opex', T.cost); u.research = { done: u.research?.done ?? [], active: { id: a.id, startHour: sim.hour, readyHour: sim.hour + T.months * 730 } };
+    spend(u, 'opex', T.cost); u.research = { done: u.research?.done ?? [], runs: [...(u.research?.runs ?? []), { id: a.id, startHour: sim.hour, readyHour: sim.hour + monthsFor(u, a.id) * 730, ...(leaderFor(u, a.id) ? { led: true } : {}) }] };
     return true;
   }
+  if (a.type === 'hireForce') {
+    if (!FORCE[a.role] || hireBlock(u, a.role)) return false; const m = candidate(sim, u, a.role, a.own); const f = (u.force ??= { members: [], hired: {} });
+    f.members.push(m); f.hired[a.role] = (f.hired[a.role] ?? 0) + 1; if (a.role === 'flexdev') m.town = thinTown(sim, u);
+    // A project that consultants run in this row is handed over.
+    for (const x of u.research?.runs ?? []) if (rowIds(a.role).includes(x.id)) x.led = true;
+    return true;
+  }
+  if (a.type === 'leaveForce') {
+    const m = memberOf(u, a.role); if (!m) return false; spend(u, 'opex', m.salary * FORCE_RULES.leaving); leave(u, a.role); return true;
+  }
+  if (a.type === 'post') { const m = memberOf(u, 'flexdev'); if (!m || !sim.towns.some((t) => t.spec.id === a.town)) return false; m.town = a.town; return true; }
   if (a.type === 'tender') { u.tender[a.town] = { mw: Math.max(0, a.mw), ceiling: a.ceiling ?? D.LOCAL_MARKET.krPerMwSeason }; return true; }
   if (a.type === 'crews') { u.crews = a.level; return true; }
   if (a.type === 'answer') { const c = u.cards.find((x) => x.id === a.id); return c ? answer(sim, u, c, a.choice) : false; }
@@ -899,7 +964,21 @@ export interface DsoView {
   cards: DsoCard[];
   towns: DsoTownView[]; league: LeagueRow[];
   /** Research: every project, and the one under way. */ research: ReturnType<typeof researchView>;
-  /** The most of a transformer that may be on flexible agreements. */ flexShare: number;
+  /** The most of a transformer that may be on flexible agreements, and the price of drawing one up, kr. */ flexShare: number; drawUpKr: number;
+  force: ForceView;
+}
+/** The task force on the screen: every kind of desk with who sits there, or the two people on offer. */
+export interface ForceDesk { role: ForceRole; member?: ForceMember; /** From your own staff, and from outside. */ offers: ForceMember[]; block: string; /** The project they lead now. */ project?: GridTech; leaving: number; /** The flex developer's town: MW won over so far, and the most there is. */ won?: { mw: number; of: number } }
+export interface ForceView { desks: number; taken: number; /** Projects in use before one more desk opens (0 = it is open). */ moreIn: number; pay: number; list: ForceDesk[] }
+function forceView(sim: Simulation, u: UtilityState): ForceView {
+  const members = u.force?.members ?? [];
+  return {
+    desks: desksOf(u), taken: members.length, moreIn: Math.max(0, FORCE_RULES.moreAt - (u.research?.done.length ?? 0)), pay: forcePay(u),
+    list: FORCE_ROLES.map((role) => {
+      const m = memberOf(u, role); const run = u.research?.runs.find((x) => rowIds(role).includes(x.id)); const t = m?.town ? sim.towns.find((x) => x.spec.id === m.town) : undefined;
+      return { role, ...(m ? { member: m } : {}), offers: m ? [] : [candidate(sim, u, role, true), candidate(sim, u, role, false)], block: m ? '' : hireBlock(u, role), leaving: (m?.salary ?? 0) * FORCE_RULES.leaving, ...(run ? { project: run.id } : {}), ...(t ? { won: { mw: u.boost[t.spec.id]?.dev ?? 0, of: t.limitMw * FORCE_RULES.townShare } } : {}) };
+    }),
+  };
 }
 
 /** Something to decide before winter: tenders to set, or a town near the dam that will be tight and has no hydro booked. */
@@ -936,7 +1015,7 @@ export function dsoView(sim: Simulation): DsoView | undefined {
     const id = t.spec.id; const p = u.projects.find((x) => x.town === id);
     return {
       id, limitMw: t.limitMw, demandMw: t.demandMw, promisedMw: promisedMw(u, id), designMw: designPeak(sim, u, t), wantedMw: wantedMw(t, sim.year, u),
-      outlook3: townOutlook(sim, u, t, 3), winterPeak: townOutlook(sim, u, t, sim.month <= 2 ? 0 : 1), roomMw: t.limitMw * u.connectShare + (u.secured[id] ?? 0), freeMw: Math.max(0, t.limitMw * u.connectShare + (u.secured[id] ?? 0) - firmMw(u, id)), securedMw: u.secured[id] ?? 0,
+      outlook3: townOutlook(sim, u, t, 3), winterPeak: townOutlook(sim, u, t, sim.month <= 2 ? 0 : 1), roomMw: roomOf(u, t), freeMw: Math.max(0, roomOf(u, t) - firmMw(u, id)), securedMw: u.secured[id] ?? 0,
       queueMw: townQueue(sim, u, t), organicWaitMw: Math.max(0, organicMw(t, sim.year, u) - (u.organic[id] ?? 0)),
       requests: waiting(u, id).sort((a, b) => a.year - b.year).map(named(t)), connected: connectedReqs(u, id).map(named(t)), flexLimitMw: flexShare(u) * t.limitMw,
       tender: u.tender[id] ?? { mw: 0, ceiling: D.LOCAL_MARKET.krPerMwSeason },
@@ -958,6 +1037,6 @@ export function dsoView(sim: Simulation): DsoView | undefined {
     localOpen: sim.reformOpen('local'),
     ranked: u.books.length > 0,
     cards: u.cards.map((c) => ({ ...c, options: c.options.map(({ block: _, ...x }) => { const block = optionBlock(sim, u, c, x.key); return block ? { ...x, block } : x; }) })),
-    cur: sim.finished && last ? last : u.cur, books: u.books, customers: customers(sim), queueMw: queueMw(sim, u), towns, league: dsoLeague(sim), research: researchView(sim, u), flexShare: flexShare(u),
+    cur: sim.finished && last ? last : u.cur, books: u.books, customers: customers(sim), queueMw: queueMw(sim, u), towns, league: dsoLeague(sim), research: researchView(sim, u), flexShare: flexShare(u), drawUpKr: drawUp(u), force: forceView(sim, u),
   };
 }

@@ -36,6 +36,8 @@ const FIRST = ['Maja', 'Erik', 'Astrid', 'Lars', 'Ingrid', 'Johan', 'Sigrid', 'N
 export const STAFF_WOMEN = ['Linnea', 'Agnes', 'Matilda', 'Ida', 'Klara', 'Wilma', 'Alva', 'Märta', 'Signe', 'Greta'];
 export const STAFF_MEN = ['Viktor', 'Oskar', 'Axel', 'Hugo', 'Emil', 'Ludvig', 'Sixten', 'Måns', 'Edvin', 'Folke'];
 /** Names the title card offers for the founder when you let the dice decide. Tagged by gender, so the portrait matches. */
+/** More men for the grid company's task force. */
+export const STAFF_MEN_TOO = ['Anton', 'Isak', 'Love', 'Valter', 'Melker', 'Tage', 'Hilding', 'Birger'];
 export const FOUNDER_WOMEN = ['Sofia', 'Elsa', 'Vera', 'Ellen', 'Stina', 'Ylva', 'Britt', 'Moa'];
 export const FOUNDER_MEN = ['Fredrik', 'Karl', 'Magnus', 'Jonas', 'Tor', 'Pontus', 'Rasmus', 'Bengt'];
 export const FOUNDER_LAST = ['Lindgren', 'Bergström', 'Holmberg', 'Ekdahl', 'Sjöberg', 'Nyberg', 'Forsman', 'Lundqvist', 'Wester', 'Dahlin'];
