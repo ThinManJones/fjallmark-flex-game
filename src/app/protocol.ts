@@ -13,7 +13,7 @@ export interface PlayerSnap { manual: boolean; /** The person running the compan
   /** Hired specialists and this month's candidates; everyone employed; portfolio the team can run (in all-rounders); contracts it can sign a month; salaries per month, kr. */
   team: Member[]; candidates: Candidate[]; headcount: number; opsCap: number; signCap: number; wages: number;
   /** Share of the list price paid for signing and lobbying (1 = full price), and extra market income (0.08 = 8%). */
-  feeFactor: number; marketBonus: number; /** Share of list price and months research takes (research engineers). */ researchFactor: number;
+  feeFactor: number; /** Signing fees against the usual, from what the lab has developed. */ techFees: Record<AssetType, number>; marketBonus: number; /** Share of list price and months research takes (research engineers). */ researchFactor: number;
   /** Salaries are withheld; kr owed to the team; months the freeze has lasted. */
   payFrozen: boolean; backPay: number; frozenMonths: number;
   /** What came of the latest decision. */
@@ -89,4 +89,4 @@ export interface Snapshot {
 }
 export type ToWorker = { type: 'start'; seed: number; strategy: string; name?: string; /** Who runs the company, and their perk. */ founder?: Founder; difficulty?: Difficulty; /** Random map number; 0 or absent for the standard map. */ mapSeed?: number; /** The player started this run (not the game behind the title card), so it is saved. */ keep?: boolean; /** Which side to play; absent: the flexibility company. */ role?: Role } | { type: 'speed'; hoursPerSecond: number } | { type: 'act'; action: Action } | /** A decision of the grid company (grid company games only). */ { type: 'dso'; action: DsoAction } | /** Restore a game from a save string; the worker answers with a snapshot, or with a SaveMessage whose error is set. */ { type: 'load'; data: string } | /** Ask for a save of the game now (the page is being hidden). */ { type: 'save' } | /** Development builds only: runs a snippet against the simulation, to stage a situation for a screenshot. */ { type: 'dev'; fn: string };
 /** Sent by the worker instead of a snapshot: a save of the running game to keep (null: forget the stored one, the run has ended). */
-export interface SaveMessage { save: string | null; error?: string }
+export interface SaveMessage { save: string | null; error?: string; /** Whose save is dropped, when save is null. */ role?: Role }

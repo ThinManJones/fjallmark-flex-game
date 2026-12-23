@@ -41,6 +41,8 @@ const ICONS: Record<string, string> = {
   fastPrequal: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
   onboarding: '<rect x="4" y="9" width="10" height="10" rx="1.5"/><path d="M7 9V6a2 2 0 014 0v3M14 14h3a3 3 0 003-3V5M18 7l2-2 2 2"/>',
   trading: '<rect x="3" y="8" width="15" height="9" rx="1.5"/><path d="M18 11h3v3h-3M6 14l3-3 2 2 4-3"/>',
+  twoWay: '<path d="M8 20V5M4.500 8.500L8 5l3.500 3.500M16 4v15M12.500 15.500L16 19l3.500-3.500"/>',
+  cloud: '<path d="M7 15.500a3.500 3.500 0 01.5-7 5 5 0 019.500 1.500 2.800 2.800 0 010 5.500"/><path d="M12 12v8M9 17l3 3 3-3"/>',
   autopilot: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v6M5.2 15.5l5-2.5M18.8 15.5l-5-2.5"/>',
   switches: '<path d="M3 17h5M16 17h5M8 17l7-8"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/><path d="M15 4a6 6 0 016 6M15 7a3 3 0 013 3"/>',
   sensors: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M8 9V5M12 9V5M16 9V5M7 15h2.5l1.5-3 2 5 1.500-2H17"/>',

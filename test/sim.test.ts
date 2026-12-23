@@ -331,7 +331,7 @@ test('market autopilot: needs the research, then moves a misplaced group at the 
   const sim = new Simulation({ seed: 4, companies: [{ id: 'player', name: 'You' }] }); const me = sim.companies[0];
   sim.step();
   assert.equal(sim.act(me, { type: 'autoAssign', on: true }), false, 'not researched yet');
-  me.research.done.push('autopilot'); me.holdings.T05.industry = 2; me.assign.T05.industry = 'tariff';
+  me.research.done.push('optimizer'); me.holdings.T05.industry = 2; me.assign.T05.industry = 'tariff';
   const best = sim.bestProduct(me, 'T05', 'industry');
   const worse = D.PRODUCTS.find((p) => p !== best && sim.canServe(me, 'industry', p));
   if (worse) me.assign.T05.industry = worse;
@@ -560,9 +560,9 @@ test('bank credit: reviewed each January against the assets, and interest climbs
 });
 
 // ---------- baselines and clawbacks ----------
-test('clawback: without verified baselines a season in the winter reserve may be disputed; with them, never', () => {
+test('clawback: without agreed baselines a season in the winter reserve may be disputed; with them, never', () => {
   const sim = bare('a', 'b'); const [a, b] = sim.companies; sim.step();
-  b.research.done.push('baseline');
+  b.research.done.push('forecasting');
   for (const c of [a, b]) { c.staff = 6; c.holdings[c === a ? 'T04' : 'T05'].industry = 1; c.assign[c === a ? 'T04' : 'T05'].industry = 'winter'; c.bids.winter.FM3 = 0.4; c.bids.winter.FM4 = 0.4; }
   // Keep the one plant each: this test is about the settlement, not about customers moving.
   const keep = (toYear: number) => { while (sim.year < toYear || sim.month < 6) { sim.step(); if (sim.hourOfDay === 0) { a.holdings.T04.industry = 1; b.holdings.T05.industry = 1; a.negotiations = []; b.negotiations = []; a.pipeline = []; b.pipeline = []; } } };
@@ -572,16 +572,16 @@ test('clawback: without verified baselines a season in the winter reserve may be
   assert.ok(a.stats.clawbacks > 0, 'the company without baselines is clawed back at least once'); assert.equal(b.stats.clawbacks, 0);
   assert.ok(a.stats.clawbacks < 0.35 * winter(a), 'a share of the pay, not all of it');
   const told = sim.events.filter((e) => /claws back/.test(e.text));
-  assert.ok(told.length > 0 && told.every((e) => /pay for the season: .+\. Verified baselines would have settled it\./.test(e.text)), told[0]?.text);
+  assert.ok(told.length > 0 && told.every((e) => /pay for the season: .+\. Agreed baselines would have settled it\./.test(e.text)), told[0]?.text);
   // Once baselines are standard equipment nobody is clawed back.
   const before = a.stats.clawbacks; keep(2023); assert.equal(a.stats.clawbacks, before);
 });
 test('baseline research: on the list from 2015, needs metering, and makes a delivery audit mild', () => {
-  const R = D.RESEARCH.baseline; assert.equal(R.availableFrom, 2015); assert.deepEqual(R.requires, ['metering']);
-  const mk = (withBaseline: boolean) => { const sim = bare('a'); const a = sim.companies[0]; sim.step(); a.holdings.T05.freezer = 8; if (withBaseline) a.research.done.push('baseline'); until(sim, 2013, 0); return { sim, a, inc: sim.raise(a, 'dilemma', undefined, 'audit')! }; };
+  const R = D.RESEARCH.forecasting; assert.equal(R.availableFrom, 2015); assert.deepEqual(R.requires, ['metering']);
+  const mk = (withBaseline: boolean) => { const sim = bare('a'); const a = sim.companies[0]; sim.step(); a.holdings.T05.freezer = 8; if (withBaseline) a.research.done.push('forecasting'); until(sim, 2013, 0); return { sim, a, inc: sim.raise(a, 'dilemma', undefined, 'audit')! }; };
   const hard = mk(false); const soft = mk(true);
   const cost = (x: typeof hard) => x.inc.options.find((o) => o.key === 'pay')!.cost!;
-  assert.ok(cost(soft) < 0.5 * cost(hard), `${cost(soft)} vs ${cost(hard)}`); assert.ok(/verified baselines/.test(soft.inc.text) && !/verified baselines/.test(hard.inc.text));
+  assert.ok(cost(soft) < 0.5 * cost(hard), `${cost(soft)} vs ${cost(hard)}`); assert.ok(/agreed baselines/.test(soft.inc.text) && !/agreed baselines/.test(hard.inc.text));
   const cash = soft.a.cash; assert.ok(soft.sim.act(soft.a, { type: 'respond', id: soft.inc.id, choice: 'pay' })); assert.equal(cash - soft.a.cash, cost(soft), 'the mild price is the one charged');
 });
 
@@ -861,7 +861,7 @@ test('market autopilot: plans every morning, so no free group is left with a bet
     const sim = new Simulation({ seed, companies: [{ id: 'player', name: 'You', cash: 50_000_000 }] }); const me = sim.companies[0];
     me.ops.last = { cold: 1e9, fault: 1e9, request: 1e9, dilemma: 1e9, bid: 1e9, raise: 1e9, chance: 1e9, qual: 1e9 };
     while (sim.year < 2019) { sim.step(); me.cash = 50_000_000; me.incidents = []; }
-    me.research.done.push('autopilot'); me.autoAssign = true;
+    me.research.done.push('optimizer'); me.autoAssign = true;
     for (const t of ['T02', 'T04', 'T05', 'T08']) { me.holdings[t].industry = 2; me.holdings[t].freezer = 4; me.holdings[t].battery = 4; }
     let worst = 0;
     for (let d = 0; d < 400; d++) {

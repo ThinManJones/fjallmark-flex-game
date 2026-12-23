@@ -65,6 +65,11 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     }
     fresh.batteryModules = true;
   }
+  // Technologies that have since become part of another: whoever had one, or was building it, has or builds the whole.
+  for (const c of fresh.companies) {
+    c.research.done = [...new Set(c.research.done.map((id) => D.MERGED_TECH[id] ?? id))].filter((id) => D.RESEARCH[id]);
+    for (const slot of ['active', 'also'] as const) { const p = c.research[slot]; if (!p) continue; p.id = D.MERGED_TECH[p.id] ?? p.id; if (!D.RESEARCH[p.id] || c.research.done.includes(p.id) || (slot === 'also' && c.research.active?.id === p.id)) c.research[slot] = undefined; }
+  }
   // In a grid company game the player runs the wires; the first FSP is the computer's.
   if (fresh.role === 'dso') { fresh.grid = playerGrid; fresh.companies[0].bot = careful; if (fresh.utility) upgradeUtility(fresh.utility, fresh); }
   // The running year's statistics are the last entry of the list, the same object.
