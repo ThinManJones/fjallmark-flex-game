@@ -1,9 +1,13 @@
 // High scores: one line per finished run, kept in the browser. A run counts when it ends by itself: the timeline runs out, the company is sold, or it goes bankrupt.
 import type { Snapshot } from './protocol.ts';
-import { esc, icon, money } from './ui.ts';
+import { esc, icon, money as small } from './ui.ts';
 import { DIFFICULTY, type Difficulty } from '../sim/data.ts';
 
-export interface Score { name: string; value: number; mw: number; year: number; end: 'finished' | 'sold' | 'bankrupt'; rank: number; of: number; at: number; level?: Difficulty }
+export interface Score { name: string; value: number; mw: number; year: number; end: 'finished' | 'sold' | 'bankrupt'; rank: number; of: number; at: number; level?: Difficulty; /** Missing for a flexibility company. */ role?: 'dso'; /** The regulator's points, for a grid company. */ points?: number }
+const money = (kr: number): string => (Math.abs(kr) >= 1e8 ? `${Math.round(kr / 1e6).toLocaleString('en')} Mkr` : small(kr)).replace('-', '−');
+const rate = (r: Score): number => (r.role === 'dso' ? r.points ?? 0 : r.value);
+/** The best 40 of each kind are kept, so runs of one kind never push out the other. */
+const best = (list: Score[]): Score[] => { const of = (dso: boolean) => list.filter((x) => (x.role === 'dso') === dso).sort((a, b) => rate(b) - rate(a) || b.value - a.value).slice(0, 40); return [...of(false), ...of(true)]; };
 const KEY = 'fjallmark.scores.v1'; const NAME_KEY = 'fjallmark.company';
 let memory: Score[] = []; let stored = true;
 function load(): Score[] { try { const raw = localStorage.getItem(KEY); return raw ? (JSON.parse(raw) as Score[]) : memory; } catch { stored = false; return memory; } }
@@ -18,30 +22,38 @@ const END_WORD: Record<Score['end'], string> = { finished: 'ran to the end', sol
 
 export function createScores(): { record(s: Snapshot): void; reset(level?: Difficulty): void; open(): void; close(): void; isOpen(): boolean } {
   const root = document.createElement('div'); root.id = 'scores'; root.className = 'modal'; document.body.appendChild(root);
-  let isOpen = false; let done = false; let latest = 0; let level: Difficulty = 'medium';
+  let isOpen = false; let done = false; let latest = 0; let now = false; let level: Difficulty = 'medium'; let dso = false;
   const paint = (): void => {
     root.classList.toggle('open', isOpen); if (!isOpen) return;
-    const list = load().slice().sort((a, b) => b.value - a.value).slice(0, 15);
-    const rows = list.map((r, i) => `<tr class="${r.at === latest ? 'new' : ''}"><td class="pos">${i + 1}</td><td class="l"><b>${esc(r.name)}</b></td><td class="l"><span class="lvl ${r.level ?? 'medium'}">${DIFFICULTY[r.level ?? 'medium'].label}</span></td><td>${r.end === 'bankrupt' ? '–' : money(r.value)}</td><td>${r.mw.toFixed(1)} MW</td><td class="l">${END_WORD[r.end]} ${r.year}${r.end === 'finished' ? ` · ${['1st', '2nd', '3rd', '4th'][r.rank - 1] ?? r.rank + 'th'} of ${r.of}` : ''}</td><td class="l dim">${new Date(r.at).toLocaleDateString()}</td></tr>`).join('');
+    const list = best(load()).filter((r) => (r.role === 'dso') === dso).slice(0, 12); const nth = (r: Score): string => `${['1st', '2nd', '3rd'][r.rank - 1] ?? r.rank + 'th'} of ${r.of}`;
+    const rows = list.map((r, i) => `<tr class="${r.at === latest ? 'new' : ''}"><td class="pos">${i + 1}</td><td class="l"><b>${esc(r.name)}</b></td><td class="l"><span class="lvl ${r.level ?? 'medium'}">${DIFFICULTY[r.level ?? 'medium'].label}</span></td><td>${r.end === 'bankrupt' ? '–' : dso ? `${r.points} points` : money(r.value)}</td><td>${dso ? (r.end === 'bankrupt' ? '–' : money(r.value)) : `${r.mw.toFixed(1)} MW`}</td><td class="l">${END_WORD[r.end]} ${r.year}${r.end === 'finished' ? ` · ${nth(r)}` : ''}</td><td class="l dim">${new Date(r.at).toLocaleDateString()}</td></tr>`).join('');
+    const medal = (on: boolean, kind: string, ic: string, label: string): string => `<button class="pickm${on ? ' on' : ''}" data-kind="${kind}" aria-pressed="${on}"><span class="medal">${icon(ic)}</span><b>${label}</b></button>`;
     root.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('rivals')}High scores</h2>
-      <div class="note">Company value at the end of each run you played yourself. ${stored ? 'Kept in this browser.' : 'This browser does not allow saving, so the list lasts until the page is closed.'}</div>
-      ${list.length ? `<table class="scores"><tr><th></th><th class="l">Company</th><th class="l">Level</th><th>Value</th><th>Portfolio</th><th class="l">Ending</th><th class="l">Played</th></tr>${rows}</table>` : '<div class="note">No finished runs yet. A run is listed when it reaches the end of 2026, is taken over, or goes bankrupt.</div>'}</div>`;
+      <div class="kinds">${medal(!dso, 'fsp', 'bolt', 'Flexibility companies')}${medal(dso, 'dso', 'lensLoading', 'Grid companies')}</div>
+      <div class="note">${dso ? 'The regulator\'s points at the end of each run: value created, bills, outages and the queue.' : 'Company value at the end of each run you played yourself.'} ${stored ? 'Kept in this browser.' : 'This browser does not allow saving, so the list lasts until the page is closed.'}</div>
+      <div class="slist">${list.length ? `<table class="scores"><tr><th></th><th class="l">Company</th><th class="l">Level</th><th>${dso ? 'Points' : 'Value'}</th><th>${dso ? 'Value created' : 'Portfolio'}</th><th class="l">Ending</th><th class="l">Played</th></tr>${rows}</table>` : `<div class="note">No finished runs yet. A run is listed when it reaches the end of 2026${dso ? '' : ', is taken over,'} or goes bankrupt.</div>`}</div></div>`;
   };
-  root.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement; if (t === root || t.closest('[data-close]')) { isOpen = false; paint(); } });
+  root.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement; const k = t.closest<HTMLElement>('[data-kind]'); if (k) { dso = k.dataset.kind === 'dso'; paint(); return; } if (t === root || t.closest('[data-close]')) { isOpen = false; paint(); } });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) { isOpen = false; paint(); } });
   return {
     /** Call with every snapshot: writes the run to the list once, when it ends. */
     record(s: Snapshot): void {
-      if (done || !s.player.manual) return; const me = s.companies[0];
+      now = s.role === 'dso'; if (done || !s.player.manual) return; const me = s.companies[0];
+      if (s.grid) {
+        const g = s.grid; if (!g.bankrupt && !s.finished) return; done = true; latest = Date.now(); const at = g.league.findIndex((r) => r.you);
+        save(best([...load(), { name: g.name, value: g.bankrupt ? 0 : g.created, mw: 0, year: s.year, end: g.bankrupt ? 'bankrupt' : 'finished', rank: at + 1, of: g.league.length, at: latest, level: g.level, role: 'dso', points: g.league[at].total }]));
+        if (isOpen) paint(); return;
+      }
       const end: Score['end'] | undefined = me.bankrupt ? 'bankrupt' : s.ending?.kind;
       if (!end) return; done = true;
       const trading = s.companies.filter((c) => c.active).sort((a, b) => b.value - a.value);
       latest = Date.now();
       const value = end === 'bankrupt' ? 0 : end === 'sold' ? (s.ending?.price ?? me.value) : me.value;
-      save([...load(), { name: me.name, value, mw: end === 'finished' ? me.mw : s.player.stats.peakMw, year: s.year, end, rank: Math.max(1, trading.findIndex((c) => c.id === 'player') + 1), of: Math.max(1, trading.length), at: latest, level }].sort((a, b) => b.value - a.value).slice(0, 50));
+      save(best([...load(), { name: me.name, value, mw: end === 'finished' ? me.mw : s.player.stats.peakMw, year: s.year, end, rank: Math.max(1, trading.findIndex((c) => c.id === 'player') + 1), of: Math.max(1, trading.length), at: latest, level }]));
       if (isOpen) paint();
     },
     reset(l: Difficulty = 'medium'): void { done = false; level = l; },
-    open(): void { isOpen = true; paint(); }, close(): void { isOpen = false; paint(); }, isOpen: () => isOpen,
+    /** Opens on the list of the kind of company being played. */
+    open(): void { isOpen = true; dso = now; paint(); }, close(): void { isOpen = false; paint(); }, isOpen: () => isOpen,
   };
 }

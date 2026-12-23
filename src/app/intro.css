@@ -18,7 +18,6 @@
 #intro button.rolep:hover:not(.on) { background: #22302d; border-color: var(--gold-dim); }
 #intro button.rolep.on { background: linear-gradient(90deg, #3a3420, #1f1d14); border-color: #e2a94b; box-shadow: 0 0 0 2px #e2a94b22, 0 0 10px #f0c36c22; } #intro .rolep.on b { color: #f0c36c; } #intro .rolep.on small { color: #d8cfb5; }
 #intro .rolep.on .medal { color: #f0c36c; border-color: #e2a94b; background: radial-gradient(circle at 50% 35%, #4a4124, #1d1a10 78%); box-shadow: inset 0 1px 0 #fff3, 0 0 0 3px #e2a94b22, 0 0 12px #f0c36c55; }
-#intro .story { margin: 0 auto; max-width: 78ch; font-size: 14.5px; line-height: 1.55; text-align: center; color: #cfd6cf; }
 
 /* What the game asks of you. */
 #intro .isteps { grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--card-line); border-bottom: 1px solid var(--card-line); display: grid; }

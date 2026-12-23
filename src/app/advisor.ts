@@ -2,14 +2,15 @@
 // It talks a lot in the first years and goes quiet once the company runs itself; warnings always get through.
 import { inText, ASSETS, RESEARCH, START_YEAR, TOWNS, type AssetType, type Product } from '../sim/data.ts';
 import type { LedgerKey } from '../sim/sim.ts';
+import { gridTips } from './dsoAdvisor.ts';
 import type { Snapshot } from './protocol.ts';
 import { esc, gvWord, money } from './ui.ts';
 
-export type AdvisorWindow = 'markets' | 'research' | 'team' | 'finance';
+export type AdvisorWindow = 'markets' | 'research' | 'team' | 'finance' | /* the grid company's */ 'network' | 'force' | 'regulator' | 'books';
 export interface AdvisorHooks { town(id: string): void; open(w: AdvisorWindow): void; /** While the guided first year runs, only warnings get through. */ quiet?: () => boolean }
 type Act = { kind: 'town'; id: string } | { kind: 'open'; w: AdvisorWindow };
 /** warn: always shown. news: shown also to experienced players. tip: only while the player is finding their feet. */
-interface Tip { key: string; level: 'warn' | 'news' | 'tip'; title: string; text: string; label?: string; act?: Act }
+export interface Tip { key: string; level: 'warn' | 'news' | 'tip'; title: string; text: string; label?: string; act?: Act }
 
 const KEY = 'fjallmark.advisor';
 const HOURS_DAY = 24; const HOURS_MONTH = 730; const HOURS_YEAR = 8760;
@@ -160,14 +161,15 @@ export function createAdvisor(mapEl: HTMLElement, hooks: AdvisorHooks): { update
       const r = s.result; if (r?.ok && r.action.type === 'recruit') quietGrowUntil = s.hour + HOURS_MONTH - (s.hour % HOURS_MONTH) + HOURS_DAY * 3;
       const now = performance.now(); if (now - lastPaint < 250 && !r) return; lastPaint = now;
       const me = s.companies[0];
-      if (!on || !s.player.manual || me.bankrupt || s.ending || blocked()) { if (el.className) { el.className = ''; html = ''; } return; }
+      const g = s.grid;
+      if (!on || !s.player.manual || (g ? g.bankrupt || g.cards.length > 0 : me.bankrupt) || s.ending || blocked()) { if (el.className) { el.className = ''; html = ''; } return; }
       // Reforms are news only for a few months after they open.
       for (const ref of s.reforms) if (ref.opened && !snooze.has(`reform-${ref.id}`) && !snooze.has(`seen-${ref.id}`)) { snooze.set(`seen-${ref.id}`, s.hour); keep(); }
       const fresh = (t: Tip) => { const m = /^reform-(.+)$/.exec(t.key); if (m && s.hour - (snooze.get(`seen-${m[1]}`) ?? s.hour) > 120 * HOURS_DAY) return false; return (snooze.get(t.key) ?? -1) <= s.hour; };
       // Experienced players hear only what matters: warnings and news.
-      const net = monthlyNet(s); const seasoned = s.year >= 2016 || (operating(s) >= 6 && net > 0);
+      const net = monthlyNet(s); const seasoned = g ? s.year >= 2018 : s.year >= 2016 || (operating(s) >= 6 && net > 0);
       const hush = hooks.quiet?.() ?? false;
-      const tip = tips(s, quietGrowUntil).find((t) => fresh(t) && (!seasoned || t.level !== 'tip') && (!hush || t.level === 'warn'));
+      const tip = (g ? gridTips(s) : tips(s, quietGrowUntil)).find((t) => fresh(t) && (!seasoned || t.level !== 'tip') && (!hush || t.level === 'warn'));
       current = tip;
       if (!tip) { if (el.className) { el.className = ''; html = ''; } return; }
       const next = `<div class="adv-head">${tip.level === 'warn' ? WARN : BULB}<b>${esc(tip.title)}</b></div><p>${esc(tip.text)}</p><div class="adv-row">${tip.act ? `<button data-adv="go" class="go">${esc(tip.label ?? 'Show me')}</button>` : ''}<button data-adv="ok" class="link">Got it</button></div>`;

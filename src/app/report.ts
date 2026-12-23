@@ -1,10 +1,8 @@
 import './report.css';
 import { persona, personaLine } from '../sim/rivals.ts';
 import type { Snapshot } from './protocol.ts';
-import { TOWNS } from '../sim/data.ts';
-/** Town names for the letters page: the biggest towns of the map in play. */
-const town = (i: number): string => [...TOWNS].sort((a, b) => b.peakMw - a.peakMw)[i % TOWNS.length]?.name ?? 'the valley';
-
+import { ALMANAC, CLOSERS, TAGLINES, deg, esc, hash, money, pick, signed, town } from './paper.ts';
+import { gridIssue, limitsOf } from './dsoReport.ts';
 type Ev = Snapshot['events'][number];
 type Company = Snapshot['companies'][number];
 
@@ -12,11 +10,7 @@ const INCOME: [string, string][] = [['winter', 'Winter peak reserve'], ['tariff'
 const COSTS: [string, string][] = [['lobbying', 'Lobbying'], ['marketing', 'Marketing'], ['penalties', 'Penalties and incidents'], ['staff', 'Staff'], ['overhead', 'Office and systems'], ['upkeep', 'Service and upkeep'], ['interest', 'Interest'], ['recruit', 'Signing customers'], ['capex', 'Investments'], ['research', 'Research']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const money = (kr: number) => (Math.abs(kr) >= 1e6 ? (Math.abs(kr) / 1e6).toFixed(1) + ' Mkr' : Math.abs(kr) < 500 ? '0 kr' : Math.round(Math.abs(kr) / 1000) + ' kkr');
-const signed = (kr: number) => (Math.round(kr / 1000) === 0 ? '0 kkr' : (kr < 0 ? '−' : '+') + money(kr));
 const tone = (kr: number) => (kr < -500 ? 'neg' : kr > 500 ? 'pos' : '');
-const deg = (t: number) => `${t < 0 ? '−' : ''}${Math.abs(t)} °C`;
 const worth = (c: Company) => (c as { value?: number }).value ?? c.cash;
 
 /** What the closed year looked like, gathered from the snapshot that opens the new year and the events seen along the way. */
@@ -29,32 +23,6 @@ interface Facts {
   bought: string[]; research: string[]; won: number; mw: number; headcount: number; /** A rival still trading, for colour, and who runs it. */ rival?: string; rivalCeo?: string;
   /** One or two rivals' chief executives quoted in character (see sim/rivals.ts). */ rivalsSay: string[];
 }
-
-/** Text is chosen from the year and the company name, never at random: the page redraws, and the same issue must read the same every time. Each year moves one step along every list, so two issues in a row never share a wording. */
-function hash(t: string): number { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-function pick<T>(f: Facts, salt: string, list: T[]): T { return list[(hash(f.me + '|' + salt) + f.year) % list.length]; }
-
-const TAGLINES = ['Trade news for the valley\'s wires, meters and those who live off them', 'Read in control rooms, canteens and the back seats of service vans', 'Independent of every grid company, and of most good advice', 'Kilowatts, kronor and the people who count them', 'Printed on the first of January, whatever the weather', 'For those who know what a transformer costs, and those who are about to find out'];
-const CLOSERS = ['Next issue: 1 January, as always.', 'The editor thanks the readers who wrote in, and the one who telephoned.', 'Corrections from last year\'s issue are available on request.', 'The crossword is cancelled again. The meter readings took the space.', `Printed in ${town(0)}. Read, we are told, mostly in the sauna.`, 'Subscriptions renew themselves. So does winter.'];
-
-/** One short item per year, in step with how the Nordic power market really changed. */
-const ALMANAC: Record<number, string[]> = {
-  2012: ['Most meters in Fjällmark are still read once a month, by a person, in the rain.', 'Fjällkraft\'s hydro plants keep the frequency, as they have since the editor was a boy.'],
-  2013: ['The first hourly meters are going up in the towns. The old readers are being retrained as installers.', 'A wet autumn filled the reservoirs, and power was cheap enough to complain about.'],
-  2014: ['Wind turbines are rising on the ridges. Fjällkraft calls them "a supplement".', `Three new heat pumps were counted on one street in ${town(5)}. The street transformer has been informed.`],
-  2015: ['Spot prices hit their lowest in a decade. The producers held a meeting; nobody would say what about.', 'The word "aggregator" appeared in a government inquiry for the first time, on page 214.'],
-  2016: ['Riksnätet is said to be testing whether a freezer can do a power plant\'s job.', 'A second wind farm was approved offshore. The fishermen have been promised it will be quiet.'],
-  2017: ['Electric cars are now common enough that the co-op has put up a charging post. One post.', 'Hourly settlement is spreading. Nobody misses the monthly estimate, except those who gained from it.'],
-  2018: ['A dry summer emptied the reservoirs, and prices doubled by August.', 'Battery prices fell again. A container of them now costs less than the fence around it, almost.'],
-  2019: ['Grid companies in the south report queues: new factories are told to wait years for a connection.', 'The frequency reserve is the talk of every conference. The coffee at those conferences has not improved.'],
-  2020: ['A quiet year on the roads and a strange one on the grid: demand fell, then came back all at once.', 'Riksnätet bought its first reserve from batteries. The hydro engineers attended the ceremony politely.'],
-  2021: ['Prices in the south pulled away from the north in the autumn. The valley sits, as usual, on the border.', 'Fifteen-minute settlement has been postponed. This is the third time it has been postponed.'],
-  2022: ['Power prices broke every record. Readers are asked not to send the editor their bills.', 'Flexibility went from a conference topic to a kitchen-table one in a single winter.'],
-  2023: ['So many batteries now sell frequency reserve that the price has begun to sag.', 'Grid companies are offering connections "on conditions". The conditions run to eleven pages.'],
-  2024: ['The reserve markets are crowded. Those who arrived early are reminded that they were early.', 'Negative prices on a windy Sunday: for six hours, power in Fjällmark cost less than nothing.'],
-  2025: ['Fifteen-minute settlement arrived at last. The clocks were right; some of the software was not.', 'Every second new house has a battery in the garage and an opinion about tariffs.'],
-  2026: ['The old-timers say a megawatt used to be worth something. They are, for once, correct.', 'Fjällkraft has opened a flexibility desk. It is on the same corridor as the hydro engineers, at the far end.'],
-};
 
 function headline(f: Facts): { head: string; story: string } {
   const hours = f.overload ? `${f.overload} ${f.overload === 1 ? 'hour' : 'hours'}` : 'not a single hour';
@@ -184,8 +152,8 @@ function storeArchive(a: { year: number; html: string }[]): void { try { localSt
 
 export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpeed: () => number): { update(s: Snapshot): void; isOpen(): boolean; openArchive(year?: number): void; clearArchive(): void; hasArchive(): boolean } {
   const el = document.createElement('div'); el.id = 'report'; document.body.appendChild(el);
-  let lastHour = -1; let lastYear = -1; let seen: Ev[] = []; let lostAtStart = 0; let wonAtStart = 0; let speedBefore = 0; let open = false;
-  let facts: Facts | undefined; let last: Snapshot | undefined; let body = '';
+  let lastHour = -1; let lastYear = -1; let seen: Ev[] = []; let lostAtStart = 0; let wonAtStart = 0; let limits: Record<string, number> = {}; let speedBefore = 0; let open = false;
+  let facts: Facts | undefined; let last: Snapshot | undefined; let body = ''; let issue = '';
   let archive = loadArchive(); let reading = -1; // the year shown from the archive, or -1 for this year's new issue
 
   /** Keep the issue just read; a later issue of the same year (a reloaded game) replaces it. */
@@ -236,7 +204,8 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
   }
 
   function paint(): void {
-    const f = facts!; const s = last!; const { head, story } = headline(f);
+    const f = facts!; const s = last!; if (issue) { body = issue; frame(f, s); return; }
+    const { head, story } = headline(f);
     const rows = (list: [string, string][]) => list.filter(([k]) => Math.abs(f.ledger[k] ?? 0) >= 500).map(([k, l]) => `<tr><td>${l}</td><td>${signed(f.ledger[k])}</td></tr>`).join('');
     const table = s.companies.filter((c) => c.active || c.bankrupt || !!c.acquiredBy || c === s.companies[0]).sort((a, b) => Number(a.bankrupt) - Number(b.bankrupt) || worth(b) - worth(a));
     const hasValue = s.companies.some((c) => (c as { value?: number }).value !== undefined);
@@ -259,6 +228,10 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
         <table>${table.map((c, i) => `<tr class="${c === s.companies[0] ? 'me' : ''}${c.bankrupt ? ' out' : ''}"><td>${c.bankrupt ? '–' : i + 1}. ${esc(c.name)}${c.bankrupt ? ' (bankrupt)' : ''}</td><td>${c.mw.toFixed(1)} MW</td><td>${worth(c) < 0 ? '−' : ''}${money(worth(c))}</td></tr>`).join('')}</table>
         <p class="muted" style="margin:3px 0 0;font:13px 'Figtree','Segoe UI',system-ui,sans-serif">Ranked by ${hasValue ? 'company value' : 'cash'}.</p>
       </div></div>`;
+    frame(f, s);
+  }
+  /** The paper on the screen, with the foot under it. */
+  function frame(f: Facts, s: Snapshot): void {
     const earlier = archive.filter((x) => x.year !== f.year);
     el.innerHTML = `<div class="sheet" role="dialog" aria-label="Annual report ${f.year}">${body}
       <div class="foot"><span>${esc(pick(f, 'close', CLOSERS))} The game is paused while you read; it is now ${MONTHS[s.month] ?? ''} ${s.year}.${earlier.length ? ` <button class="lnk" data-issue="${earlier[earlier.length - 1].year}">Earlier issues</button>` : ''}</span><button data-continue>Continue</button></div></div>`;
@@ -275,7 +248,7 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
     update(s: Snapshot): void {
       // A jump of more than four months (the fastest speed moves about two per tick) is a loaded save, not time passing: no new issue for it (the old ones are in the archive).
       const restarted = lastHour < 0 || s.hour < lastHour || s.hour - lastHour > 24 * 120; lastHour = s.hour; last = s;
-      if (restarted) { if (open) { open = false; reading = -1; el.classList.remove('open'); } lastYear = s.year; seen = []; lostAtStart = s.player.stats.customersLost; wonAtStart = s.player.stats.customersWon; return; }
+      if (restarted) { if (open) { open = false; reading = -1; el.classList.remove('open'); } lastYear = s.year; seen = []; lostAtStart = s.player.stats.customersLost; wonAtStart = s.player.stats.customersWon; limits = limitsOf(s); return; }
       if (s.events.length) seen.push(...s.events);
       if (open && facts && reading < 0) { // Market openings are announced in the first days of the new year: add them as they arrive.
         const more = s.events.filter((e) => e.kind === 'market' && /\bopens\b|may now buy/.test(e.text)).map((e) => e.text).filter((t) => !facts!.openings.includes(t));
@@ -284,12 +257,12 @@ export function createReport(setSpeed: (hoursPerSecond: number) => void, getSpee
       }
       if (s.year <= lastYear) return;
       const closed = s.year - 1; lastYear = s.year;
-      if (s.player.manual && !s.finished && !s.ending) {
-        facts = gather(s, closed);
+      if (s.player.manual && !s.finished && !s.ending && !s.grid?.bankrupt) {
+        facts = gather(s, closed); issue = s.grid ? gridIssue(s, closed, seen, limits) : '';
         facts.openings = s.events.filter((e) => e.kind === 'market' && /\bopens\b|may now buy/.test(e.text)).map((e) => e.text);
         speedBefore = getSpeed(); setSpeed(0); open = true; paint(); el.classList.add('open');
       }
-      seen = []; lostAtStart = s.player.stats.customersLost; wonAtStart = s.player.stats.customersWon;
+      seen = []; lostAtStart = s.player.stats.customersLost; wonAtStart = s.player.stats.customersWon; limits = limitsOf(s);
     },
   };
 }

@@ -71,7 +71,7 @@ export const pips = (level: number, n = 4) => `<span class="pips lv${level}">${A
 export const gvLevel = (v: number) => (v < 0.4 ? 0 : v < 0.9 ? 1 : v < 1.5 ? 2 : 3);
 export const gvWord = (v: number) => ['low', 'medium', 'high', 'very high'][gvLevel(v)];
 
-import { ROLES, SALES, TRAITS, type Role } from '../sim/data.ts';
+import { ROLES, SALES, TOWNS, TRAITS, type Role } from '../sim/data.ts';
 /** The kind of customer a sales person knows best, in words. */
 const KNACK_LABEL: Record<string, string> = { industry: 'industrial sites', freezer: 'cold stores', heatpump: 'housing co-ops', ev: 'charging depots' };
 /** A team role as a round badge: its own icon and its own colour, so neither carries the meaning alone. */
@@ -100,3 +100,4 @@ export const oddsBar = (p: number, cls = ''): string => `<span class="obar ${cls
 
 /** Battery modules (0.25 MW each) as megawatts, e.g. 6 → "1.5 MW". */
 export const mwOf = (modules: number): string => `${Number((modules * 0.25).toFixed(2))} MW`;
+export const townName = (id: string): string => TOWNS.find((t) => t.id === id)?.name ?? id;

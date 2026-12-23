@@ -1,7 +1,8 @@
 // The guided first year: four short steps for a new company, each finished by doing the thing (walk into a strained town,
 // sign a factory, look at the winter tender in Markets, mind the cash). A gold card counts the steps and four gold corner
 // brackets pulse around the button to press. It never comes back once finished or skipped, also after a reload (the state
-// lives in localStorage per run and is cleared when a new game starts). Only for a company run by a person.
+// lives in localStorage per run and is cleared when a new game starts). Only for a company run by a person. The grid company
+// has four steps of its own (gridView): its tightest town, that town's transformer, the task force, and the loan.
 import { START_YEAR, TOWNS } from '../sim/data.ts';
 import type { Snapshot } from './protocol.ts';
 import { esc } from './ui.ts';
@@ -9,8 +10,8 @@ import './tutorial.css';
 
 const KEY = 'fjallmark.guide.v1';
 const STEPS = 4; const HOURS_MONTH = 730;
-interface State { step: number; done: boolean; town?: string; since?: number; sawMarkets?: boolean }
-export interface TutorialHooks { town(id: string): void; enter(id: string): void; townOpen(): string | null; markets(): void }
+interface State { step: number; done: boolean; town?: string; since?: number; sawMarkets?: boolean; /** The grid company's pages opened: a town's transformer, and the task force. */ sawTrafo?: boolean; sawForce?: boolean }
+export interface TutorialHooks { town(id: string): void; enter(id: string): void; townOpen(): string | null; markets(): void; /** The town whose pane is open. */ selected(): string | undefined; force(): void }
 export interface Tutorial { update(s: Snapshot): void; clear(): void; active(): boolean }
 
 const load = (): State | null => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return v && typeof v.step === 'number' ? (v as State) : null; } catch { return null; } };
@@ -36,20 +37,21 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
     if (k === 'skip' || k === 'finish') { st.done = true; keep(); hide(); return; }
     if (k === 'show' && st.town) hooks.town(st.town);
     if (k === 'enter' && st.town) hooks.enter(st.town);
-    if (k === 'markets') hooks.markets();
+    if (k === 'markets') hooks.markets(); if (k === 'force') hooks.force();
   });
 
   const blocked = (): boolean => !!document.querySelector('#intro, .modal.open, #finance.open, #portfolio.open, #research.open, #guide.open, #report.open, #summary.open, #postmortem.open, #qualgame.open');
   const signedIndustry = (s: Snapshot): boolean => s.player.pipeline.some((p) => p.asset === 'industry') || s.towns.some((t) => (t.holdings.player?.industry ?? 0) > 0);
   /** The most strained town where a factory is still free: the best place to start. */
-  const pickTown = (s: Snapshot): string => [...s.towns].filter((t) => (t.freeSites.industry ?? 0) > 0).sort((a, b) => b.gridValue - a.gridValue)[0]?.id ?? s.towns[0].id;
+  const pickTown = (s: Snapshot): string => s.grid ? [...s.grid.towns].sort((a, b) => b.outlook3 - a.outlook3)[0].id : [...s.towns].filter((t) => (t.freeSites.industry ?? 0) > 0).sort((a, b) => b.gridValue - a.gridValue)[0]?.id ?? s.towns[0].id;
 
   /** Moves past every step the player has already done. */
   function advance(s: Snapshot): void {
     if (!st) return;
     for (let guard = 0; guard < STEPS && !st.done; guard++) {
       const was = st.step;
-      if (st.step === 0 && (hooks.townOpen() || signedIndustry(s))) st.step = 1;
+      if (s.grid) { if (st.step === 0 && (hooks.selected() || hooks.townOpen())) { st.step = 1; st.town = hooks.selected() ?? hooks.townOpen()!; } else if (st.step === 1 && (st.sawTrafo || s.grid.towns.some((t) => t.project))) st.step = 2; else if (st.step === 2 && (st.sawForce || s.grid.force.taken)) st.step = 3; }
+      else if (st.step === 0 && (hooks.townOpen() || signedIndustry(s))) st.step = 1;
       else if (st.step === 1 && signedIndustry(s)) st.step = 2;
       else if (st.step === 2 && st.sawMarkets) st.step = 3;
       if (st.step === was) break;
@@ -82,6 +84,16 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
       buttons: `<button data-g="finish" class="go">Finish the guide</button>`, spot: s.hour - (st!.since ?? s.hour) < HOURS_MONTH ? '#speed' : '' };
   }
 
+  /** The grid company's four steps. */
+  function gridView(s: Snapshot): { title: string; text: string; buttons: string; spot: string } {
+    const g = s.grid!; const t = g.towns.find((x) => x.id === st!.town) ?? g.towns[0]; const name = townName(t.id); const nm = esc(name); const go = (k: string, label: string): string => `<button data-g="${k}" class="go">${label}</button>`;
+    if (st!.step === 0) return { title: `Start in ${name}`, text: `Every town hangs on one transformer. This one is the first to run out: its peak in ${s.year + 3} is expected at ${Math.round(t.outlook3 * 100)}% of the limit. The list to the left is sorted by it.`, buttons: go('show', `Show ${nm}`), spot: `.town-row[data-town="${t.id}"]` };
+    if (st!.step === 1) { const here = hooks.selected();
+      return { title: 'Look at its transformer', text: `A larger one takes about three years, so it is ordered long before it is needed. "Renew it" shows which year each size is enough for, and how old this one is. Ordering now is up to you.`, buttons: here ? '' : go('show', `Show ${nm}`), spot: here ? '#townpanel [data-dso^="trafo:"]' : '' }; }
+    if (st!.step === 2) return { title: 'Pick your task force', text: 'Your staff know how to build and mend. Pick a few people for what is new: they lead research in their own field and do a job for you every day. Your own staff cost less, outsiders are better at once.', buttons: go('force', 'Open Task force'), spot: '#dn-force' };
+    return { title: 'Mind the loan', text: 'Transformers are built on borrowed money. Loan room in the top bar is what the lenders will still give: three months past the limit and you are bankrupt. Bills follow what the regulator allows. Now let time run.', buttons: go('finish', 'Finish the guide'), spot: s.hour - (st!.since ?? s.hour) < HOURS_MONTH ? '#speed' : '' };
+  }
+
   function place(): void {
     // Sit at the bottom right of the map, or of the town scene (left of its card) when the town view is open.
     const tv = document.getElementById('townview'); const tvOpen = !!tv && getComputedStyle(tv).display !== 'none';
@@ -105,16 +117,18 @@ export function createTutorial(hooks: TutorialHooks): Tutorial {
       last = s;
       if (!st) {
         // A saved game from before the guide, or one already under way: no guide.
-        const fresh = s.year === START_YEAR && !signedIndustry(s) && !s.player.pipeline.length && !s.towns.some((t) => Object.values(t.holdings.player ?? {}).some((n) => n > 0));
+        const fresh = s.grid ? s.hour < 24 * 14 && !s.grid.force.taken : s.year === START_YEAR && !signedIndustry(s) && !s.player.pipeline.length && !s.towns.some((t) => Object.values(t.holdings.player ?? {}).some((n) => n > 0));
         st = fresh ? { step: 0, done: false } : { step: 0, done: true }; keep();
       }
-      if (st.done || !s.player.manual || s.companies[0].bankrupt || s.ending) { hide(); return; }
+      if (st.done || !s.player.manual || (s.grid ? s.grid.bankrupt : s.companies[0].bankrupt) || s.ending) { hide(); return; }
       if (!st.town) { st.town = pickTown(s); keep(); }
       if (st.step === 2 && document.querySelector('#markets.open')) { st.sawMarkets = true; keep(); }
+      if (s.grid && !st.sawTrafo && document.querySelector('#d-trafo.open')) { st.sawTrafo = true; keep(); }
+      if (s.grid && !st.sawForce && document.querySelector('#d-force.open')) { st.sawForce = true; keep(); }
       advance(s);
       if (st.done) { hide(); return; }
-      if (blocked() || document.querySelector('#markets.open')) { el.className = ''; ring.className = ''; return; }
-      const v = view(s); target = v.spot;
+      if (blocked() || document.querySelector('#markets.open') || s.grid?.cards.length) { el.className = ''; ring.className = ''; return; }
+      const v = s.grid ? gridView(s) : view(s); target = v.spot;
       const next = `<div class="g-head">${COMPASS}<b>${esc(v.title)}</b><span class="g-step">Step ${st.step + 1} of ${STEPS}</span></div><p>${esc(v.text)}</p><div class="g-row">${v.buttons}<button data-g="skip" class="link">Skip guide</button></div>`;
       if (next !== html) { el.innerHTML = next; html = next; }
       el.className = 'open'; place(); spotlight();

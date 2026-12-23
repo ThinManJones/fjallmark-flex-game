@@ -510,3 +510,5 @@ button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper);
 @media (max-height: 745px) { .town-list { gap: 3px; padding: 4px 8px 4px; } .town-row { gap: 1px 8px; padding: 4px 9px 8px; } .town-row.d { padding: 4px 9px 5px; } #rivals .rgrid { gap: 9px; } #rivals .rgrid .rival { padding: 9px 16px 9px 12px; } #rivals .sheet { max-height: 95vh; } }
 @media (max-width: 1340px) { #map.town-open:not(.tp-hidden) #hud .chip:nth-child(2) { display: none; } }
 .supply u { white-space: nowrap; }
+/* High scores: a list for each kind of company, the same height whichever is shown. */
+#scores .kinds { display: flex; gap: 26px; margin: 4px 0 10px; } #scores .kinds .medal { width: 40px; height: 40px; } #scores .kinds .medal .ico { width: 20px; height: 20px; margin: 0; } #scores .slist { height: 424px; }

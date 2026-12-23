@@ -3,14 +3,8 @@
 /* Each role sees its own top bar. */
 body:not(.role-dso) #topbar .dso { display: none; }
 body.role-dso #topbar .stat.cash, body.role-dso #topbar .stat.mw, body.role-dso #topbar .nav > button:not(.dso) { display: none; }
-body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.role-dso #advisor, body.role-dso #menu #advisor-toggle, body.role-dso #menu #reports-btn, body.role-dso #menu #scores-btn, body.role-dso #guide-card, body.role-dso #guide-ring, body.role-dso #menu #guide-restart, body.role-dso #report, body.role-dso #summary { display: none !important; }
+body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.role-dso #summary { display: none !important; }
 #topbar .stat.dso b { display: inline-block; min-width: 84px; }
-
-/* The switch in the game menu. */
-#menu #dso-switch .sw { margin-left: auto; width: 28px; height: 16px; border-radius: 9px; background: #0d1514; box-shadow: inset 0 0 0 1px var(--card-line); position: relative; flex: none; }
-#menu #dso-switch .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: #6d7d75; transition: left .15s, background .15s; }
-#menu #dso-switch.on .sw { box-shadow: inset 0 0 0 1px var(--gold-dim); } #menu #dso-switch.on .sw::after { left: 15px; background: var(--amber); }
-#menu #dso-switch.on { background: none; color: var(--paper); }
 
 /* Capacity bar: connected load, wanted load behind it, a notch at the transformer limit. */
 .capbar { position: relative; display: block; height: 8px; border-radius: 4px; background: #0d1514; box-shadow: inset 0 0 0 1px #2a3b37; }
