@@ -95,14 +95,14 @@ export function createPolicy(send: (m: ToWorker) => void): Sheet {
 }
 
 /** The team: who works here, who could be hired this month, the headhunter and the payroll freeze. */
-export function createTeam(send: (m: ToWorker) => void): Sheet {
+export function createTeam(send: (m: ToWorker) => void, openResearch: () => void): Sheet {
   return sheet('team', (s, armed) => {
     const p = s.player; const me = s.companies[0]; const can = p.manual && !me.bankrupt && !s.ending;
     const room = (kr: number) => me.cash - kr >= -p.creditLimit; const yr = (kr: number) => `${money(kr)} a year`;
     const confirm = (key: string, label: string, sure: string, off = '', tip = '') => `<button data-confirm="${key}" class="${armed === key ? 'risk' : ''}" ${off ? 'disabled' : ''} title="${esc(off || tip)}">${armed === key ? sure : label}</button>`;
     const stat = (ic: string, label: string, value: string, cls = '', tip = '') => `<div class="tstat ${cls}"${tip ? ` title="${tip}"` : ''}>${icon(ic)}<span><small>${label}</small><b>${value}</b></span></div>`;
     const short = p.opsCap < p.staffRequired;
-    const stats = `<div class="tstats">${stat('wrench', 'Operations', `${p.opsCap} of ${p.staffRequired}`, short ? 'bad' : '')}${stat('handshake', 'Visits a month', String(p.signCap))}${stat('chart', 'Market income', p.marketBonus ? `+${Math.round(p.marketBonus * 100)}%` : 'no bonus')}${stat('briefcase', 'Signing fees', p.feeFactor < 1 ? `−${Math.round((1 - p.feeFactor) * 100)}%` : 'list price')}${stat('research', 'Research', p.researchFactor < 1 ? `−${Math.round((1 - p.researchFactor) * 100)}%` : 'list price', '', 'Research engineers cut both the price and the months of research projects')}</div>`;
+    const stats = `<div class="tstats">${stat('wrench', 'Operations', `${p.opsCap} of ${p.staffRequired}`, short ? 'bad' : '')}${stat('handshake', 'Visits a month', String(p.signCap))}${stat('chart', 'Market income', p.marketBonus ? `+${Math.round(p.marketBonus * 100)}%` : 'no bonus')}${stat('briefcase', 'Signing fees', p.feeFactor < 1 ? `−${Math.round((1 - p.feeFactor) * 100)}%` : 'list price')}<button class="tstat" data-do="research" title="Research engineers cut the price and the months of every project. Operations engineers, sales people and market experts each lead a row of projects">${icon('research')}<span><small>Research</small><b>${p.researchFactor < 1 ? `−${Math.round((1 - p.researchFactor) * 100)}%` : 'list price'}</b></span><u aria-hidden="true">›</u></button></div>`;
     const extra = p.staff - FINANCE.founders;
     const rows = `<div class="trow">${roleBadge('founder')}<div class="tb" title="All-rounders: each runs a share of the portfolio and makes ${FINANCE.recruitsPerStaffPerMonth} customer visits a month, with no closing edge. They never leave."><b>${FINANCE.founders} founders</b><small>All-rounders who never leave</small></div><span class="tsal">${money(FINANCE.staffCostPerYear)}/yr each</span><span></span></div>`
       + (extra > 0 ? `<div class="trow">${roleBadge('all')}<div class="tb" title="Like the founders: a share of the portfolio and ${FINANCE.recruitsPerStaffPerMonth} customer visits a month each."><b>${extra} ${extra === 1 ? 'all-rounder' : 'all-rounders'}</b><small>Like the founders</small></div><span class="tsal">${money(FINANCE.staffCostPerYear)}/yr each</span>${can ? '<button data-do="staff:-1" title="No severance for all-rounders">Let one go</button>' : '<span></span>'}</div>` : '')
@@ -132,7 +132,8 @@ export function createTeam(send: (m: ToWorker) => void): Sheet {
       ${p.manual ? `<div class="tright"><h3>This month's candidates <small>new list on the first of every month</small></h3><div class="cands">${cands}${all}</div>${hunt}</div>` : ''}</div>`;
   }, (key) => {
     const [kind, a] = key.split(':');
-    if (kind === 'staff') send({ type: 'act', action: { type: 'setStaff', staff: (last?.player.staff ?? FINANCE.founders) + Number(a) } });
+    if (kind === 'research') openResearch();
+    else if (kind === 'staff') send({ type: 'act', action: { type: 'setStaff', staff: (last?.player.staff ?? FINANCE.founders) + Number(a) } });
     else if (kind === 'hire') send({ type: 'act', action: { type: 'hire', id: Number(a) } });
     else if (kind === 'dismiss') send({ type: 'act', action: { type: 'dismiss', id: Number(a) } });
     else if (kind === 'headhunt') send({ type: 'act', action: { type: 'headhunt', role: a as Role } });

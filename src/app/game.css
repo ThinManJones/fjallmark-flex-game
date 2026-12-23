@@ -479,7 +479,7 @@ button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper);
 #team .tgrid { display: grid; grid-template-columns: 410px 1fr; gap: 20px; align-items: start; }
 #team .tleft .tstats { grid-template-columns: repeat(6, 1fr); gap: 6px; } #team .tleft .tstat { padding: 6px 8px; grid-column: span 2; } #team .tleft .tstat:nth-child(n+4) { grid-column: span 3; }
 #team .trows { max-height: 316px; overflow-y: auto; scrollbar-width: thin; }
-#team .trow { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 9px; padding: 6px 2px; }
+#team .trow { display: grid; margin-top: 0; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 9px; padding: 6px 2px; }
 #team .trow .tb small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #team .trow .tb b { font-size: 14px; } #team .trow .tsal { font-size: 13px; white-space: nowrap; }
 #team .trow .tface, #team .trow .tface .face { width: 34px; height: 34px; }

@@ -1,4 +1,5 @@
 // Headless hourly simulation of the Fjällmark MVP region. No rendering, no browser APIs.
+import { labFact } from './labFacts.ts';
 import { Rng } from './rng.ts';
 import * as D from './data.ts';
 import { CRISIS, crisisLevel, fastSaturation, lateMonth, newLateState, type EntrantSpec } from './lategame.ts';
@@ -62,7 +63,7 @@ export interface HydroTies { goodwill: number; lunchHour: number; dataHour: numb
   /** Year the chief's flood call was answered. */ floodYear?: number;
   /** Melt year of the dry winter whose call was answered. */ dryYear?: number }
 /** A research project under way. */
-export interface Project { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (research engineers) the remaining time was last set with; old saves lack it (1). */ pace?: number }
+export interface Project { id: ResearchId; startHour: number; readyHour: number; /** Pace factor (researchPace) the remaining time was last set with; old saves lack it (1). */ pace?: number }
 export interface Company {
   id: string; name: string; cash: number; /** Founders and all-rounders. Specialists are in team. */ staff: number; startYear: number;
   /** Hired specialists, and the people who could be hired this month. */
@@ -447,7 +448,9 @@ export class Simulation {
   researchEarly(c: Company): number { return c.team.some((m) => m.role === 'researcher') ? D.TEAM.researchEarly : 0; }
   projects(c: Company): Project[] { return [c.research.active, c.research.also].filter((p): p is Project => !!p); }
   researchCostFor(c: Company, id: ResearchId): number { return Math.round((D.researchCost(id, this.year) * this.researchFactor(c)) / 1000) * 1000; }
-  researchMonthsFor(c: Company, id: ResearchId): number { return Math.max(1, Math.round(D.RESEARCH[id].months * this.researchFactor(c) * 2) / 2); }
+  /** Share of the usual months a project takes: research engineers, and a specialist leading its row. */
+  researchPace(c: Company, id: ResearchId): number { const lead = D.labLeader(c.team, D.labRow(id).role); return this.researchFactor(c) * (lead ? D.LAB_LEAD[lead.level] : 1); }
+  researchMonthsFor(c: Company, id: ResearchId): number { return Math.max(1, Math.round(D.RESEARCH[id].months * this.researchPace(c, id) * 2) / 2); }
   feeFactor(c: Company): number { return c.ease.fees * (c.founder ? D.PERKS[c.founder.perk].fees ?? 1 : 1) * (1 - (c.perks?.fees ?? 0)) * (1 -Math.min(D.TEAM.maxFees, c.team.reduce((n, m) => n + m.fees, 0))); }
   private salesOdds(c: Company): number { return salesEdge(c.team, D.TEAM.salesOdds, D.TEAM.salesOddsMax); }
   /** Visits the founders and all-rounders (and the board's perks) have left this month: what is not a sales person's own. */
@@ -537,7 +540,8 @@ export class Simulation {
       const r = D.RESEARCH[id]; const requires = r.requires ?? [];
       const state: ResearchView['state'] = c.research.done.includes(id) ? 'done' : this.year >= D.standardFrom(id) ? 'standard' : this.projects(c).some((p) => p.id === id) ? 'active'
         : this.year < r.availableFrom - this.researchEarly(c) ? 'future' : requires.some((q) => !this.has(c, q)) ? 'needs' : 'available';
-      return { id, name: r.name, description: r.description, effect: r.effect, cost: this.researchCostFor(c, id), full: D.researchCost(id, this.year), months: this.researchMonthsFor(c, id), availableFrom: r.availableFrom, standardFrom: D.standardFrom(id), requires, state, early: state !== 'done' && state !== 'standard' && this.year < r.availableFrom };
+      return { id, name: r.name, description: r.description, effect: r.effect, cost: this.researchCostFor(c, id), full: D.researchCost(id, this.year), months: this.researchMonthsFor(c, id), availableFrom: r.availableFrom, standardFrom: D.standardFrom(id), requires, state, early: state !== 'done' && state !== 'standard' && this.year < r.availableFrom,
+        ...(state === 'done' || state === 'standard' ? {} : { fact: labFact(this, c, id), rivals: this.companies.filter((x) => x !== c && this.active(x) && x.research.done.includes(id)).map((x) => x.name) }) };
     });
   }
   freeSites(townId: string, asset: Exclude<AssetType, 'battery'>): number {
@@ -882,7 +886,7 @@ export class Simulation {
       const cost = this.researchCostFor(c, a.id); const months = this.researchMonthsFor(c, a.id);
       if (c.cash - cost < -this.creditLimit(c)) return false;
       c.cash -= cost; this.book(c, 'research', -cost);
-      const project: Project = { id: a.id, startHour: this.hour, readyHour: this.hour + Math.round(months * 730), pace: this.researchFactor(c) };
+      const project: Project = { id: a.id, startHour: this.hour, readyHour: this.hour + Math.round(months * 730), pace: this.researchPace(c, a.id) };
       if (c.research.active) c.research.also = project; else c.research.active = project;
       if (!c.bot) this.say('company', `${c.name} starts developing ${D.inText(r.name)}. It takes ${months} months.`);
       return true;
@@ -1447,8 +1451,8 @@ export class Simulation {
     for (const c of this.companies) {
       for (const slot of ['active', 'also'] as const) {
       const r = c.research[slot];
-      // Hiring or losing a research engineer mid-project changes the pace of the time that is left; the progress made so far stays.
-      if (r && r.readyHour > this.hour) { const pace = this.researchFactor(c), was = r.pace ?? 1;
+      // Hiring or losing a research engineer or the row's leader mid-project changes the pace of the time that is left; the progress made so far stays.
+      if (r && r.readyHour > this.hour) { const pace = this.researchPace(c, r.id), was = r.pace ?? 1;
         if (Math.abs(pace - was) > 1e-6) { const done = (this.hour - r.startHour) / Math.max(1, r.readyHour - r.startHour); const left = Math.max(1, Math.round((r.readyHour - this.hour) * (pace / was)));
           r.readyHour = this.hour + left; r.startHour = done < 1 ? Math.round(this.hour - (done * left) / (1 - done)) : this.hour; r.pace = pace; } }
       if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research[slot] = undefined; if (r.id === 'autopilot') c.autoAssign = true; if (!c.bot) this.say('company', `${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`);

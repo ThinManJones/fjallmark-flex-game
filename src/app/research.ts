@@ -1,7 +1,7 @@
 // Research window: the tech tree, laid out by requirement depth with connector lines. Owns its own modal element and styles.
-import { icon as uiIcon } from './ui.ts';
+import { icon as uiIcon, memberTitle } from './ui.ts';
 import './research.css';
-import { RESEARCH_BONUS, START_YEAR } from '../sim/data.ts';
+import { LAB_LEAD, LAB_ROWS, RESEARCH_BONUS, ROLES, START_YEAR, labLeader, type Level, type ResearchId } from '../sim/data.ts';
 import { FORCE, FORCE_RULES } from '../sim/dsoForce.ts';
 import { portrait } from './portrait.ts';
 import type { GridTech } from '../sim/dsoResearch.ts';
@@ -55,43 +55,23 @@ const ICONS: Record<string, string> = {
 };
 export const icon = (id: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] ?? '<circle cx="12" cy="12" r="8"/>'}</svg>`;
 
-const CARD_W = 324, CARD_H = 168, GAP_X = 56, GAP_Y = 14;
-const STATE_LABEL: Record<Item['state'], string> = { done: 'In use', standard: 'Standard for everyone', active: 'In progress', available: 'Available', needs: 'Locked', future: 'Not invented yet' };
+const GAP_Y = 14;
+type Spot = { col: number; row: number };
 
-function card(s: Snapshot, r: Item, x: number, y: number): string {
-  const p = s.player; const me = s.companies[0]; const busy = running(s).length >= (p.researchSlots ?? 1); const mine = running(s).find((x) => x.id === r.id);
-  const full = s.research.length ? r.cost : 0; const cut = (r.full ?? r.cost) > r.cost;
-  let foot = '';
-  if (r.state === 'done') foot = '<div class="foot ok">✓ Yours</div>';
-  else if (r.state === 'standard') foot = `<div class="foot muted">Free for everyone since ${r.standardFrom}</div>`;
-  else if (r.state === 'active' && mine) {
-    const f = progress(s, mine); const active = mine;
-    foot = `<div class="rbar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><div class="foot"><span>${f < 0.35 ? 'Design' : f < 0.8 ? 'Development' : 'Roll-out'} · ${(f * 100).toFixed(0)}%</span><span>ready ${when(active.readyHour)}</span></div>`;
-  } else if (r.state === 'future') foot = `<div class="foot muted"><span>Arrives ${r.availableFrom}</span><span>free from ${r.standardFrom}</span></div>`;
-  else {
-    const missing = r.requires.filter((id) => !(p.research?.done.includes(id) || s.research.find((x) => x.id === id)?.state === 'standard')).map((id) => nameOf(s, id));
-    const why = me.bankrupt ? 'Bankrupt' : missing.length ? `Needs ${missing.join(' and ')}` : busy ? (running(s).length > 1 ? 'Both lab slots are busy' : 'Another project is running') : me.cash - full < -p.creditLimit ? 'No credit' : '';
-    foot = `<div class="foot"><button data-research="${esc(r.id)}" ${why ? 'disabled' : ''} title="The price falls each year until ${r.standardFrom}, when it is free for everyone.">${why ? esc(why) : `Start · ${money(r.cost)}`}</button><span class="muted">${r.months} months · free from ${r.standardFrom}</span></div>`;
-  }
-  return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${CARD_W}px;height:${CARD_H}px">
-    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${r.early && r.state === 'available' ? '<span title="Open a year before it arrives, thanks to your research engineer">Early access</span>' : STATE_LABEL[r.state]}${cut && (r.state === 'available' || r.state === 'needs') ? ` · <b class="cut" title="Your research engineers: list price ${money(r.full ?? r.cost)}">−${Math.round((1 - r.cost / (r.full ?? r.cost)) * 100)}%</b>` : ''}</span></div><span class="year">${r.availableFrom}</span></div>
-    <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${foot}</div>`;
-}
-
-/** Lays cards out by requirement depth and draws the lines between them. */
-function tree<T extends { id: string; requires: string[]; availableFrom: number; state: string }>(items: T[], card: (r: T, x: number, y: number) => string, size: { w: number; h: number; gap: number; left?: number }, rows: (y: number, first: T) => string = () => ''): string {
+/** Lays cards out by requirement depth, or where `at` puts them, and draws the lines between them. */
+function tree<T extends { id: string; requires: string[]; availableFrom: number; state: string }>(items: T[], card: (r: T, x: number, y: number) => string, size: { w: number; h: number; gap: number; left?: number; at?: (r: T) => Spot }, rows: (y: number, first: T) => string = () => ''): string {
   const CARD_W = size.w, CARD_H = size.h, GAP_X = size.gap, LEFT = size.left ?? 0;
   const byId = new Map(items.map((r) => [r.id, r]));
   // Columns by depth in the requirement chain; rows ordered by where the parents sit, so lines cross as little as possible.
   const depth = new Map<string, number>();
   const d = (id: string): number => { if (!depth.has(id)) depth.set(id, Math.max(-1, ...(byId.get(id)?.requires ?? []).map(d)) + 1); return depth.get(id)!; };
   items.forEach((r) => d(r.id));
-  const cols: T[][] = []; for (const r of items) (cols[d(r.id)] ??= []).push(r);
+  const cols: T[][] = []; for (const r of items) (cols[size.at ? size.at(r).col : d(r.id)] ??= []).push(r);
   const pos = new Map<string, { x: number; y: number }>();
   const tall = Math.max(...cols.map((c) => c.length)); const H = tall * CARD_H + (tall - 1) * GAP_Y; const W = LEFT + cols.length * CARD_W + (cols.length - 1) * GAP_X;
   cols.forEach((col, ci) => {
     const mid = (r: T) => (r.requires.length ? r.requires.reduce((n, id) => n + (pos.get(id)?.y ?? 0), 0) / r.requires.length : 0);
-    col.sort((a, b) => mid(a) - mid(b) || a.availableFrom - b.availableFrom);
+    col.sort((a, b) => (size.at ? size.at(a).row - size.at(b).row : mid(a) - mid(b) || a.availableFrom - b.availableFrom));
     const h = col.length * CARD_H + (col.length - 1) * GAP_Y; const y0 = (H - h) / 2;
     col.forEach((r, i) => pos.set(r.id, { x: LEFT + ci * (CARD_W + GAP_X), y: y0 + i * (CARD_H + GAP_Y) }));
   });
@@ -99,8 +79,10 @@ function tree<T extends { id: string; requires: string[]; availableFrom: number;
   let links = '';
   for (const r of items) for (const id of r.requires) {
     const a = pos.get(id), b = pos.get(r.id); if (!a || !b) continue;
+    const on = have(id) ? 'on' : '';
+    if (a.x === b.x) { const x = a.x + CARD_W / 2, y = b.y > a.y ? b.y : b.y + CARD_H; links += `<path class="${on}" d="M${x} ${b.y > a.y ? a.y + CARD_H : a.y} V${y}"/><circle class="${on}" cx="${x}" cy="${y}" r="3.5"/>`; continue; }
     const x1 = a.x + CARD_W, y1 = a.y + CARD_H / 2, x2 = b.x, y2 = b.y + CARD_H / 2, mx = (x1 + x2) / 2;
-    links += `<path class="${have(id) ? 'on' : ''}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/><circle class="${have(id) ? 'on' : ''}" cx="${x2}" cy="${y2}" r="3.5"/>`;
+    links += `<path class="${on}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/><circle class="${on}" cx="${x2}" cy="${y2}" r="3.5"/>`;
   }
   const cards = items.map((r) => card(r, pos.get(r.id)!.x, pos.get(r.id)!.y)).join('');
   return `<div class="tree" style="width:${W}px;height:${H}px">${LEFT ? cols[0].map((r) => rows(pos.get(r.id)!.y, r)).join('') : ''}<svg width="${W}" height="${H}">${links}</svg>${cards}</div>`;
@@ -111,13 +93,20 @@ type GridItem = NonNullable<Snapshot['grid']>['research']['items'][number];
 const GRID_CARD_W = 300, GRID_CARD_H = 146, LEADER_W = 152;
 /** How much faster someone on the task force gets a project in their row done. */
 export const leadShare = (pips: number): string => `${Math.round((1 - FORCE_RULES.leadMonths[pips - 1]) * 100)}%`;
-/** Who leads a row: the person on the task force, or the empty desk that would. */
+/** The start of a row: the person who leads it, or the empty desk that would. */
+interface Desk { person?: { name: string; title: string; faster: string }; role: string; icon: string; tip: string; /** Everything in the row is in use, so there is nobody left to look for. */ finished?: boolean; hire: string; off: boolean }
+function plaque(d: Desk, y: number, h: number): string {
+  const m = d.person;
+  const inside = d.finished && !m ? `<small>Row complete</small><span class="ico full">✓</span>`
+    : m ? `<small>Leads this row</small>${portrait(m.name)}<b>${esc(m.name)} <u aria-hidden="true">›</u></b><span>${m.title}</span><em>${m.faster} faster</em>`
+    : `<small>Nobody leads it</small><span class="ico">${uiIcon(d.icon, 'hico')}</span><b>${d.role}</b><button data-people ${d.off ? 'disabled' : ''}>${d.hire}</button>`;
+  return `<div class="rowband${m ? ' led' : ''}" style="top:${y - 5}px;height:${h + 10}px"></div>
+    <div class="leader${m ? ' led' : ''}" data-people style="top:${y}px;width:${LEADER_W}px;height:${h}px" title="${esc(d.tip)}">${inside}</div><i class="wire${m ? ' led' : ''}" style="left:${LEADER_W}px;top:${y + h / 2 - 1}px"></i>`;
+}
 function leaderPlaque(s: Snapshot, y: number, first: string): string {
   const g = s.grid!; const d = g.force.list.find((x) => FORCE[x.role].row === first)!; const m = d.member; const role = FORCE[d.role];
-  const inside = m ? `<small>Leads this row</small>${portrait(m.name)}<b>${esc(m.name)} <u aria-hidden="true">›</u></b><span>${role.label}</span><em>${leadShare(m.pips)} faster</em>`
-    : `<small>Nobody leads it</small><span class="ico">${uiIcon(role.icon, 'hico')}</span><b>${role.label}</b><button data-force ${g.bankrupt ? 'disabled' : ''}>Hire</button>`;
-  return `<div class="rowband${m ? ' led' : ''}" style="top:${y - 5}px;height:${GRID_CARD_H + 10}px"></div>
-    <div class="leader${m ? ' led' : ''}" style="top:${y}px;width:${LEADER_W}px;height:${GRID_CARD_H}px" title="${m ? `${esc(m.name)} leads all three projects in this row: ${leadShare(m.pips)} faster, and beside what consultants do` : `A ${role.label.toLowerCase()} on your task force would lead this row ${leadShare(1)} to ${leadShare(3)} faster. Until then consultants do it, one project at a time`}">${inside}</div><i class="wire${m ? ' led' : ''}" style="left:${LEADER_W}px;top:${y + GRID_CARD_H / 2 - 1}px"></i>`;
+  return plaque({ ...(m ? { person: { name: m.name, title: role.label, faster: leadShare(m.pips) } } : {}), role: role.label, icon: role.icon, hire: 'Hire', off: g.bankrupt,
+    tip: m ? `${m.name} leads all three projects in this row: ${leadShare(m.pips)} faster, and beside what consultants do` : `A ${role.label.toLowerCase()} on your task force would lead this row ${leadShare(1)} to ${leadShare(3)} faster. Until then consultants do it, one project at a time` }, y, GRID_CARD_H);
 }
 function gridCard(s: Snapshot, r: GridItem, x: number, y: number, armed: string): string {
   const lab = r.run; const price = `${Math.round(r.cost / 1e6)} Mkr`; const terms = `${price} · ${r.months} months`;
@@ -143,27 +132,64 @@ function renderGrid(s: Snapshot, armed: string): string {
     <div class="note">You pay when a project starts, and what it gives you lasts for the rest of the run. Each row belongs to one desk on your task force. Rows nobody leads are done by consultants, who take one project at a time.</div></div>`;
 }
 
-function render(s: Snapshot): string {
-  const items = s.research ?? [];
-  const count = (st: Item['state']) => items.filter((r) => r.state === st).length;
-  const now = running(s);
-  const head = now.length ? now.map((a) => { const f = progress(s, a); return `<span class="ico big">${icon(a.id)}</span><div class="now"><span class="muted">Under way</span><b>${esc(nameOf(s, a.id))}</b></div><div class="rbar"><i style="width:${(f * 100).toFixed(0)}%"></i></div><span class="muted">${(f * 100).toFixed(0)}% · ready ${when(a.readyHour)}</span>`; }).join('<span class="gap"></span>')
-      + (now.length < (s.player.researchSlots ?? 1) ? `<div class="now"><span class="muted">Second lab slot</span><b>Free</b></div>` : '')
-    : `<div class="now"><span class="muted">Under way</span><b>Nothing${count('available') ? `, ${count('available')} ready to start` : ''}</b></div>`;
-  return `<div class="sheet"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research and tools</h2>
-    <div class="head${now.length > 1 ? ' two' : ''}">${head}<span class="spacer"></span><span class="tally"><b>${count('done')}</b> yours</span><span class="tally"><b>${count('standard')}</b> standard</span><span class="tally"><b>${count('future')}</b> to come</span></div>
-    ${tree(items, (r, x, y) => card(s, r, x, y), { w: CARD_W, h: CARD_H, gap: GAP_X })}
-    ${s.player.techLeader ? `<div class="note leader"><b>Technology leader since ${s.player.techLeader}.</b> You hold every technology: the innovation agency paid a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr and your market income is ${Math.round(RESEARCH_BONUS.market * 100)}% higher.</div>` : `<div class="note leader todo"><b>Technology leader.</b> Hold every technology on this page and the innovation agency pays a grant of ${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr, and your market income rises ${Math.round(RESEARCH_BONUS.market * 100)}% for the rest of the run.</div>`}
-    <div class="note">One project at a time, paid when it starts. A research engineer runs two at once and starts each technology a year before it arrives. Every technology gets cheaper each year and becomes free for everyone five years after it arrives, so being early costs more and buys you the years in between.</div></div>`;
+/** The flexibility company's nine technologies, in three rows that a specialist each can lead. */
+const LAB_CARD_H = 156;
+const labFaster = (l: Level): string => `${Math.round((1 - LAB_LEAD[l]) * 100)}%`;
+/** Beginning a sentence with a or an. */
+const some = (what: string): string => `${/^[aeiou]/i.test(what) ? 'An' : 'A'} ${what.toLowerCase()}`;
+function labPlaque(s: Snapshot, y: number, id: string): string {
+  const row = LAB_ROWS.find((r) => r.techs.includes(id as ResearchId))!; const role = ROLES[row.role]; const p = s.player; const m = labLeader(p.team, row.role);
+  const name = row.name.toLowerCase(); const finished = row.techs.every((t) => ['done', 'standard'].includes(s.research.find((r) => r.id === t)?.state ?? ''));
+  return plaque({ finished, ...(m ? { person: { name: m.name ?? memberTitle(m), title: m.name ? memberTitle(m) : '', faster: labFaster(m.level) } } : {}), role: role.label, icon: role.icon, off: s.companies[0].bankrupt || !p.manual || !!s.ending,
+    hire: p.candidates.some((c) => c.role === row.role) ? 'Hire' : 'Find one',
+    tip: finished && !m ? `All three ${name} projects are in use` : m ? `The three ${name} projects take ${labFaster(m.level)} less time while ${m.name ?? 'this person'} is on your team` : `${some(role.label)} on your team would also lead this row: ${labFaster('junior')} less time for a junior, ${labFaster('senior')} for a senior` }, y, LAB_CARD_H);
+}
+function labCard(s: Snapshot, r: Item, x: number, y: number, armed: string): string {
+  const p = s.player; const me = s.companies[0]; const now = running(s); const mine = now.find((a) => a.id === r.id); const price = money(r.cost);
+  const missing = r.requires.filter((id) => !['done', 'standard'].includes(s.research.find((q) => q.id === id)?.state ?? '')).map((id) => nameOf(s, id));
+  const why = me.bankrupt ? 'Bankrupt' : now.length >= (p.researchSlots ?? 1) ? (now.length > 1 ? 'Lab is full' : 'Lab is busy') : me.cash - r.cost < -p.creditLimit ? 'No credit' : '';
+  const boss = labLeader(p.team, LAB_ROWS.find((q) => q.techs.includes(r.id))!.role)?.name;
+  const free = `free ${r.standardFrom}`; let foot = '';
+  if (r.state === 'done') foot = '<div class="foot ok">✓ Yours</div>';
+  else if (r.state === 'standard') foot = `<div class="foot muted">Free for everyone since ${r.standardFrom}</div>`;
+  else if (r.state === 'active' && mine) foot = `<div class="rbar"><i style="width:${(progress(s, mine) * 100).toFixed(0)}%"></i></div><div class="foot"><span>${boss ? `Led by ${esc(boss.split(' ')[0])}` : 'By your founders'}</span><span>ready ${when(mine.readyHour)}</span></div>`;
+  else if (r.state === 'future') foot = `<div class="foot muted"><span>Arrives ${r.availableFrom}</span><span>${price} · ${free}</span></div>`;
+  else if (r.state === 'needs') foot = `<div class="foot muted"><span>After ${esc(missing.join(' and ').toLowerCase())}</span><span>${price}</span></div>`;
+  else foot = `<div class="foot"><button class="go${armed === r.id ? ' risk' : ''}" data-research="${esc(r.id)}" ${why ? 'disabled' : ''} title="The price falls each year until ${r.standardFrom}, when it is free for everyone">${armed === r.id ? `${price}? Press again` : `Start · ${price}`}</button><em>${why || `${r.months} mo · ${free}`}</em></div>`;
+  const label = { done: 'In use', standard: 'Standard for everyone', active: 'In progress', available: r.early ? 'Early access' : 'Available', needs: 'Locked', future: 'Not invented yet' }[r.state];
+  const n = r.rivals?.length ?? 0;
+  return `<div class="card ${r.state}" style="left:${x}px;top:${y}px;width:${GRID_CARD_W}px;height:${LAB_CARD_H}px">
+    <div class="top"><span class="ico">${icon(r.id)}</span><div><h4>${esc(r.name)}</h4><span class="state">${label}${n ? ` · <b class="riv" title="${esc(r.rivals!.join(', '))}">${n} ${n === 1 ? 'rival has' : 'rivals have'} it</b>` : ''}</span></div></div>
+    <p class="effect" title="${esc(r.description)}">${esc(r.effect)}</p>${r.fact ? `<p class="fact"><i>Today</i>${esc(r.fact)}</p>` : ''}${foot}</div>`;
+}
+/** Who runs the lab: the research engineer, or the empty desk with a way to fill it. */
+function labHead(s: Snapshot): string {
+  const p = s.player; const m = labLeader(p.team, 'researcher'); const cut = Math.round((1 - p.researchFactor) * 100);
+  if (m) return `<div class="boss led" data-people title="${esc(`${ROLES.researcher.label}s cut the price and the months of every project`)}">${m.name ? portrait(m.name) : ''}<div class="now"><span class="muted">Runs the lab</span><b>${esc(m.name ?? memberTitle(m))} <u aria-hidden="true">›</u></b></div><em>Two at once, a year early,<br>${cut}% cheaper and faster</em></div>`;
+  const off = s.companies[0].bankrupt || !p.manual || !!s.ending;
+  return `<div class="boss" data-people title="A research engineer runs two projects at once, starts each technology a year before it arrives, and cuts prices and months"><span class="ico">${uiIcon(ROLES.researcher.icon, 'hico')}</span><div class="now"><span class="muted">Nobody runs the lab</span><b>${ROLES.researcher.label}</b></div><button data-people ${off ? 'disabled' : ''}>${p.candidates.some((c) => c.role === 'researcher') ? 'Hire' : 'Find one'}</button></div>`;
+}
+function render(s: Snapshot, armed: string): string {
+  const items = s.research ?? []; const now = running(s); const slots = s.player.researchSlots ?? 1;
+  const have = items.filter((r) => r.state === 'done' || r.state === 'standard').length; const ready = items.filter((r) => r.state === 'available').length;
+  const grant = `${(RESEARCH_BONUS.grant / 1e6).toFixed(1)} Mkr`; const more = `${Math.round(RESEARCH_BONUS.market * 100)}% more from the markets`;
+  const under = `<div class="now"><span class="muted">Under way${slots > 1 ? ` · ${now.length} of ${slots}` : ''}</span><b>${now.length ? now.map((a) => esc(nameOf(s, a.id))).join(', ') : `Nothing${ready ? `, ${ready} ready to start` : ''}`}</b></div>`;
+  const prize = s.player.techLeader ? `<div class="prize won"><span class="muted">Technology leader since ${s.player.techLeader}</span><b>${more}</b></div>`
+    : `<div class="prize" title="Hold all ${items.length}, developed or free, and the innovation agency names you technology leader"><span class="muted">Technology leader · ${have} of ${items.length}</span><span class="dots">${items.map((_, i) => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}</span><b>${grant} grant, ${more}</b></div>`;
+  const spot = (r: Item): Spot => { const row = LAB_ROWS.findIndex((q) => q.techs.includes(r.id)); return { col: LAB_ROWS[row].techs.indexOf(r.id), row }; };
+  return `<div class="sheet grid lab"><button class="x" data-close aria-label="Close">${uiIcon('x', 'hico')}</button><h2>${uiIcon('research', 'hico')}Research</h2>
+    <div class="head">${have < items.length || labLeader(s.player.team, 'researcher') ? `${labHead(s)}<span class="gap"></span>` : ''}${under}<span class="spacer"></span>${prize}</div>
+    ${tree(items, (r, x, y) => labCard(s, r, x, y, armed), { w: GRID_CARD_W, h: LAB_CARD_H, gap: 36, left: LEADER_W + 26, at: spot }, (y, first) => labPlaque(s, y, first.id))}
+    <div class="note">You pay when a project starts. Prices fall every year, and five years after a technology arrives it is free for everyone.</div></div>`;
 }
 
-export function createResearch(send: (m: ToWorker) => void, /** Opens the grid company's task force. */ openForce: () => void = () => undefined): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
+export function createResearch(send: (m: ToWorker) => void, /** Opens the page where people are hired: the team, or the grid company's task force. */ openPeople: () => void = () => undefined): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void } {
   const el = document.createElement('div'); el.id = 'research'; document.body.appendChild(el);
   let open = false; let snap: Snapshot | undefined; let armed = ''; let armTimer = 0; let last = '';
   const arm = (id: string): void => { armed = id; clearTimeout(armTimer); if (id) armTimer = window.setTimeout(() => { armed = ''; paint(); }, 6000); };
   const paint = (): void => {
     el.className = open ? 'open' : ''; if (!open) { armed = ''; last = ''; } if (!open || !snap) return;
-    const html = snap.role === 'dso' && snap.grid ? renderGrid(snap, armed) : render(snap); if (html === last) return; last = html;
+    const html = snap.role === 'dso' && snap.grid ? renderGrid(snap, armed) : render(snap, armed); if (html === last) return; last = html;
     const top = el.querySelector('.sheet')?.scrollTop ?? 0;
     el.innerHTML = html;
     const sheet = el.querySelector('.sheet'); if (sheet) sheet.scrollTop = top;
@@ -172,13 +198,10 @@ export function createResearch(send: (m: ToWorker) => void, /** Opens the grid c
   el.addEventListener('pointerdown', (e) => {
     const t = e.target as HTMLElement;
     if (t === el || t.closest('[data-close]')) { open = false; paint(); return; }
-    if (t.closest('.leader')) { openForce(); return; }
+    if (t.closest('[data-people]')) { if (!t.closest('button:disabled')) openPeople(); return; }
     const b = t.closest<HTMLButtonElement>('button[data-research]'); if (!b || b.disabled) { if (armed) { arm(''); paint(); } return; }
-    if (snap?.role === 'dso') {
-      const id = b.dataset.research as GridTech; if (armed !== id) { arm(id); paint(); return; }
-      arm(''); send({ type: 'dso', action: { type: 'research', id } }); paint(); return;
-    }
-    send({ type: 'act', action: { type: 'research', id: b.dataset.research! } });
+    const id = b.dataset.research!; if (armed !== id) { arm(id); paint(); return; }
+    arm(''); send(snap?.role === 'dso' ? { type: 'dso', action: { type: 'research', id: id as GridTech } } : { type: 'act', action: { type: 'research', id: id as ResearchId } }); paint();
   });
   return {
     open: () => { open = true; paint(); },
