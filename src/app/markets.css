@@ -79,3 +79,22 @@
 #markets .ladder, #markets .tender { contain: layout; }
 
 #markets .spare.calm { border-color: var(--card-line); background: #ffffff08; } #markets .spare.calm b { color: var(--paper); }
+
+/* Three pages behind medallions. Each fits a 1280 x 720 window: a list or a board to the left, what is picked in full to the right. */
+#markets .sheet { height: min(660px, 94vh); max-height: 94vh; padding: 16px 22px; display: flex; flex-direction: column; overflow: hidden; }
+#markets .mtabs { position: absolute; top: 12px; right: 56px; display: flex; gap: 10px; } #markets .mtabs .dot { position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--red); border: 2px solid #1a2623; }
+#markets h2 { min-height: 40px; display: flex; align-items: center; } #markets h2 small { margin-left: 12px; font: 14px 'Figtree', 'Segoe UI', system-ui, sans-serif; font-variant: normal; letter-spacing: 0; color: var(--muted); text-transform: none; }
+#markets .score { margin-top: 8px; } #markets .tile { padding: 6px 12px 7px; } #markets .tile b { font-size: 18px; } #markets .tile .m { margin-top: 3px; } #markets .tile em { margin-top: 0; font-size: 12px; }
+#markets .mpage { flex: 1; min-height: 0; margin-top: 8px; display: flex; flex-direction: column; } #markets .mpage > .note { margin: 0 0 8px; }
+#markets .split { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 392px; gap: 14px; align-items: start; }
+#markets .tlist { display: grid; gap: 4px; } #markets .trow { display: grid; grid-template-columns: 1fr 110px 90px; align-items: center; gap: 10px; width: 100%; padding: 3px 12px; min-height: 36px; text-align: left; border-radius: 5px; background: #151f1d; border: 1px solid var(--card-line); }
+#markets .trow small { font-size: 12px; color: var(--muted); } #markets .trow .nm { display: flex; align-items: baseline; gap: 8px; } #markets .trow .nm b { font: 400 15px 'Fraunces', Georgia, serif; } #markets .trow .mw, #markets .trow .kr { text-align: right; line-height: 1.15; font-variant-numeric: tabular-nums; } #markets .trow .mw b, #markets .trow .kr b { display: block; font-weight: 600; font-size: 13.5px; }
+#markets .trow.on, #markets .cell.on { border-color: var(--amber); background: #e2a94b1f; } #markets .trow.out { opacity: .72; } #markets .trow.out.on { opacity: 1; }
+#markets .split .tender { padding: 9px 14px; } #markets .split .spare, #markets .split .reading { margin-top: 6px; padding-top: 6px; font-size: 13px; }
+#markets .board { display: grid; grid-template-columns: 92px repeat(var(--n), minmax(0, 1fr)); gap: 4px; align-items: center; } #markets .bh { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); } #markets .bh .ico, #markets .bh .aico { width: 17px; height: 17px; } #markets .bt { font: 400 14px 'Fraunces', Georgia, serif; color: var(--paper); }
+#markets .cell { display: flex; align-items: center; gap: 7px; height: 36px; min-width: 0; padding: 0 7px; border-radius: 5px; border: 1px solid var(--card-line); background: #151f1d; text-align: left; } #markets .cell.none { border-style: dashed; background: none; opacity: .5; }
+#markets .cell span { min-width: 0; line-height: 1.15; } #markets .cell b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #markets .cell small { font-size: 11.5px; color: var(--muted); } #markets .cell.off { border-color: #e89a86; }
+#markets .cell .d { flex: none; width: 8px; height: 26px; border-radius: 3px; background: #5f756c; } #markets .d.p-winter { background: #7fb2c9; } #markets .d.p-tariff { background: #8fbf7a; } #markets .d.p-fast { background: #e2a94b; } #markets .d.p-local { background: #ff7fb5; } #markets .d.p-conditional { background: #57d0b6; } #markets .d.p-trade { background: #b79aff; }
+#markets .board .grptools { grid-column: 1 / -1; margin: 4px 0 0; }
+#markets .split .tlist .spare { margin-top: 6px; padding: 9px 12px; }
+#markets .trow.on, #markets .cell.on { color: var(--paper); }

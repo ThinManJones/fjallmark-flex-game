@@ -404,7 +404,7 @@ function renderAlerts(s: Snapshot): void {
   const outHtml = out ? `<div class="alert ops scene outcome o-${out.tone}"><div class="sc-head">${portrait(out.who)}<div><em>${out.tone === 'good' ? 'It went well' : out.tone === 'bad' ? 'It went badly' : 'What happened'}</em><span class="who">${esc(out.title)}</span></div></div>
       <div class="chose">You chose: <b>${esc(out.choice)}</b></div><small>${esc(out.text)}</small><div class="opts"><button data-out="1" class="go"><span>Continue</span></button></div></div>` : '';
   const incHtml = out ? '' : incs.map((i) => { const tone = i.tone ?? 'threat'; const days = Math.max(0, Math.ceil((i.deadlineHour - s.hour) / 24));
-    return `<div class="alert ops scene tone-${tone}"><div class="sc-head">${portrait(i.who)}<div><em>${TONE[tone]} · game paused</em><span class="who">${esc(i.who?.label ?? 'Operations')}</span></div><span class="due" title="If you do not answer, the first option is taken">${icon('clock')}${days} ${days === 1 ? 'day' : 'days'}</span></div>
+    return `<div class="alert ops scene tone-${tone}"><div class="sc-head">${portrait(i.who)}<div><em>${TONE[tone]} · game paused</em><span class="who">${esc(i.who?.label ?? 'Operations')}</span></div><span class="due" title="If you do not answer in time, the option marked “if you do not answer” is taken">${icon('clock')}${days} ${days === 1 ? 'day' : 'days'}</span></div>
       ${i.quote ? `<blockquote>“${esc(i.quote)}”</blockquote>` : ''}<b>${esc(i.title)}</b><small>${esc(i.text)}</small>
       <div class="opts">${i.options.map((o) => { const poor = !!o.cost && s.companies[0].cash - o.cost < -p.creditLimit;
         const stakes = `${o.cost ? `<i class="cost">${money(o.cost)}</i>` : '<i class="free">no cost</i>'}${o.odds !== undefined ? `<i class="odds" title="Chance that it goes well"><u><u style="width:${o.odds}%"></u></u></i>` : ''}${o.needs ? `<i class="role r-${o.needs}">${icon(ROLES[o.needs].icon)}thanks to your ${ROLES[o.needs].label.toLowerCase()}</i>` : ''}${o.fallback ? '<i class="fallback" title="This is what happens if the deadline passes">if you do not answer</i>' : ''}`;
@@ -587,7 +587,7 @@ worker.onmessage = (e: MessageEvent<Snapshot | SaveMessage>) => {
     else if (resumeSpeed && snap.dsoResult?.ok && !snap.grid!.cards.length) { speed = resumeSpeed; resumeSpeed = 0; send({ type: 'speed', hoursPerSecond: speed }); paintButtons(); }
     map.setSnapshot(snap); renderTop(snap); addEvents(snap); renderHud(snap);
     const now = performance.now(); if (snap.autoPaused || snap.dsoResult || now - lastPanel > 250) { lastPanel = now; renderPanel(snap); towns.update(snap, map.selected); townView.update(snap); damBadge.update(snap); }
-    dso.update(snap); scores.record(snap); report.update(snap); advisor.update(snap); tutorial.update(snap); return;
+    dso.update(snap); scores.record(snap); summary.update(snap); report.update(snap); advisor.update(snap); tutorial.update(snap); return;
   }
   { const b = snap.companies[0].bankrupt; if (b && !wasBankrupt && snap.player.manual) postMortem(snap); wasBankrupt = b; }
   { const k = snap.year * 12 + snap.month; if (hist[hist.length - 1]?.k !== k) hist.push({ k, cash: snap.companies[0].cash }); }

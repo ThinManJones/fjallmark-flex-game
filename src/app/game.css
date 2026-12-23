@@ -511,3 +511,6 @@ button.medal:hover:not(.on), .pickm:hover:not(.on) .medal { color: var(--paper);
 .supply u { white-space: nowrap; }
 /* High scores: a list for each kind of company, the same height whichever is shown. */
 #scores .kinds { display: flex; gap: 26px; margin: 4px 0 10px; } #scores .kinds .medal { width: 40px; height: 40px; } #scores .kinds .medal .ico { width: 20px; height: 20px; margin: 0; } #scores .slist { height: 424px; }
+
+/* A running research project makes its button wider: between 1381 and 1560 px the bar gives that room back, so the game menu never leaves the screen. */
+@media (min-width: 1321px) and (max-width: 1560px) { body:not(.role-dso) #topbar #research-btn.busy { width: 112px; } body:not(.role-dso) #topbar .speed button { width: 32px; } }

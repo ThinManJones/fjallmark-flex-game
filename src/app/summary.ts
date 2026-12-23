@@ -1,6 +1,7 @@
 // End-of-run report: how the game went, shown once when the timeline ends or the company is sold. Owns its own modal element and styles.
 import './summary.css';
 import type { Snapshot } from './protocol.ts';
+import { gridSummary } from './dsoSummary.ts';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const money = (kr: number) => (Math.abs(kr) >= 1e6 ? `${(kr / 1e6).toFixed(1)} Mkr` : Math.abs(kr) < 500 ? '0 kr' : `${Math.round(kr / 1000)} kkr`);
@@ -20,7 +21,7 @@ function facts(s: Snapshot): Facts {
   const best = years.reduce((b, y) => (byYear[y] > byYear[b] ? y : b), years[0]); const worst = years.reduce((b, y) => (byYear[y] < byYear[b] ? y : b), years[0]);
   const me = s.companies[0]; const out = (c: Snapshot['companies'][number]) => c.bankrupt || !!c.acquiredBy;
   const cash = s.ending?.kind === 'sold' ? me.cash : me.cash;
-  const rank = out(me) ? s.companies.length : 1 + s.companies.filter((c) => c !== me && !out(c) && c.cash > me.cash).length;
+  const rank = out(me) ? s.companies.length : 1 + s.companies.filter((c) => c !== me && !out(c) && c.value > me.value).length;
   return { years, byYear, totals, net, best, worst, rank, alive: s.companies.filter((c) => c !== me && !out(c)).length, cash };
 }
 
@@ -28,9 +29,9 @@ function title(s: Snapshot, f: Facts): { title: string; verdict: string } {
   const me = s.companies[0]; const e = s.ending;
   if (e?.kind === 'sold') return { title: 'Sold', verdict: `You sold the company to ${esc(e.buyer ?? 'a rival')}${e.price ? ` for ${money(e.price)}` : ''} in ${s.year}. The run ends here.` };
   if (me.bankrupt) return { title: 'Bankrupt', verdict: 'The company did not survive to the end of 2026.' };
-  const t = f.rank === 1 ? (f.cash > 30e6 ? 'Market leader' : f.cash > 10e6 ? 'Leading aggregator' : f.cash > 0 ? 'First among the small' : 'Last one standing') : f.cash > 15e6 ? 'Solid aggregator' : f.cash > 3e6 ? 'Steady business' : f.cash > 0 ? 'Survivor' : 'In the red';
+  const t = f.rank === 1 ? (me.value > 30e6 ? 'Market leader' : me.value > 10e6 ? 'Leading aggregator' : me.value > 0 ? 'First among the small' : 'Last one standing') : me.value > 15e6 ? 'Solid aggregator' : me.value > 3e6 ? 'Steady business' : me.value > 0 ? 'Survivor' : 'In the red';
   const place = f.rank === 1 ? `You finish first of ${s.companies.length} companies` : `You finish ${ORDINAL[f.rank - 1] ?? f.rank + 'th'} of ${s.companies.length} companies`;
-  return { title: t, verdict: `${place} with ${money(f.cash)} in the bank at the end of 2026.` };
+  return { title: t, verdict: `${place}: the company is worth ${money(me.value)}, with ${money(f.cash)} in the bank.` };
 }
 
 function chart(s: Snapshot, f: Facts): string {
@@ -70,8 +71,8 @@ function render(s: Snapshot): string {
   const incMax = Math.max(1, ...INCOME.map(([k]) => f.totals[k] ?? 0));
   const income = INCOME.map(([k, l, c]) => { const v = f.totals[k] ?? 0; return `<div class="irow"><span>${l}</span><div class="itrack"><i style="width:${Math.max(0, (v / incMax) * 100).toFixed(1)}%;background:${c}"></i></div><b>${money(v)}</b></div>`; }).join('');
   const costs = COSTS.map(([k, l]) => ({ l, v: f.totals[k] ?? 0 })).filter((x) => Math.abs(x.v) >= 500).sort((a, b) => a.v - b.v).map((x) => `<div class="kv"><span>${x.l}</span><b class="${x.v > 0 ? 'pos' : ''}">${x.v > 0 ? '+' : '−'}${money(Math.abs(x.v))}</b></div>`).join('');
-  const order = [...s.companies].sort((a, b) => Number(a.bankrupt || !!a.acquiredBy) - Number(b.bankrupt || !!b.acquiredBy) || b.cash - a.cash);
-  const league = order.map((c, i) => `<tr class="${c === me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${c === me ? 'You' : esc(c.name)}</td><td>${c.bankrupt || c.acquiredBy ? '–' : money(c.cash)}</td><td>${c.mw.toFixed(1)} MW</td><td class="l ${c.bankrupt ? 'neg' : c.acquiredBy ? 'muted' : 'pos'}">${c.bankrupt ? 'Bankrupt' : c.acquiredBy ? 'Bought by ' + esc(c.acquiredBy) : 'In business'}</td></tr>`).join('');
+  const order = [...s.companies].sort((a, b) => Number(a.bankrupt || !!a.acquiredBy) - Number(b.bankrupt || !!b.acquiredBy) || b.value - a.value);
+  const league = order.map((c, i) => `<tr class="${c === me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${c === me ? 'You' : esc(c.name)}</td><td>${c.bankrupt || c.acquiredBy ? '–' : money(c.value)}</td><td>${c.mw.toFixed(1)} MW</td><td class="l ${c.bankrupt ? 'neg' : c.acquiredBy ? 'muted' : 'pos'}">${c.bankrupt ? 'Bankrupt' : c.acquiredBy ? 'Bought by ' + esc(c.acquiredBy) : 'In business'}</td></tr>`).join('');
   const tech = (s.research ?? []).filter((r) => r.state === 'done' || r.state === 'standard');
   const mine = (s.player.research?.done ?? []).length;
   const takeovers = st.takeovers ?? [];
@@ -82,7 +83,7 @@ function render(s: Snapshot): string {
       <h3>What shaped this run</h3><div class="story">${story(s, f)}</div></div>
       <div><h3>Income by product, whole run</h3>${income}
       <h3>Costs, whole run</h3>${costs || '<div class="muted">None.</div>'}</div></div>
-    <div class="cols"><div><h3>League table</h3><table><tr><th></th><th class="l">Company</th><th>Cash</th><th>Portfolio</th><th class="l">Status</th></tr>${league}</table></div>
+    <div class="cols"><div><h3 title="Company value: cash plus what the contracts and batteries would fetch">League table, by company value</h3><table><tr><th></th><th class="l">Company</th><th>Value</th><th>Portfolio</th><th class="l">Status</th></tr>${league}</table></div>
       <div><h3>Along the way</h3>
         <div class="kv"><span>Customers won from rivals</span><b>${st.customersWon ?? 0}</b></div><div class="kv"><span>Customers lost to rivals</span><b>${st.customersLost ?? 0}</b></div>
         <div class="kv"><span>Operations events handled</span><b>${st.incidents ?? 0}</b></div>${s.player.manual ? `<div class="kv"><span>Goals from the board met</span><b>${s.player.goalsDone ?? 0}</b></div>` : ''}<div class="kv"><span>Rivals taken over</span><b>${takeovers.length ? takeovers.map(esc).join(', ') : 'none'}</b></div>
@@ -94,7 +95,7 @@ function render(s: Snapshot): string {
 export function createSummary(onRestart: () => void): { update(s: Snapshot): void; open(): void; isOpen(): boolean } {
   const el = document.createElement('div'); el.id = 'summary'; document.body.appendChild(el);
   let open = false; let shown = false; let lastHour = -1; let snap: Snapshot | undefined;
-  const paint = (): void => { el.className = open ? 'open' : ''; if (open && snap) el.innerHTML = render(snap); };
+  const paint = (): void => { el.className = open ? 'open' : ''; if (open && snap) el.innerHTML = snap.grid ? gridSummary(snap) : render(snap); };
   el.addEventListener('pointerdown', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-again]')) { open = false; shown = false; lastHour = -1; paint(); onRestart(); return; }

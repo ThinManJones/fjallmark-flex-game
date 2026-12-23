@@ -3,7 +3,7 @@ import './markets.css';
 import { ASSETS, ASSET_TYPES, PRODUCTS, PRODUCT_LABEL, TOWNS, WINTER_RESERVE, type AssetType, type Product } from '../sim/data.ts';
 import type { Snapshot, ToWorker } from './protocol.ts';
 import { COMPANY_COLORS } from './mapview.ts';
-import { css, icon } from './ui.ts';
+import { css, icon, medalSvg } from './ui.ts';
 
 type Zone = 'FM3' | 'FM4';
 type Tender = Snapshot['tenders'][number];
@@ -80,9 +80,21 @@ const TRICKS: { id: string; name: string; hint: string; found: string }[] = [
   { id: 'stack', name: 'Value stacking', hint: 'One portfolio, several buyers.', found: 'You earned from four different products at the same time.' },
 ];
 
+/** What a group misses in a year by not being on its best product, kr. */
+const gapOf = (g: Group): number => (g.best && g.best !== g.cur ? Math.max(0, g.bestKr - g.curKr) * g.n : 0);
+
+type Page = 'tenders' | 'groups' | 'tricks';
+const PAGES: [Page, string, string, string][] = [
+  ['tenders', 'Tenders', 'your bids for the winter', medalSvg('<path d="M4 20V12h4v8M10 20V8h4v12M16 20V4h4v16"/>')],
+  ['groups', 'Customer groups', 'which product each group serves', medalSvg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13.5 16.5h6M16.5 13.5v6"/>')],
+  ['tricks', 'Tricks of the trade', 'what you have found out', medalSvg('<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z"/>')],
+];
+
 export function createMarkets(send: (m: ToWorker) => void, notify: (text: string) => void = () => {}): { open(): void; close(): void; toggle(): void; isOpen(): boolean; update(s: Snapshot): void; clearTricks(): void } {
   const root = document.createElement('div'); root.id = 'markets'; document.body.appendChild(root);
   let isOpen = false; let snap: Snapshot | undefined; let dragging = false; let lastRender = 0;
+  /** The page shown, and the tender and the group picked on theirs. */
+  let page: Page = 'tenders'; let tender = ''; let group = '';
   /** Bids and assignments sent but not yet confirmed by a snapshot, so the controls do not jump back. */
   const sentBids = new Map<string, number>(); const sentAssign = new Map<string, Product>();
   /** Tricks found in this game, with the year. Kept in the browser with the save, so Continue remembers them; a new game clears them. */
@@ -91,6 +103,9 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
   const keep = (): void => { try { localStorage.setItem(TRICKS_KEY, JSON.stringify([...found])); } catch { /* storage blocked: remembered for this page only */ } };
   /** What each tender card needs to redraw its ladder while the slider moves. */
   const ctx = new Map<string, { rivals: Offer[]; need: number; cap: number; myMw: number; ceiling: number; guess: boolean }>();
+
+  /** Megawatts that cannot win, in words, per tender. */
+  const spares = new Map<string, string>();
 
   const bidOf = (s: Snapshot, market: 'winter' | 'local', key: string): number => {
     const k = `${market}:${key}`; const real = (market === 'winter' ? s.player.bids?.winter?.[key as Zone] : s.player.bids?.local?.[key]) ?? 0.9;
@@ -172,50 +187,70 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
       if (!movable.length) spare = `<div class="spare calm"><span><b>Only ${cap.toFixed(1)} of your ${myMw.toFixed(1)} MW can win here.</b> The rest sits idle this season, but the group still earns more here than anywhere else.</span></div>`;
       else spare = `<div class="spare"><span><b>${over.toFixed(1)} MW too many.</b> One company may win ${cap.toFixed(1)} MW here, so the rest cannot earn.</span>${g && sentAssign.get(`${g.town}:${g.asset}`) !== 'tariff' ? `<button data-assign="${g.town}:${g.asset}:tariff" title="Takes effect next month">Move ${esc(g.name)} to tariff savings · ${signed((g.est.tariff ?? 0) * g.n)}/yr</button>` : ''}</div>`;
     }
-    void gs;
+    void gs; spares.set(k, spare);
     return `<div class="tender"><h4>${esc(title)}<small>${esc(sub)}</small></h4>
       <div class="facts"><span><small>Buyer needs</small><b>${needMw > 0 ? `${needMw.toFixed(1)} MW` : 'nothing yet'}</b></span><span><small>Ceiling</small><b>${money(ceiling)}/MW</b></span>${market === 'winter' ? `<span><small title="No supplier may win more than this in one zone">Your limit</small><b>${cap.toFixed(1)} MW</b></span>` : ''}<span><small>You offer</small><b class="${over > 0.01 && market === 'winter' ? 'neg' : ''}">${myMw.toFixed(1)} MW</b></span></div>
       <div class="bidline"><span>Your bid</span><b data-bidtext>${pct(level)} · ${money(level * ceiling)}/MW</b><input type="range" min="30" max="100" step="1" value="${Math.round(level * 100)}" data-bid="${k}" aria-label="Bid as a share of the ceiling price"></div>
       <div class="ladder" data-ladder="${k}">${ladder(k, level)}</div>
-      ${spare}${hindsight(last)}</div>`;
+      ${hindsight(last)}</div>`;
   }
 
+  /** The tenders page: every tender as one row, and the picked one in full beside them, so the page never scrolls. */
   function tenders(s: Snapshot, gs: Group[]): string {
-    const next = `November ${s.month < 10 ? s.year : s.year + 1}`; const cards: string[] = []; ctx.clear();
+    const next = `November ${s.month < 10 ? s.year : s.year + 1}`; const cards: { k: string; name: string; when: string; need: number; mw: number; html: string }[] = []; ctx.clear();
     for (const z of ['FM3', 'FM4'] as const) {
       const mine = gs.filter((g) => g.asset === 'industry' && g.cur === 'winter' && TOWNS.find((t) => t.id === g.town)!.zone === z);
-      cards.push(tenderCard(s, gs, 'winter', z, `Winter peak reserve, zone ${z}`, 'December to February', WINTER_RESERVE.mwBoughtByZone[z], s.winterCeiling ?? 0, mine));
+      const need = WINTER_RESERVE.mwBoughtByZone[z];
+      cards.push({ k: `winter:${z}`, name: `Winter reserve, ${z}`, when: 'December to February', need, mw: mine.reduce((n, g) => n + g.mw, 0), html: tenderCard(s, gs, 'winter', z, `Winter peak reserve, zone ${z}`, 'December to February', need, s.winterCeiling ?? 0, mine) });
     }
     for (const t of s.towns) {
       const mine = gs.filter((g) => g.town === t.id && g.cur === 'local');
       const had = s.tenders?.some((x) => x.market === 'local' && x.key === t.id);
       if (!t.marketOpen && !mine.length && !had) continue;
       const name = TOWNS.find((x) => x.id === t.id)!.name;
-      cards.push(tenderCard(s, gs, 'local', t.id, `Local market, ${name}`, t.marketOpen ? 'open this winter' : 'no market at the moment', t.marketOpen ? t.needMw : 0, t.localCeiling ?? 0, mine));
+      const need = t.marketOpen ? t.needMw : 0; const when = t.marketOpen ? 'open this winter' : 'no market at the moment';
+      cards.push({ k: `local:${t.id}`, name: `Local, ${name}`, when, need, mw: mine.reduce((n, g) => n + g.mw, 0), html: tenderCard(s, gs, 'local', t.id, `Local market, ${name}`, when, need, t.localCeiling ?? 0, mine) });
     }
-    return `<div class="note">Sealed bids, opened in <b>${next}</b>. Offers are stacked from cheapest to dearest until the buyer's need is filled, and each winner is paid its own bid. Drag your bid and watch where you would have landed on last year's ladder.</div>
-      <div class="tenders">${cards.join('')}</div>`;
+    const shown = cards.find((c) => c.k === tender) ?? [...cards].sort((x, y) => y.mw - x.mw)[0];
+    const rows = cards.map((c) => {
+      const x = ctx.get(c.k)!; const bid = bidOf(s, c.k.startsWith('winter') ? 'winter' : 'local', c.k.split(':')[1]); const taking = c.mw > 0.01 && c.need > 0;
+      const won = taking ? clearing([...x.rivals, { id: 'player', name: 'You', mw: c.mw, bid }], x.need, x.cap).get('player') ?? 0 : 0;
+      return `<button class="trow${c === shown ? ' on' : ''}${c.mw > 0.01 ? '' : ' out'}" data-tender="${c.k}" aria-pressed="${c === shown}"><span class="nm"><b>${esc(c.name)}</b><small>${c.need > 0 ? `needs ${c.need.toFixed(1)} MW` : 'no need now'}</small></span>
+        <span class="mw">${c.mw > 0.01 ? `<b>${c.mw.toFixed(1)} MW</b><small>your offer</small>` : '<small>you take no part</small>'}</span><span class="kr">${taking ? `<b class="${won > 0 ? 'pos' : 'neg'}">${money(won * bid * x.ceiling)}</b><small>at ${pct(bid)}</small>` : ''}</span></button>`;
+    }).join('');
+    return `<div class="note">Sealed bids, opened in <b>${next}</b>. The cheapest offers win until the buyer's need is filled, and each winner is paid its own bid.</div>
+      <div class="split"><div class="tlist">${rows}${spares.get(shown.k) ?? ''}</div>${shown.html}</div>`;
   }
 
+  /** One group in full: what each product would pay, and the button for each. */
+  function groupCard(s: Snapshot, g: Group): string {
+    const queued = sentAssign.get(`${g.town}:${g.asset}`); const later: string[] = []; const top = Math.max(1, ...PRODUCTS.map((p) => (g.est[p] ?? 0) * g.n));
+    const opts = PRODUCTS.map((p) => {
+      const v = g.est[p]; const ok = v !== null && v !== undefined; const on = g.cur === p;
+      if (!ok) { const why = reason(g.asset, p, s); if (/expected|from |not qualified/.test(why)) later.push(`${CHIP_LABEL[p]} ${why}`); return ''; }
+      const kr = v! * g.n; const cls = ['opt', `p-${p}`, on ? 'on' : '', g.best === p ? 'best' : '', queued === p && !on ? 'next' : ''].filter(Boolean).join(' ');
+      const tag = on ? 'now' : queued === p ? 'from next month' : g.best === p ? 'best now' : '';
+      return `<button class="${cls}" data-assign="${g.town}:${g.asset}:${p}" ${g.locked || on ? 'disabled' : ''} title="${esc(PRODUCT_LABEL[p])}"><span class="nm">${CHIP_LABEL[p]}${tag ? `<small>${tag}</small>` : ''}</span><span class="bar"><i style="width:${(Math.max(0, kr) / top * 100).toFixed(0)}%"></i></span><span class="v ${kr < 0 ? 'neg' : ''}">${kr < 0 ? '−' : ''}${money(Math.abs(kr))}</span></button>`;
+    }).join('');
+    const gap = gapOf(g);
+    return `<div class="grp${gap > 500 ? ' off' : ''}"><div class="gh"><b>${esc(g.name)}</b><span>${g.asset === 'battery' ? 'Grid battery' : `${short(ASSETS[g.asset].label)} · ${g.n} ${g.n === 1 ? 'site' : 'sites'}`} · ${g.mw.toFixed(g.mw < 1 ? 2 : 1)} MW</span>${g.locked ? '<span class="lock" title="It won a seasonal tender and is committed until the season ends">season</span>' : gap > 500 ? `<em class="neg">${money(gap)} a year missed</em>` : '<em class="pos">well placed</em>'}</div>
+      <div class="opts">${opts}</div>${later.length ? `<div class="later">Later: ${later.map(esc).join(' · ')}</div>` : ''}
+      <div class="later">What the whole group would earn in a year at today's prices. A change takes effect next month.</div></div>`;
+  }
+
+  /** The groups page: towns down, customer types across, and the picked group in full beside the board. */
   function allocation(s: Snapshot, gs: Group[]): string {
     if (!gs.length) return '<div class="note">You have no operating assets yet. Sign customers in a town; once they pass their tests they appear here and you choose which product each group serves.</div>';
-    const movable = gs.filter((g) => !g.locked && g.best && g.best !== g.cur && g.bestKr - g.curKr > 500).length;
-    const top = Math.max(1, ...gs.map((g) => Math.max(0, g.bestKr) * g.n));
-    const rows = [...gs].sort((a, b) => (b.bestKr - b.curKr) * b.n - (a.bestKr - a.curKr) * a.n).map((g) => {
-      const queued = sentAssign.get(`${g.town}:${g.asset}`); const later: string[] = [];
-      const opts = PRODUCTS.map((p) => {
-        const v = g.est[p]; const ok = v !== null && v !== undefined; const on = g.cur === p;
-        if (!ok) { const why = reason(g.asset, p, s); if (/expected|from |not qualified/.test(why)) later.push(`${CHIP_LABEL[p]} ${why}`); return ''; }
-        const kr = v! * g.n; const cls = ['opt', `p-${p}`, on ? 'on' : '', g.best === p ? 'best' : '', queued === p && !on ? 'next' : ''].filter(Boolean).join(' ');
-        const tag = on ? 'now' : queued === p ? 'from next month' : g.best === p ? 'best now' : '';
-        return `<button class="${cls}" data-assign="${g.town}:${g.asset}:${p}" ${g.locked || on ? 'disabled' : ''} title="${esc(PRODUCT_LABEL[p])}"><span class="nm">${CHIP_LABEL[p]}${tag ? `<small>${tag}</small>` : ''}</span><span class="bar"><i style="width:${Math.max(2, (Math.max(0, kr) / top) * 100).toFixed(1)}%"></i></span><span class="v ${kr < 0 ? 'neg' : ''}">${signed(kr)}</span></button>`;
-      }).join('');
-      const gap = g.best && g.best !== g.cur ? Math.max(0, g.bestKr - g.curKr) * g.n : 0;
-      return `<div class="grp${gap > 500 ? ' off' : ''}"><div class="gh"><b>${esc(g.name)}</b><span>${g.asset === 'battery' ? 'Grid battery' : `${short(ASSETS[g.asset].label)} · ${g.n} ${g.n === 1 ? 'site' : 'sites'}`} · ${g.mw.toFixed(g.mw < 1 ? 2 : 1)} MW</span>${g.locked ? '<span class="lock" title="This group won capacity in a seasonal tender and is committed until the season ends.">committed for the season</span>' : ''}<em class="${gap > 500 ? 'neg' : 'pos'}">${gap > 500 ? `${money(gap)}/yr left on the table` : 'well placed'}</em></div>
-        <div class="opts">${opts}</div>${later.length ? `<div class="later">Later: ${later.map(esc).join(' · ')}</div>` : ''}</div>`;
-    }).join('');
-    return `<div class="note">Each group serves one product at a time; bars show what the whole group would earn in a year at today's prices. A change takes effect next month, and a group that wins a seasonal tender is committed until the season ends.${s.reforms.find((r) => r.id === 'conditional')?.opened ? ' A conditional agreement pays a fixed fee with no tender, but its calls are unpaid, a missed call is fined, and every megawatt under one shrinks the local tender in that town.' : ''}</div>
-      <div class="grptools"><button data-best ${movable ? '' : 'disabled'}>Move every group to what pays best${movable ? ` (${movable})` : ''}</button></div><div class="grps">${rows}</div>`;
+    const movable = gs.filter((g) => !g.locked && gapOf(g) > 0 && g.bestKr - g.curKr > 500).length;
+    const shown = gs.find((g) => `${g.town}:${g.asset}` === group) ?? [...gs].sort((a, b) => gapOf(b) - gapOf(a) || b.curKr * b.n - a.curKr * a.n)[0];
+    const types = ASSET_TYPES.filter((a) => gs.some((g) => g.asset === a)); const places = TOWNS.filter((t) => gs.some((g) => g.town === t.id));
+    const cell = (g: Group | undefined): string => {
+      if (!g) return '<span class="cell none"></span>'; const next = sentAssign.get(`${g.town}:${g.asset}`); const off = gapOf(g) > 500 && !g.locked;
+      return `<button class="cell${g === shown ? ' on' : ''}${off ? ' off' : ''}" data-group="${g.town}:${g.asset}" aria-pressed="${g === shown}" title="${esc(`${g.name}, ${g.asset === 'battery' ? 'grid battery' : `${g.n} ${g.n === 1 ? 'site' : 'sites'}`}, ${g.mw.toFixed(g.mw < 1 ? 2 : 1)} MW${off ? `. ${money(gapOf(g))} a year missed.` : g.locked ? '. Committed until the season ends.' : ''}`)}"><i class="d p-${next ?? g.cur}"></i><span><b>${CHIP_LABEL[next ?? g.cur]}</b><small>${money(Math.max(0, g.curKr * g.n))}</small></span></button>`;
+    };
+    return `${autopilot(s)}<div class="split"><div class="board" style="--n:${types.length}"><span></span>${types.map((a) => `<span class="bh">${icon(a, 'aico')}${a === 'battery' ? 'Battery' : short(ASSETS[a].label).split(' ')[0]}</span>`).join('')}
+      ${places.map((t) => `<span class="bt">${esc(t.name)}</span>${types.map((a) => cell(gs.find((g) => g.town === t.id && g.asset === a))).join('')}`).join('')}
+      <div class="grptools"><button data-best ${movable ? '' : 'disabled'}>Move every group to what pays best${movable ? ` (${movable})` : ''}</button></div></div>${groupCard(s, shown)}</div>`;
   }
 
   function score(s: Snapshot, gs: Group[]): string {
@@ -245,12 +280,10 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     lastRender = performance.now();
     const s = snap; const gs = groups(s);
     for (const [k, p] of sentAssign) { const [town, asset] = k.split(':'); if (s.player.assign?.[town]?.[asset as AssetType] === p) sentAssign.delete(k); }
-    const sheet = root.querySelector('.sheet'); const top = sheet ? sheet.scrollTop : 0;
-    root.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('markets')}Markets</h2>${score(s, gs)}
-      <h3>Seasonal tenders</h3>${tenders(s, gs)}
-      <h3>Where each group works</h3>${autopilot(s)}${allocation(s, gs)}
-      <h3>Tricks of the trade</h3>${notebook()}</div>`;
-    const now = root.querySelector('.sheet'); if (now) now.scrollTop = top;
+    const body = page === 'tenders' ? tenders(s, gs) : page === 'groups' ? allocation(s, gs) : notebook();
+    const wait = gs.filter((g) => !g.locked && gapOf(g) > 500).length;
+    const tabs = PAGES.map(([p, label, about, ic]) => `<button data-page="${p}" class="medal${page === p ? ' on' : ''}" title="${label}: ${about}" aria-label="${label}">${ic}${p === 'groups' && wait ? '<em class="dot"></em>' : ''}</button>`).join('');
+    root.innerHTML = `<div class="sheet"><div class="mtabs">${tabs}</div><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('markets')}Markets<small>${PAGES.find((x) => x[0] === page)![1]}</small></h2>${score(s, gs)}<div class="mpage">${body}</div></div>`;
   }
 
   const assign = (town: string, asset: AssetType, product: Product): void => {
@@ -262,6 +295,9 @@ export function createMarkets(send: (m: ToWorker) => void, notify: (text: string
     if (t === root || t.closest('[data-close]')) { api.close(); return; }
     if (t.closest('input[type=range]')) { hold(); return; }
     if (!snap) return;
+    const tab = t.closest<HTMLElement>('[data-page]'); if (tab) { page = tab.dataset.page as Page; render(); return; }
+    const row = t.closest<HTMLElement>('[data-tender]'); if (row) { tender = row.dataset.tender!; render(); return; }
+    const cell = t.closest<HTMLElement>('[data-group]'); if (cell) { group = cell.dataset.group!; render(); return; }
     const auto = t.closest<HTMLButtonElement>('button[data-auto]'); if (auto) { send({ type: 'act', action: { type: 'autoAssign', on: auto.dataset.auto === 'on' } }); return; }
     const chip = t.closest<HTMLButtonElement>('button[data-assign]');
     if (chip && !chip.disabled) { const [town, asset, product] = chip.dataset.assign!.split(':'); assign(town, asset as AssetType, product as Product); render(); return; }
