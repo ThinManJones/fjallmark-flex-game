@@ -3,7 +3,7 @@
 /* Each role sees its own top bar. */
 body:not(.role-dso) #topbar .dso { display: none; }
 body.role-dso #topbar .stat.cash, body.role-dso #topbar .stat.mw, body.role-dso #topbar .nav > button:not(.dso) { display: none; }
-body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters, body.role-dso #summary { display: none !important; }
+body.role-dso #town-sort, body.role-dso #alerts, body.role-dso #floaters { display: none !important; }
 #topbar .stat.dso b { display: inline-block; min-width: 84px; }
 
 /* Capacity bar: connected load, wanted load behind it, a notch at the transformer limit. */

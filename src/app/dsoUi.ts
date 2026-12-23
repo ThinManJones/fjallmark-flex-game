@@ -195,7 +195,7 @@ export function createDsoUi(o: { send: (m: ToWorker) => void; select: (id?: stri
   let endShown = '';
   const showEnd = (s: Snapshot): void => {
     const g = s.grid!; const key = g.bankrupt ? `b${s.year}` : s.finished ? 'f' : ''; if (!key) { endShown = ''; return; } if (key === endShown) return; endShown = key;
-    if (s.finished) { open('league'); return; }
+    if (s.finished) return; // the final report (summary.ts) opens by itself
     const y = g.books[g.books.length - 1];
     end.innerHTML = `<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('coin')}${esc(g.name)} is bankrupt</h2>
       <p class="lede">The lenders called in the loan in ${MONTHS[s.month]} ${s.year}: ${money(g.debt)} against a limit of ${money(g.debtLimit)}, three months in a row.</p>
