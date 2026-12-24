@@ -1,7 +1,7 @@
 // Advisor: one short, current piece of advice for the player, chosen from the snapshot, with a button that does the thing.
 // It talks a lot in the first years and goes quiet once the company runs itself; warnings always get through.
 import { loc, an, upper } from '../i18n/i18n.ts';
-import { inText, ASSETS, ASSET_TYPES, SITE_TYPES, RESEARCH, START_YEAR, TOWNS, type AssetType, type Product } from '../sim/data.ts';
+import { inText, ASSETS, ASSET_TYPES, SITE_TYPES, RESEARCH, START_YEAR, TOWNS, tooLate, type AssetType, type Product } from '../sim/data.ts';
 import type { LedgerKey } from '../sim/sim.ts';
 import { gridTips } from './dsoAdvisor.ts';
 import { runKey } from './savegame.ts';
@@ -19,7 +19,7 @@ const HOURS_DAY = 24; const HOURS_MONTH = 730; const HOURS_YEAR = 8760;
 const MONTHS = [loc('January'), loc('February'), loc('March'), loc('April'), loc('May'), loc('June'), loc('July'), loc('August'), loc('September'), loc('October'), loc('November'), loc('December')];
 const RECURRING: LedgerKey[] = ['winter', 'tariff', 'fast', 'local', 'conditional', 'arbitrage', 'ventures', 'penalties', 'staff', 'overhead', 'upkeep', 'interest'];
 /** Research worth doing first, in the order a good player tends to take it. */
-const RESEARCH_ORDER = ['metering', 'platform', 'fastPrequal', 'forecasting', 'optimizer', 'onboarding', 'twoWay', 'trading', 'cloud'];
+const RESEARCH_ORDER = ['metering', 'platform', 'fastPrequal', 'forecasting', 'optimizer', 'onboarding', 'twoWay', 'trading', 'cloud', 'gridForming', 'agent', 'v2g'];
 const PRODUCT_NAME: Record<Product, string> = { tariff: loc('tariff savings'), winter: loc('the winter reserve'), fast: loc('the frequency reserve'), local: loc('a local market'), conditional: loc('a conditional agreement'), trade: loc('trading and balancing') };
 const SHORT: Record<AssetType, string> = { industry: loc('industrial load'), freezer: loc('freezer warehouse'), genset: loc('backup generator'), heatpump: loc('heat pump cluster'), ev: loc('EV charger cluster'), battery: loc('grid battery') };
 const REFORM_TEXT: Record<string, string> = {
@@ -118,7 +118,7 @@ function tips(s: Snapshot, quietGrowUntil: number): Tip[] {
   const pl = placement(s);
   if (pl.gap > 30_000 && pl.example) out.push({ key: 'placement', level: pl.gap > 300_000 ? 'news' : 'tip', title: loc`${money(pl.gap)} a year left on the table`, text: loc`${pl.groups === 1 ? loc('One group earns') : loc`${pl.groups} groups earn`} less than they could at today's prices. For example, ${SHORT[pl.example.asset]} in ${townName(pl.example.town)} would earn ${money(pl.example.kr)} more a year in ${PRODUCT_NAME[pl.example.to]}. Prices move every year, so it pays to look each month.`, label: loc('Open Markets'), act: { kind: 'open', w: 'markets' } });
   if (!p.research.active && !p.research.also && (sites >= 2 || s.year >= 2013)) {
-    const avail = s.research.filter((r) => r.state === 'available').sort((a, b) => RESEARCH_ORDER.indexOf(a.id) - RESEARCH_ORDER.indexOf(b.id));
+    const avail = s.research.filter((r) => r.state === 'available' && !tooLate(s.hour, r.months) && (r.id !== 'gridForming' || s.towns.some((t) => t.holdings.player?.battery))).sort((a, b) => RESEARCH_ORDER.indexOf(a.id) - RESEARCH_ORDER.indexOf(b.id));
     const r = avail[0];
     if (r && me.cash - r.cost > 1_000_000 && net > -60_000) out.push({ key: 'research', level: 'tip', title: loc('The research desk is idle'), text: loc`${r.name} costs ${money(r.cost)} and takes ${r.months} months. ${RESEARCH[r.id]?.effect ?? r.effect} Every technology gets cheaper each year, but being early is what buys the advantage.`, label: loc('Open Research'), act: { kind: 'open', w: 'research' } });
   }

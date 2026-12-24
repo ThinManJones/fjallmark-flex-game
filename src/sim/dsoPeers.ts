@@ -10,7 +10,7 @@ export interface PeerMove { name: string; year: number; column: LeagueColumn; /*
 /** From the third January: before that the table is mostly luck. Points a move is worth, how many of them move a year, and the most one makes in a run. */
 export const PEER_MOVES = { from: 2014, points: 6, level: { easy: { movers: 1, most: 1 }, medium: { movers: 2, most: 2 }, hard: { movers: 3, most: 5 } } as Record<Difficulty, { movers: number; most: number }> };
 /** The column each project shows up in when somebody else copies it. */
-const COPIES: Record<GridTech, LeagueColumn> = { switches: 'saidi', selfheal: 'saidi', drones: 'bill', sensors: 'saidi', rating: 'queue', forecast: 'bill', model: 'queue', map: 'queue', control: 'queue' };
+const COPIES: Record<GridTech, LeagueColumn> = { switches: 'saidi', selfheal: 'saidi', drones: 'bill', sensors: 'saidi', rating: 'queue', forecast: 'bill', model: 'queue', map: 'queue', control: 'queue', islands: 'saidi', renewal: 'value', hubs: 'queue' };
 const OWN: Record<LeagueColumn, string[]> = {
   value: [loc('sells its head office and invests in the grid'), loc('brings in a new owner with patient money')],
   bill: [loc('cuts its running costs and lowers its bills'), loc('shares its workshop with a neighbour')],

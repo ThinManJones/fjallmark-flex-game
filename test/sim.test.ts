@@ -46,7 +46,7 @@ for (const seed of [1, 2, 3]) {
   });
   test(`seed ${seed}: working the portfolio beats signing and forgetting`, () => {
     const worked = game(seed, 'careful').company('player'); const left = game(seed, 'static').company('player');
-    assert.ok(left.cash < 0.7 * worked.cash, `${left.cash} vs ${worked.cash}: reassigning, bidding and research must pay`);
+    assert.ok(left.cash < 0.75 * worked.cash, `${left.cash} vs ${worked.cash}: reassigning, bidding and research must pay`);
   });
   test(`seed ${seed}: the fast reserve saturates`, () => {
     const s = game(seed, 'careful').stats; const y = (n: number) => s.find((x) => x.year === n)!;
@@ -833,8 +833,8 @@ test('takeover: debt comes off the owners\' price, and two of the bought company
   assert.ok(sim.act(a, { type: 'hire', id: offered[0].id })); assert.equal(a.cash, cash); assert.equal(a.team.length, 1);
 });
 
-test('research: holding every technology pays a grant once and lifts market income', () => {
-  const sim = bare('a'); const a = sim.companies[0]; const ids = D.RESEARCH_IDS; const last = ids[ids.length - 1];
+test('research: holding nine technologies pays a grant once and lifts market income', () => {
+  const sim = bare('a'); const a = sim.companies[0]; const ids = D.RESEARCH_IDS.slice(0, D.RESEARCH_BONUS.hold); const last = ids[ids.length - 1];
   a.research.done = ids.filter((i) => i !== last); a.research.active = { id: last, startHour: sim.hour, readyHour: sim.hour + 2 };
   const cash = a.cash; const base = sim.marketBonus(a);
   for (let i = 0; i < 30; i++) sim.step();

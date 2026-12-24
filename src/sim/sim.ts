@@ -335,7 +335,7 @@ export class Simulation {
   /** Contracts the team can sign in a month. */
   signCap(c: Company): number { return c.staff * D.FINANCE.recruitsPerStaffPerMonth + c.team.reduce((n, m) => n + m.signs, 0) + (c.perks?.signs ?? 0) + (c.founder ? D.PERKS[c.founder.perk].signs ?? 0 : 0); }
   /** Extra income from tenders, reserves and trading thanks to market experts. */
-  marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0) + (!c.bot && this.has(c, 'forecasting') ? D.FORECAST_BONUS : 0) + (c.founder ? D.PERKS[c.founder.perk].market ?? 0 : 0); }
+  marketBonus(c: Company): number { return Math.min(D.TEAM.maxMarket, c.team.reduce((n, m) => n + m.market, 0)) + (c.techLeader ? D.RESEARCH_BONUS.market : 0) + (!c.bot && this.has(c, 'forecasting') ? D.FORECAST_BONUS : 0) + (!c.bot && this.has(c, 'agent') ? D.AGENT_BONUS : 0) + (c.founder ? D.PERKS[c.founder.perk].market ?? 0 : 0); }
   /** What a signing fee or a lobbying round costs, as a share of the list price. */
   /** A company's marketing in a town, created on first use. */
   marketing(c: Company, town: string): TownMarketing { const m = (c.marketing ??= {}); return (m[town] ??= { loyalUntil: 0, brandUntil: 0, doorsMonth: -1, doorsLeft: 0, next: {} }); }
@@ -723,15 +723,21 @@ export class Simulation {
   }
   /** Share of the tariff saving a group keeps while it holds MW in a local market: its calls land on the town's peak, which also trims its own. */
   localTariffKeep(c: Company): number { return this.has(c, 'optimizer') ? D.LOCAL_MARKET.tariffKeepOptimizer : D.LOCAL_MARKET.tariffKeep; }
-  /** What one load sells as balancing energy beside its product, kr a year (Automated balancing). */
-  balancingSide(c: Company, asset: AssetType): number { const A = D.ASSETS[asset]; return asset !== 'battery' && this.has(c, 'trading') ? A.mw * A.share * D.BALANCING_SIDE * D.balancingKrPerMwYear(this.year) : 0; }
+  /** What one site earns beside its product, kr a year: loads sell balancing energy, more of it from cars that give power back, and grid-forming batteries steady the grid. */
+  balancingSide(c: Company, asset: AssetType): number {
+    if (asset === 'battery') return this.has(c, 'gridForming') ? D.MODULE_MW * D.STABILITY_KR : 0;
+    const A = D.ASSETS[asset]; const part = (this.has(c, 'trading') ? D.BALANCING_SIDE : 0) + (asset === 'ev' && this.has(c, 'v2g') ? D.V2G_SIDE : 0);
+    return A.mw * A.share * part * D.balancingKrPerMwYear(this.year);
+  }
+  /** How much better than by hand a company's batteries trade the daily price swings. */
+  tradeFactor(c: Company): number { return (this.has(c, 'trading') ? D.TRADE.algoFactor : 1) * (this.has(c, 'agent') ? D.AGENT_TRADE : 1); }
   estimateByProduct(townId: string, asset: AssetType, c?: Company): Record<Product, number | null> {
     const t = this.town(townId); const A = D.ASSETS[asset]; const z = t.spec.zone;
     const cost = this.serviceCost(asset, c) + (asset === 'battery' ? D.BATTERY_UPKEEP * D.MODULE_MW : 0);
     const out = { tariff: null, winter: null, fast: null, local: null, conditional: null, trade: null } as Record<Product, number | null>;
     const tariff = A.tariffService ? A.mw * A.share * (A.peakFit ?? 1) * D.TARIFF_SAVING_KR_PER_MW_YEAR * this.gridValue(townId) : 0;
     const side = c && this.has(c, 'optimizer') ? 0.5 * tariff : 0;
-    const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * D.MODULE_MW * (c && this.has(c, 'trading') ? D.TRADE.algoFactor : 1) : 0;
+    const trade = asset === 'battery' ? this.spreadLast[z] * 365 * D.TRADE.capture * D.MODULE_MW * (c ? this.tradeFactor(c) : 1) : 0;
     const balancing = asset === 'battery' ? D.MODULE_MW * D.balancingKrPerMwYear(this.year) : 0; const extra = c ? this.balancingSide(c, asset) : 0;
     if (this.canServe(c, asset, 'tariff')) out.tariff = tariff - cost;
     if (this.canServe(c, asset, 'winter')) {
@@ -905,7 +911,7 @@ export class Simulation {
       const r = D.RESEARCH[a.id];
       const running = this.projects(c);
       if (!r || running.length >= this.researchSlots(c) || running.some((p) => p.id === a.id) || this.has(c, a.id) || this.year < r.availableFrom - this.researchEarly(c) || (r.requires ?? []).some((q) => !this.has(c, q))) return false;
-      const cost = this.researchCostFor(c, a.id); const months = this.researchMonthsFor(c, a.id);
+      const cost = this.researchCostFor(c, a.id); const months = this.researchMonthsFor(c, a.id); if (D.tooLate(this.hour, months)) return false;
       if (c.cash - cost < -this.creditLimit(c)) return false;
       c.cash -= cost; this.book(c, 'research', -cost);
       const project: Project = { id: a.id, startHour: this.hour, readyHour: this.hour + Math.round(months * 730), pace: this.researchPace(c, a.id) };
@@ -1527,7 +1533,7 @@ export class Simulation {
         if (Math.abs(pace - was) > 1e-6) { const done = (this.hour - r.startHour) / Math.max(1, r.readyHour - r.startHour); const left = Math.max(1, Math.round((r.readyHour - this.hour) * (pace / was)));
           r.readyHour = this.hour + left; r.startHour = done < 1 ? Math.round(this.hour - (done * left) / (1 - done)) : this.hour; r.pace = pace; } }
       if (r && r.readyHour <= this.hour) { c.research.done.push(r.id); c.research[slot] = undefined; if (r.id === 'optimizer') c.autoAssign = true; if (!c.bot) this.say('company', loc`${D.RESEARCH[r.id].name} is ready. ${D.RESEARCH[r.id].effect}`);
-        if (!c.bot && !c.techLeader && D.RESEARCH_IDS.every((id) => this.has(c, id))) { const B = D.RESEARCH_BONUS; c.techLeader = this.year; c.cash += B.grant; this.book(c, 'research', B.grant); this.say('company', loc`${c.name} now holds every technology in the trade. The innovation agency names it technology leader, with a grant of ${(B.grant / 1e6).toFixed(1)} Mkr, and buyers pay ${Math.round(B.market * 100)}% more for its market deliveries from now on.`);
+        if (!c.bot && !c.techLeader && D.RESEARCH_IDS.filter((id) => this.has(c, id)).length >= D.RESEARCH_BONUS.hold) { const B = D.RESEARCH_BONUS; c.techLeader = this.year; c.cash += B.grant; this.book(c, 'research', B.grant); this.say('company', loc`${c.name} now holds ${B.hold} of the ${D.RESEARCH_IDS.length} technologies in the trade. The innovation agency names it technology leader, with a grant of ${(B.grant / 1e6).toFixed(1)} Mkr, and buyers pay ${Math.round(B.market * 100)}% more for its market deliveries from now on.`);
           c.outcome = { id: ++this.incidentSeq, title: loc('Technology leader'), choice: loc('Every research project finished'), text: loc`The innovation agency awards ${c.name} a grant of ${(B.grant / 1e6).toFixed(1)} Mkr for holding every technology in the trade. Buyers now trust your deliveries: income from reserves, local markets and trading is ${Math.round(B.market * 100)}% higher for the rest of the run.`, tone: 'good' }; } }
       }
       if (!c.research.active && c.research.also) { c.research.active = c.research.also; c.research.also = undefined; }
@@ -1812,7 +1818,7 @@ export class Simulation {
       for (const t of this.towns) {
         const n = c.holdings[t.spec.id].battery; if (!n) continue;
         const p = c.assign[t.spec.id].battery;
-        const k = p === 'trade' ? D.TRADE.capture * (algo ? D.TRADE.algoFactor : 1) : p === 'fast' && algo ? D.TRADE.capture * D.TRADE.algoFactor * D.TRADE.whileInFastShare : 0;
+        const k = p === 'trade' ? D.TRADE.capture * this.tradeFactor(c) : p === 'fast' && algo ? D.TRADE.capture * this.tradeFactor(c) * D.TRADE.whileInFastShare : 0;
         if (!k) continue;
         const bal = p === 'trade' ? (n * D.MODULE_MW * D.balancingKrPerMwYear(this.year)) / 365 : 0;
         const kr = bal + n * D.MODULE_MW * k * Math.max(0, this.dayMax[t.spec.zone] * 0.9 - this.dayMin[t.spec.zone]) * (!c.bot && this.floodNow() ? D.HYDRO.flood.tradeBoost : 1); // spring flood: free night power

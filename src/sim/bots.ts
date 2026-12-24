@@ -74,13 +74,13 @@ export function autoResearch(sim: Simulation, me: Company, order: D.ResearchId[]
   if (me.research.active) return [];
   for (const id of order) {
     const r = D.RESEARCH[id];
-    if (sim.has(me, id) || sim.year < r.availableFrom || (r.requires ?? []).some((q) => !sim.has(me, q))) continue;
+    if (sim.has(me, id) || (id === 'gridForming' && !sim.count(me, 'battery')) || D.tooLate(sim.hour, r.months) || sim.year < r.availableFrom || (r.requires ?? []).some((q) => !sim.has(me, q))) continue;
     if (me.cash - D.researchCost(id, sim.year) < buffer) return [];
     return [{ type: 'research', id }];
   }
   return [];
 }
-const RESEARCH_ORDER: D.ResearchId[] = ['metering', 'platform', 'fastPrequal', 'forecasting', 'optimizer', 'onboarding', 'trading', 'twoWay', 'cloud'];
+const RESEARCH_ORDER: D.ResearchId[] = ['metering', 'platform', 'fastPrequal', 'forecasting', 'optimizer', 'onboarding', 'trading', 'twoWay', 'cloud', 'gridForming', 'agent', 'v2g'];
 /** Grid-aware customers, plus the running work: reassign every group to its best product, bid to win, and invest in tools. */
 export const careful: Bot = (sim, me) => [
   ...carefulStatic(sim, me),
@@ -134,13 +134,13 @@ export const rivalAggregator: Bot = (sim, me) => [
   ...rivalPick(sim, me, 'ev', 12, 1_000_000),
   ...autoAssign(sim, me),
   ...autoBid(sim, me, 0.03),
-  ...autoResearch(sim, me, ['metering', 'platform', 'fastPrequal', 'forecasting', 'onboarding', 'optimizer', 'twoWay'], 2_000_000),
+  ...autoResearch(sim, me, ['metering', 'platform', 'fastPrequal', 'forecasting', 'onboarding', 'optimizer', 'twoWay', 'gridForming'], 2_000_000),
   // Its loads earn in the winter reserve and local markets; batteries in the frequency reserve are competition it would rather meet later.
   ...(sim.month === 0 && sim.year === 2015 && !sim.reformOpen('fast') && me.cash > 6_000_000 ? [{ type: 'lobby', reform: 'fast', direction: 'slower' } as Action] : []),
 ];
 /** Voltbjörn: a few well-placed customers, and batteries while one is expected to pay back within five years. */
 export const rivalBatteryInvestor: Bot = (sim, me) => {
-  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'industry', 2, 2_000_000), ...rivalPick(sim, me, 'freezer', 12, 2_000_000), ...rivalPick(sim, me, 'ev', 10, 2_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0), ...(sim.count(me, 'battery') > 0 ? autoResearch(sim, me, ['forecasting', 'optimizer', 'trading'], 1_000_000) : [])];
+  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'industry', 2, 2_000_000), ...rivalPick(sim, me, 'freezer', 12, 2_000_000), ...rivalPick(sim, me, 'ev', 10, 2_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0), ...(sim.count(me, 'battery') > 0 ? autoResearch(sim, me, ['forecasting', 'optimizer', 'trading', 'agent'], 1_000_000) : [])];
   const capex = D.batteryCapex(sim.year);
   const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
   // Batteries earn nothing until the frequency reserve opens, so it pays to hurry the ministry along.
@@ -168,7 +168,7 @@ export const rivalDiscounter: Bot = (sim, me) => {
 // ----- newcomers (late game, see lategame.ts) -----
 /** Nordvolt: backed by a utility, builds grid batteries as long as one pays back within six years, with no end date. */
 export const entrantBatteryBuilder: Bot = (sim, me) => {
-  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'industry', 1, 3_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0.02), ...autoResearch(sim, me, ['forecasting', 'fastPrequal', 'optimizer', 'trading'], 3_000_000)];
+  const out: Action[] = [staffUp(sim, me), ...rivalPick(sim, me, 'industry', 1, 3_000_000), ...autoAssign(sim, me), ...autoBid(sim, me, 0.02), ...autoResearch(sim, me, ['forecasting', 'fastPrequal', 'optimizer', 'trading', 'agent'], 3_000_000)];
   const capex = D.batteryCapex(sim.year);
   const town = townsByStress(sim).find((id) => sim.town(id).spec.zone === 'FM4') ?? 'T04';
   if (sim.reformOpen('fast') && sim.month % 3 === 1 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 10 * D.MODULES_PER_MW && sim.estimateYearly(town, 'battery', me) * D.MODULES_PER_MW * 6 > capex && me.cash > capex * 0.6) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });
@@ -178,11 +178,11 @@ export const entrantBatteryBuilder: Bot = (sim, me) => {
 export const entrantHouseholds: Bot = (sim, me) => {
   const grab = (asset: Small, target: number) => recruitUpTo(sim, me, asset, target, 2, 800_000, townsByStress, 30_000);
   return [staffUp(sim, me), ...grab('heatpump', 36), ...grab('ev', 30), ...grab('freezer', 10), ...autoAssign(sim, me), ...autoBid(sim, me, 0.05),
-    ...autoResearch(sim, me, ['metering', 'platform', 'onboarding', 'cloud', 'forecasting', 'fastPrequal'], 2_000_000)];
+    ...autoResearch(sim, me, ['metering', 'platform', 'onboarding', 'cloud', 'forecasting', 'fastPrequal', 'v2g'], 2_000_000)];
 };
 /** Bryggan Flex: a trading house. A few batteries in the dearer southern zone, traded hard against the hourly price. */
 export const entrantTrader: Bot = (sim, me) => {
-  const out: Action[] = [staffUp(sim, me), ...autoAssign(sim, me), ...autoBid(sim, me, 0.04), ...autoResearch(sim, me, ['forecasting', 'optimizer', 'trading'], 1_500_000)];
+  const out: Action[] = [staffUp(sim, me), ...autoAssign(sim, me), ...autoBid(sim, me, 0.04), ...autoResearch(sim, me, ['forecasting', 'optimizer', 'trading', 'agent'], 1_500_000)];
   const capex = D.batteryCapex(sim.year);
   const town = [...sim.towns].filter((t) => t.spec.zone === 'FM4').sort((a, b) => b.demandMw / b.limitMw - a.demandMw / a.limitMw)[0]?.spec.id ?? 'T04';
   if (sim.month % 6 === 2 && sim.count(me, 'battery') + sim.pending(me, 'battery') < 6 * D.MODULES_PER_MW && me.cash > capex * 1.2) out.push({ type: 'buyBattery', town, count: D.MODULES_PER_MW });

@@ -338,6 +338,12 @@ export const balancingKrPerMwYear = byYear({ 2019: 0, 2020: 150_000, 2022: 350_0
 
 // ---------- research ----------
 export const GENERAL_AVAILABILITY_YEARS = 5;
+/** Grid-forming batteries: paid for steadying the grid, kr per MW of battery a year. An assumption: such services are only now being bought. */
+export const STABILITY_KR = 120_000;
+/** Self-learning trading: what batteries earn from price swings, on top of automated balancing. */
+export const AGENT_TRADE = 1.3;
+/** Self-learning trading: what sharper bids add, as a share of market income. */
+export const AGENT_BONUS = 0.05;
 export const RESEARCH: Record<ResearchId, ResearchSpec> = {
   metering: { name: loc('Hourly remote metering'), description: loc('Replace monthly manual readings with hourly remote meters at every customer.'), effect: loc('Customers deliver far more reliably when called, so fewer penalties.'), cost: 400_000, months: 6, availableFrom: 2012 },
   platform: { name: loc('Control platform'), description: loc('One system to dispatch every site instead of phone calls and spreadsheets.'), effect: loc('Each employee can run twice as many sites and megawatts.'), cost: 1_800_000, months: 9, availableFrom: 2014, requires: ['metering'] },
@@ -348,9 +354,14 @@ export const RESEARCH: Record<ResearchId, ResearchSpec> = {
   trading: { name: loc('Automated balancing'), description: loc('Algorithms that trade batteries against hourly prices and sell short bursts from every other site as balancing energy, whatever product it is in.'), effect: loc('Batteries trade 2.5 times better, and all other sites sell balancing energy on the side.'), cost: 1_500_000, months: 7, availableFrom: 2020, requires: ['optimizer'] },
   cloud: { name: loc('Cloud connections'), description: loc('Heat pumps and chargers join through their makers\' own cloud services, with no box to install and no service visits.'), effect: loc('Heat pumps and EV chargers cost half as much to sign, and nothing to run.'), cost: 500_000, months: 6, availableFrom: 2020, requires: ['onboarding'] },
   twoWay: { name: loc('Two-way control'), description: loc('Riksnätet starts to buy the reserve in both directions. Sites that can also use more power when the grid has too much are paid twice for the same hour.'), effect: loc('Everything you have in the frequency reserve earns 20% more.'), cost: 1_200_000, months: 8, availableFrom: 2021, requires: ['fastPrequal'] },
+  v2g: { name: loc('Vehicle-to-grid'), description: loc('Chargers that run both ways. A parked car can lend the grid some of its battery and still be full in the morning.'), effect: loc('Parked cars give power back: EV chargers earn balancing pay like a battery of their size.'), cost: 1_000_000, months: 8, availableFrom: 2024, requires: ['cloud'] },
+  gridForming: { name: loc('Grid-forming batteries'), description: loc('New software lets a battery hold the voltage and the beat of the grid by itself, as the big turbines used to. Riksnätet pays for that as more of the power comes from wind.'), effect: loc`Every battery earns ${Math.round(STABILITY_KR / 1000)} kkr more per MW a year, whatever it does.`, cost: 1_500_000, months: 9, availableFrom: 2025, requires: ['twoWay'] },
+  agent: { name: loc('Self-learning trading'), description: loc('A model that has read every hour of prices since the market opened, and learns from its own mistakes overnight.'), effect: loc`Batteries trade ${Math.round((AGENT_TRADE - 1) * 100)}% better, and the markets pay ${Math.round(AGENT_BONUS * 100)}% more for sharper bids.`, cost: 1_200_000, months: 8, availableFrom: 2026, requires: ['trading'] },
 };
 /** Automated balancing: what a load earns on the side, as a share of the balancing price a battery gets. */
 export const BALANCING_SIDE = 0.1;
+/** Vehicle-to-grid: the same share for EV chargers on top, a full battery's worth. */
+export const V2G_SIDE = 0.9;
 /** Baselines and forecasts: what buyers pay on top, as a share of market income. */
 export const FORECAST_BONUS = 0.05;
 /** Digital onboarding: signing fees and installation time against the usual. */
@@ -363,9 +374,9 @@ export const TWO_WAY = 1.2;
 export const MERGED_TECH: Record<string, ResearchId> = { baseline: 'forecasting', autopilot: 'optimizer' };
 /** The lab's three chains, top to bottom as the research window shows them. Remote metering, in the middle one, starts all three. A specialist of the row's role leads its projects. */
 export const LAB_ROWS: { name: string; role: Role; techs: ResearchId[] }[] = [
-  { name: loc('Control'), role: 'operator', techs: ['platform', 'fastPrequal', 'twoWay'] },
-  { name: loc('Customers'), role: 'sales', techs: ['metering', 'onboarding', 'cloud'] },
-  { name: loc('Trading'), role: 'analyst', techs: ['forecasting', 'optimizer', 'trading'] },
+  { name: loc('Control'), role: 'operator', techs: ['platform', 'fastPrequal', 'twoWay', 'gridForming'] },
+  { name: loc('Customers'), role: 'sales', techs: ['metering', 'onboarding', 'cloud', 'v2g'] },
+  { name: loc('Trading'), role: 'analyst', techs: ['forecasting', 'optimizer', 'trading', 'agent'] },
 ];
 /** Share of the usual months a project takes when the row has a leader. */
 export const LAB_LEAD: Record<Level, number> = { junior: 0.8, senior: 0.65 };
@@ -378,6 +389,9 @@ export const standardFrom = (id: ResearchId): number => RESEARCH[id].availableFr
 /** A technology gets cheaper every year after it appears, and is free once standard. */
 export const researchCost = (id: ResearchId, year: number): number =>
   year >= standardFrom(id) ? 0 : Math.round(RESEARCH[id].cost * Math.max(0.4, 1 - 0.15 * Math.max(0, year - RESEARCH[id].availableFrom)));
+
+/** A project that takes this many months would not be ready before the run ends. */
+export const tooLate = (hour: number, months: number): boolean => hour + months * 730 >= (END_YEAR + 1 - START_YEAR) * 8760;
 
 /** Operations: things that happen to a company run by a person, each with a choice to make. Scripted companies are not affected. */
 export const OPS = {
@@ -420,8 +434,8 @@ export const FAULTS: FaultSpec[] = [
     third: { label: loc('Try a remote reset'), detail: loc('Free with your control platform.'), needs: 'platform', chance: 0.8, okDays: 0, failDays: 9 } },
 ];
 /** Buying a rival, and rivals bidding for a company that is deep in bank credit. */
-/** Reward for a hand-run company that holds every technology: a one-off grant, and a lasting lift on market income. */
-export const RESEARCH_BONUS = { grant: 1_500_000, market: 0.05 };
+/** Reward for a hand-run company that holds this many technologies, developed or free: a one-off grant, and a lasting lift on market income. */
+export const RESEARCH_BONUS = { hold: 9, grant: 1_500_000, market: 0.05 };
 export const TAKEOVER = {
   /** People of a bought company who offer to stay: hired without a fee within this many days. */
   staffOffered: 2, staffDays: 90,
