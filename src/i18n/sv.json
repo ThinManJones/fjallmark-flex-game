@@ -3762,7 +3762,7 @@
  "Vehicle-to-grid": "Bilar som ger tillbaka",
  "Chargers that run both ways. A parked car can lend the grid some of its battery and still be full in the morning.": "Laddstolpar som går åt båda håll (V2G). En parkerad bil kan låna ut en del av sitt batteri till elnätet och ändå vara fulladdad på morgonen.",
  "Parked cars give power back: EV chargers earn balancing pay like a battery of their size.": "Parkerade bilar ger tillbaka el: laddstolpar får balansersättning som ett lika stort batteri.",
- "Grid-forming batteries": "Nätbildande batterier",
+ "Grid-forming batteries": "Nätformande batterier",
  "New software lets a battery hold the voltage and the beat of the grid by itself, as the big turbines used to. Riksnätet pays for that as more of the power comes from wind.": "Med ny programvara kan ett batteri självt hålla spänningen och takten i elnätet, som de stora turbinerna gjorde förr. Riksnätet betalar för det när allt mer av elen kommer från vind.",
  "Every battery earns {0} kkr more per MW a year, whatever it does.": "Varje batteri tjänar {0} tkr mer per MW och år, vad det än används till.",
  "Self-learning trading": "Självlärande handel",
