@@ -1,4 +1,4 @@
-// The big projects of the late game: six one-off deals between 2019 and 2024, each too large for the first years' money.
+// The big projects of the late game: nine one-off deals between 2019 and 2028, each too large for the first years' money.
 // You bid once, against your rivals and an outside fund. The winner earns from it every month, and the stake loses value with age.
 // Only a hand-run company is asked, so a run played by scripts is the same as before.
 import { loc } from '../i18n/i18n.ts';
@@ -58,6 +58,21 @@ export const VENTURES: VentureSpec[] = [
     about: loc('A stake in the plant that makes hydrogen when power is cheap, with a twenty-year contract.'),
     fit: { label: loc('four industrial customers'), plus: 0.25, has: (sim, c) => sim.count(c, 'industry') >= 4 },
     swing: { label: loc('Slow to start, but it keeps its value.'), now: () => 1 } },
+  { id: 'homes', name: loc('Four thousand home batteries'), year: 2026, month: 1, price: 38 * M, yields: 0.26, fades: 0.12, months: 4,
+    who: { icon: 'battery', label: loc('A solar company\'s founder') }, quote: loc('We sold them the panels, the battery and the dream. Somebody else will have to do the trading.'),
+    about: loc('The right to run the batteries in four thousand garages as one.'),
+    fit: { label: loc('cloud connections'), plus: 0.25, has: (sim, c) => sim.has(c, 'cloud') },
+    swing: { label: loc('Lives on the balancing markets: good now, thinner every year.'), now: (sim) => 1.1 * D.balancingKrPerMwYear(sim.year) / D.balancingKrPerMwYear(2026) } },
+  { id: 'windfarm', name: loc('Wind farm off the coast'), year: 2027, month: 1, price: 46 * M, yields: 0.2, fades: 0.04, months: 6,
+    who: { icon: 'wind', label: loc('The wind farm\'s owners') }, quote: loc('It blows most when nobody wants the power. You seem to know people who do.'),
+    about: loc('A stake in the turbines at sea, with the right to decide when to sell.'),
+    fit: { label: loc('two megawatts of batteries'), plus: 0.25, has: (sim, c) => sim.count(c, 'battery') >= 2 * D.MODULES_PER_MW },
+    swing: { label: loc('Follows the price of power, up as well as down.'), now: (sim) => D.priceLevel(sim.year) / 520 } },
+  { id: 'mine', name: loc('Pumped water in the old mine'), year: 2028, month: 1, price: 56 * M, yields: 0.2, fades: 0.03, months: 8,
+    who: { icon: 'drop', label: loc('The mining company\'s last director') }, quote: loc('Nine hundred metres of shaft and nothing left to dig. Fill it with water and it is worth something again.'),
+    about: loc('Water is pumped up when power is cheap and let down through a turbine when it is dear.'),
+    fit: { label: loc('two other big projects'), plus: 0.25, has: (_sim, c) => (c.ventures ?? []).filter((v) => v.id !== 'mine').length >= 2 },
+    swing: { label: loc('Earns most in dry years, when the dam is holding back.'), now: (sim) => 1.25 - 0.5 * water(sim) } },
 ];
 export const ventureSpec = (id: string): VentureSpec => VENTURES.find((v) => v.id === id)!;
 

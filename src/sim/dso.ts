@@ -888,7 +888,7 @@ export interface LeagueRow { name: string; you: boolean; value: number; bill: nu
 export function dsoLeague(sim: Simulation): LeagueRow[] {
   const u = sim.utility!; const P = G.PEERS; const b = u.books; const n = b.length || 1;
   // Value is created over the whole run, so part way through it the other companies are where they would be by then.
-  const done = Math.max(1 / 15, Math.min(1, b.length / (D.END_YEAR + 1 - D.START_YEAR)));
+  const run = D.END_YEAR + 1 - D.START_YEAR; const done = Math.max(1, Math.min(run, b.length)) / run;
   const L = levelOf(u); const PW = [L.peerValue, P.value[1]]; const PV = [PW[0] * done, PW[1] * done]; const PB = [L.peerBill, P.bill[1]];
   const pts = (x: number, [mean, sd]: number[], lowerIsBetter: boolean): number => Math.round(Math.min(50, Math.max(0, 25 + P.pointsPerSpread * ((lowerIsBetter ? mean - x : x - mean) / sd))));
   const row = (name: string, you: boolean, value: number, bill: number, saidi: number, queue: number): LeagueRow => {

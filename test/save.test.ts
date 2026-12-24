@@ -55,3 +55,8 @@ test('save: a game with a newcomer rival and board goals restores both, and keep
   for (let i = 0; i < 24 * 200; i++) { sim.step(); copy.step(); }
   assert.deepEqual(copy.companies.map((c) => Math.round(c.cash)), sim.companies.map((c) => Math.round(c.cash)));
 });
+
+test('save and load: a save from when the run ended in 2026 plays on to the new end, with the water a new game would have', () => {
+  const a = newGame(8, undefined, 'Test Kraft'); const old = JSON.parse(saveGame(a)); old.state.water = old.state.water.slice(0, 2026 - D.START_YEAR + 2);
+  const b = loadGame(JSON.stringify(old)).sim; assert.deepEqual(b.water, a.water); assert.equal(b.water.length, D.END_YEAR - D.START_YEAR + 2);
+});

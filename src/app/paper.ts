@@ -34,4 +34,8 @@ export const ALMANAC: Record<number, string[]> = {
   2024: [loc('The reserve markets are crowded. Those who arrived early are reminded that they were early.'), loc('Negative prices on a windy Sunday: for six hours, power in Fjällmark cost less than nothing.')],
   2025: [loc('Fifteen-minute settlement arrived at last. The clocks were right; some of the software was not.'), loc('Every second new house has a battery in the garage and an opinion about tariffs.')],
   2026: [loc('The old-timers say a megawatt used to be worth something. They are, for once, correct.'), loc('Fjällkraft has opened a flexibility desk. It is on the same corridor as the hydro engineers, at the far end.')],
+  2027: [loc('The balancing markets are filling up as well. The batteries have nowhere left to be first.'), loc('A school in the valley heats its pool when the wind blows. The swimmers have learned to read the forecast.')],
+  2028: [loc('The regulator has opened a new period, and every grid company says the same thing about it: too little.'), loc('The old mine is to hold water instead of ore. The last miners have been asked where the leaks were.')],
+  2029: [loc('Half the cars sold here can now feed power back to the house. Most owners have found the button.'), loc('New industry has used up the last of the cheap power, the producers report, without sounding sorry.')],
+  2030: [loc('The government\'s energy targets fall due this year. The committee has asked for more time.'), loc('A pupil asked the editor what a power cut was. It was the best question of the year.')],
 };

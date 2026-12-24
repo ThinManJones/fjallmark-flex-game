@@ -8,7 +8,7 @@ const args = process.argv.slice(2);
 const seed = Number(args.find((a) => /^\d+$/.test(a)) ?? 1);
 const detail = args.includes('--detail') ? args[args.indexOf('--detail') + 1] : undefined;
 const k = (n: number) => Math.round(n / 1000).toLocaleString('en-US').padStart(8);
-const years = [2014, 2016, 2019, 2022, 2024, 2026];
+const years = [2014, 2016, 2019, 2022, 2024, 2026, 2030];
 
 console.log(`Seed ${seed}. Cash at year end, thousand kr.`);
 console.log('Strategy'.padEnd(54) + years.map((y) => String(y).padStart(8)).join('') + '  Outcome');

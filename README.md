@@ -1,6 +1,6 @@
 # Fjällmark flexibility tycoon
 
-A browser strategy sim about electricity flexibility in a fictional Nordic country. FSP role, one region, 2012 to 2026. The simulation is pure TypeScript with no browser code and is deterministic from a seed. The map is drawn with PixiJS and reads snapshots from the simulation running in a Web Worker.
+A browser strategy sim about electricity flexibility in a fictional Nordic country. FSP role, one region, 2012 to 2030. The simulation is pure TypeScript with no browser code and is deterministic from a seed. The map is drawn with PixiJS and reads snapshots from the simulation running in a Web Worker.
 
 ## Run
 

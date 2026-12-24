@@ -52,7 +52,7 @@ export type ResearchState = 'done' | 'active' | 'available' | 'needs' | 'future'
 export interface ResearchView { id: ResearchId; name: string; description: string; effect: string; /** Price with your research engineers; full = list price. */ cost: number; full?: number; months: number; availableFrom: number; standardFrom: number; requires: ResearchId[]; state: ResearchState; /** Open before its release year (research engineer). */ early?: boolean; /** What it would touch in the company as it stands; left out once it is in use. */ fact?: string; /** Rivals that have developed it themselves. */ rivals?: string[] }
 
 export const START_YEAR = 2012;
-export const END_YEAR = 2026; // inclusive
+export const END_YEAR = 2030; // inclusive
 
 const byYear = (table: Record<number, number>) => (year: number): number => {
   const ys = Object.keys(table).map(Number).sort((a, b) => a - b);
@@ -68,7 +68,7 @@ const byYear = (table: Record<number, number>) => (year: number): number => {
 };
 
 /** Battery price, kr per 1 MW / 1 MWh unit. Assumption. */
-export const batteryCapex = byYear({ 2014: 12_000_000, 2017: 8_000_000, 2019: 6_000_000, 2021: 4_500_000, 2023: 3_800_000, 2026: 2_800_000 });
+export const batteryCapex = byYear({ 2014: 12_000_000, 2017: 8_000_000, 2019: 6_000_000, 2021: 4_500_000, 2023: 3_800_000, 2026: 2_800_000, 2030: 2_200_000 });
 export const BATTERY_UPKEEP = 100_000; // kr per year per MW
 /** Batteries are counted in modules of this many MW (and MWh): holdings, orders, plots and incidents count modules. Prices, upkeep, resale, leases and cables are quoted per MW. */
 export const MODULE_MW = 0.25;
@@ -110,7 +110,7 @@ export const lobbyCost = (timesBefore: number): number => LOBBY.firstCost + LOBB
 export const FAST_RESERVE_NEED_MW = 60;       // regional share of the TSO need. WIKI: need is flat over time
 export const FAST_SATURATION_EXPONENT = 1.3;
 /** Frequency reserve supply from everyone who is not a modelled company (hydro, other batteries), MW. WIKI: ~8x overhang by 2026. */
-export const backgroundFastSupply = byYear({ 2017: 5, 2018: 10, 2019: 15, 2020: 22, 2021: 35, 2022: 55, 2023: 95, 2024: 170, 2025: 260, 2026: 350 });
+export const backgroundFastSupply = byYear({ 2017: 5, 2018: 10, 2019: 15, 2020: 22, 2021: 35, 2022: 55, 2023: 95, 2024: 170, 2025: 260, 2026: 350, 2030: 450 });
 export const DISTURBANCES_PER_YEAR = 35;      // events that call the frequency reserve
 export const FAST_PENALTY_HOURS = 24;         // a failed MW loses this many hours of availability pay
 
@@ -227,8 +227,8 @@ export const RETENTION = { noticeMonths: 1, bonusShare: 0.5, talkChance: { offer
 /** Poaching a rival's customer: the offer costs this share of the normal signing cost, a failed offer loses failLossShare of it, and the switch takes switchMonths. */
 export const POACH = { costShare: 1.5, successChance: 0.6, failLossShare: 0.35, switchMonths: 1 };
 
-/** Wholesale price level per year, kr per MWh. Loosely follows real Nordic history. */
-export const priceLevel = byYear({ 2012: 320, 2015: 220, 2018: 450, 2020: 180, 2021: 650, 2022: 1200, 2023: 600, 2024: 420, 2026: 520 });
+/** Wholesale price level per year, kr per MWh. Loosely follows real Nordic history; from 2027 an assumption: new industry slowly uses up the cheap power. */
+export const priceLevel = byYear({ 2012: 320, 2015: 220, 2018: 450, 2020: 180, 2021: 650, 2022: 1200, 2023: 600, 2024: 420, 2026: 520, 2028: 480, 2030: 600 });
 
 export interface TownSpec { x: number; y: number; id: string; name: string; zone: 'FM3' | 'FM4'; hub: string; peakMw: number; limitMw: number; growth: number; hotspot?: boolean; /** Which town close-up to draw (a standard town's id); the town's own id when absent. */ scene?: string; sites: Record<Exclude<AssetType, 'battery'>, number> }
 export interface HubSpec { x: number; y: number; id: string; name: string; zone: 'FM3' | 'FM4'; limitMw: number }
@@ -332,8 +332,9 @@ export function eligible(asset: AssetType, product: Product, year: number, open?
 export const TRADE = { capture: 1.5, algoFactor: 2.5, whileInFastShare: 0.4 };
 /** The battery's second act: balancing capacity and energy (aFRR from about 2020, mFRR capacity from 2024), kr per MW per year,
  * earned by batteries placed in trading and balancing. WIKI: Swedish 1h battery revenue was still ~2.4 MSEK/MW in 2025 after FCR
- * had saturated, the business having moved to energy-paying markets (Nordic Battery Revenue Trends 2023-2026). Kept lower here. */
-export const balancingKrPerMwYear = byYear({ 2019: 0, 2020: 150_000, 2022: 350_000, 2024: 600_000, 2026: 650_000 });
+ * had saturated, the business having moved to energy-paying markets (Nordic Battery Revenue Trends 2023-2026). Kept lower here.
+ * After 2026 it is an assumption: the crowd that filled the frequency reserve arrives here too, and the price sags. */
+export const balancingKrPerMwYear = byYear({ 2019: 0, 2020: 150_000, 2022: 350_000, 2024: 600_000, 2026: 650_000, 2028: 450_000, 2030: 300_000 });
 
 // ---------- research ----------
 export const GENERAL_AVAILABILITY_YEARS = 5;

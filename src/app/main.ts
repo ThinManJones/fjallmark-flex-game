@@ -364,7 +364,7 @@ function start(): void { outcomeSeen = 0; alertsKey = ''; bell.clear(); hist = [
 
 function renderTop(s: Snapshot): void {
   const me = s.companies[0];
-  $('date').textContent = s.finished ? loc('End of 2026') : `${s.day} ${MONTHS[s.month]} ${s.year}`;
+  $('date').textContent = s.finished ? loc`End of ${END_YEAR}` : `${s.day} ${MONTHS[s.month]} ${s.year}`;
   $('s-cash').textContent = me.bankrupt ? loc('Bankrupt') : money(me.cash); $('s-cash').style.color = me.cash < 0 ? 'var(--red)' : '';
   $('s-mw').textContent = loc`${me.mw.toFixed(1)} MW · ${Math.round(me.sites)} sites`;
   // Research in the top bar: the running project with its progress, or how many are ready to start.
@@ -413,7 +413,7 @@ function dealCard(s: Snapshot, i: Snapshot['player']['incidents'][number], days:
   const others = d.others.length > 1 ? loc`${d.others.slice(0, -1).join(', ')} and ${d.others[d.others.length - 1]}` : d.others[0] ?? loc('Nobody'); const [pass, ...bids] = i.options;
   return loc`<div class="alert ops scene deal"><div class="sc-head">${face}<div><em>Big project · game paused</em><span class="who">${esc(i.who?.label ?? '')}</span></div><span class="due" title="If you do not answer in time, you stay out">${icon('clock')}${days} ${days === 1 ? loc('day') : loc('days')}</span></div>
     ${i.quote ? `<blockquote>“${esc(i.quote)}”</blockquote>` : ''}<b>${esc(i.title.replace(NEWS.bigProject, ''))}</b><small>${esc(i.text)}</small>
-    <div class="figs">${fig(loc('Price'), money(d.price), loc('list price'))}${fig(loc('Earns'), loc`${money(d.yearly)}/yr`, loc`from ${d.from}`)}${fig(loc('Still worth'), money(d.end), loc('when 2026 ends'))}</div>
+    <div class="figs">${fig(loc('Price'), money(d.price), loc('list price'))}${fig(loc('Earns'), loc`${money(d.yearly)}/yr`, loc`from ${d.from}`)}${fig(loc('Still worth'), money(d.end), loc`when ${END_YEAR} ends`)}</div>
     <div class="dline ${d.fits ? 'yes' : ''}">${icon(d.fits ? 'handshake' : 'who')}<span>${esc(d.fit)}</span></div><div class="dline">${icon('rivals')}<span>Also bidding: ${esc(others)}</span></div>
     <div class="opts bids">${bids.map((o) => { const poor = cash - (o.cost ?? 0) < -s.player.creditLimit;
       return loc`<button data-inc="${i.id}:${o.key}" ${poor ? 'disabled' : ''} title="${esc(poor ? loc('Not enough cash and credit') : o.detail)}"><span>${esc(o.label)}</span><b>${money(o.cost ?? 0)}</b><i class="odds" title="Chance that nobody bids more"><u><u style="width:${o.odds ?? 0}%"></u></u></i></button>`; }).join('')}</div>

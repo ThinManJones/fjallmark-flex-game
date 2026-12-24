@@ -6,12 +6,12 @@
 import { loc } from '../i18n/i18n.ts';
 import type { Difficulty } from './data.ts';
 
-/** Regulatory periods, by first year. The run holds three whole periods and the start of a fourth. */
-export const PERIODS = [2012, 2016, 2020, 2024];
+/** Regulatory periods, by first year. The run holds four whole periods and the start of a fifth. */
+export const PERIODS = [2012, 2016, 2020, 2024, 2028];
 export const periodOf = (year: number): number => PERIODS.filter((p) => p <= year).pop() ?? PERIODS[0];
 
 /** Allowed real return on the grid's value, per period. It falls in 2020, the way Sweden's did before the courts raised it. */
-export const WACC: Record<number, number> = { 2012: 0.045, 2016: 0.04, 2020: 0.03, 2024: 0.04 };
+export const WACC: Record<number, number> = { 2012: 0.045, 2016: 0.04, 2020: 0.03, 2024: 0.04, 2028: 0.04 };
 
 /** What the grid company pays on its debt, by year: cheap money until the 2022 crisis. */
 export const interestRate = (year: number): number => (year < 2022 ? 0.025 : year === 2022 ? 0.04 : 0.045);
@@ -115,7 +115,7 @@ export const PEERS = {
   names: ['Västkustens Nät', 'Norrdalens Elnät', 'Sjöbygdens Energi', 'Kustbandets Nät', 'Älvdalsnätet'],
   /** Mean and spread of value created for the owners over the whole run (kr), average bill per customer (kr/yr),
    * minutes without power per customer and year, share of wanted load left waiting. */
-  value: [1_150_000_000, 120_000_000], bill: [2_390, 40], saidi: [110, 20], queue: [0.035, 0.015],
+  value: [1_550_000_000, 150_000_000], bill: [2_380, 40], saidi: [110, 20], queue: [0.035, 0.015],
   /** Points per dimension: 25 for the peer average plus this many for each spread better, within 0 to 50. */
   pointsPerSpread: 10,
 };
@@ -200,7 +200,7 @@ export const DIRECTOR_IDS = Object.keys(DIRECTORS) as DirectorPerk[];
 /** Difficulty for the grid company. Medium is the game as designed; the other companies in the league live under the same regulator, so their value and bills move with it. */
 export interface Level { /** Debt at the start as a share of the grid's value (the limit stays). */ startDebt: number; /** Added to the regulator's allowed return, in every period. */ wacc: number; /** Multipliers on the queue penalty, and on the price of repairs, storms and extra crews. */ queue: number; events: number; /** The league's typical company: value created (kr) and bill (kr/yr). */ peerValue: number; peerBill: number; about: string }
 export const LEVELS: Record<Difficulty, Level> = {
-  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 1_600_000_000, peerBill: 2_480, about: loc('A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.') },
+  easy: { startDebt: 0.62, wacc: 0.005, queue: 0.5, events: 0.6, peerValue: 2_300_000_000, peerBill: 2_465, about: loc('A small loan, a kind regulator and cheap repairs. Room to learn and to make mistakes.') },
   medium: { startDebt: GRID.startDebtShare, wacc: 0, queue: 1, events: 1, peerValue: PEERS.value[0], peerBill: PEERS.bill[0], about: loc('The game as designed: building and buying flexibility at the right time pays off.') },
-  hard: { startDebt: 0.72, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 500_000_000, peerBill: 2_270, about: loc('Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.') },
+  hard: { startDebt: 0.72, wacc: -0.007, queue: 1.5, events: 1.3, peerValue: 600_000_000, peerBill: 2_260, about: loc('Close to the loan limit under a strict regulator. Standing still ends in bankruptcy.') },
 };

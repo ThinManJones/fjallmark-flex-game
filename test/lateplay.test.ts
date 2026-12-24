@@ -62,3 +62,11 @@ test('saves keep projects and the chase, and a save from before them loads', () 
   for (const c of old.state.companies) { delete c.ventures; for (const y of Object.values(c.ledger) as Record<string, number>[]) delete y.ventures; delete c.fatigue.genset; for (const t of D.TOWNS) { delete c.holdings[t.id].genset; delete c.assign[t.id].genset; delete c.perf[t.id].genset; } }
   const o = loadGame(JSON.stringify(old)).sim; run(o, 70); assert.ok(Number.isFinite(o.companyValue(o.companies[0]))); for (const c of o.companies) assert.ok(Number.isFinite(c.cash));
 });
+
+test('big projects keep coming until near the end: one a year from 2026 to 2028, each earning before the run is over', () => {
+  for (const y of [2026, 2027, 2028]) assert.equal(VENTURES.filter((v) => v.year === y).length, 1);
+  for (const v of VENTURES) assert.ok(v.year + (v.month + v.months) / 12 < D.END_YEAR, `${v.id} earns for at least a year`);
+  const s = at(2028, 200e6); const me = s.companies[0]; run(s, 40); assert.ok(me.incidents.some((i) => i.venture === 'mine'));
+  me.incidents = []; const card = s.offerVenture(me, 'mine'); assert.equal(card.deal!.fits, false); me.ventures = ['steel', 'homes'].map((id) => ({ id, paid: 1, boughtHour: s.hour, readyHour: s.hour }));
+  assert.equal(s.offerVenture(me, 'mine').deal!.fits, true);
+});

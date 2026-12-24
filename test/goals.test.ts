@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, PLAYER_BOTS } from '../src/sim/bots.ts';
+import { boardGoals } from '../src/sim/goals.ts';
 import * as D from '../src/sim/data.ts';
 import type { Simulation } from '../src/sim/sim.ts';
 
@@ -48,4 +49,9 @@ test('goals: lasting perks lower interest and signing fees', () => {
   me.perks = { interest: 0.01, fees: 0.1 };
   assert.ok(Math.abs(sim.interestRate(me) - (r - 0.01)) < 1e-9); assert.ok(Math.abs(sim.feeFactor(me) - f * 0.9) < 1e-9);
   void D;
+});
+
+test('goals: no deadline lies beyond the end of the run', () => {
+  const s = newGame(1, undefined, 'Me', 'medium'); const me = s.companies[0]; s.year = D.END_YEAR; s.month = 3; s.hour = (D.END_YEAR - D.START_YEAR) * 8760 + 24 * 91;
+  me.goals = []; boardGoals(s, me, () => 0.5); assert.ok(me.goals.length > 0); for (const g of me.goals) assert.ok(g.deadline <= D.END_YEAR * 12 + 11, g.id);
 });
