@@ -54,10 +54,10 @@ test('a research engineer runs two projects at once and opens technologies a yea
   assert.ok(p.research.done.includes('platform') && p.research.done.includes('forecasting'));
 });
 
-test('the lab has three rows of three, each a chain, and every technology is in one of them', () => {
+test('the lab has three rows of four, each a chain, and every technology is in one of them', () => {
   assert.deepEqual(D.LAB_ROWS.flatMap((r) => r.techs).sort(), [...D.RESEARCH_IDS].sort());
   for (const row of D.LAB_ROWS) {
-    assert.equal(row.techs.length, 3);
+    assert.equal(row.techs.length, 4);
     row.techs.forEach((id, i) => { if (i) assert.deepEqual(D.RESEARCH[id].requires, [row.techs[i - 1]], id); });
   }
 });
@@ -90,6 +90,21 @@ test('the technologies of the 2020s pay as their cards say', () => {
   // What the estimate promises is what the month pays.
   p.holdings[T].freezer = 4; p.assign[T].freezer = 'tariff'; const before = p.ledger[s.year]?.arbitrage ?? 0; const m = s.month; while (s.month === m) s.step(); const m2 = s.month; const a0 = p.ledger[s.year]?.arbitrage ?? 0; while (s.month === m2) s.step();
   const got = (p.ledger[s.year].arbitrage - a0) * 12; const want = 4 * s.balancingSide(p, 'freezer') * (1 + s.marketBonus(p)); assert.ok(before <= a0 && Math.abs(got - want) < want * 0.05, `${got} vs ${want}`);
+});
+
+test('the technologies of the late 2020s pay as their cards say', () => {
+  const s = fresh(); const p = s.companies[0]; while (s.year < 2027) { p.cash = 20_000_000; s.step(); }
+  const T = 'T04'; const est = (a: D.AssetType) => s.estimateByProduct(T, a, p); const was = { ev: est('ev').tariff!, freezer: est('freezer').tariff!, trade: est('battery').trade!, fast: est('battery').fast!, bonus: s.marketBonus(p) };
+  p.research.done.push('v2g'); assert.ok(Math.abs(est('ev').tariff! - was.ev - D.ASSETS.ev.mw * D.ASSETS.ev.share * D.V2G_SIDE * D.balancingKrPerMwYear(2027)) < 1); assert.equal(est('freezer').tariff, was.freezer, 'only chargers');
+  p.research.done.push('gridForming'); for (const k of ['trade', 'fast'] as const) assert.ok(Math.abs(est('battery')[k]! - was[k] - D.MODULE_MW * D.STABILITY_KR) < 1, k);
+  const before = est('battery').trade!; p.research.done.push('agent'); assert.ok(est('battery').trade! > before); assert.ok(Math.abs(s.marketBonus(p) - was.bonus - D.AGENT_BONUS) < 1e-9);
+  // The month pays the batteries what the card promises.
+  p.holdings[T].battery = 4; p.holdings[T].ev = 0; p.research.done = p.research.done.filter((x) => x !== 'v2g'); assert.equal(s.balancingSide(p, 'battery') * 4, D.STABILITY_KR);
+});
+
+test('a project that would not be ready in time cannot be started', () => {
+  const s = fresh(); const p = s.companies[0]; const last = (D.END_YEAR + 1 - D.START_YEAR) * 8760; assert.ok(D.tooLate(last - 5 * 730, 6)); assert.ok(!D.tooLate(last - 7 * 730, 6));
+  while (s.year < D.END_YEAR || s.month < 7) { p.cash = 20_000_000; s.step(); } assert.equal(s.act(p, { type: 'research', id: 'agent' }), false);
 });
 
 test('a save with technologies that were merged keeps what they gave', () => {

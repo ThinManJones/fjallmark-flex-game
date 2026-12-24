@@ -25,6 +25,9 @@ export function labFact(sim: Simulation, c: Company, id: D.ResearchId): string {
     case 'optimizer': { const m = loadsIn(c, ['fast', 'local', 'conditional']); return m ? loc`${mw(m)} of yours would earn both` : loc('None of your sites serve these yet'); }
     case 'cloud': { const n = count(D.CLOUD.assets); return n ? loc`You have signed ${n} of these so far` : loc('You have signed none of these yet'); }
     case 'twoWay': { const p = last?.fast ?? 0; return p >= 500 ? loc`The reserve paid you ${kr(p)} last year` : loc('The reserve paid you nothing last year'); }
+    case 'v2g': { const n = count(['ev']); return n ? loc`You run ${n} EV charger ${n === 1 ? 'cluster' : 'clusters'}` : loc('You have no EV chargers yet'); }
+    case 'gridForming': { const n = count(['battery']); return n ? loc`You run ${mw(n * D.MODULE_MW)} of batteries` : loc('You run no batteries yet'); }
+    case 'agent': { const p = last?.arbitrage ?? 0; return p >= 500 ? loc`Trading paid you ${kr(p)} last year` : loc('Trading paid you nothing last year'); }
     default: return '';
   }
 }

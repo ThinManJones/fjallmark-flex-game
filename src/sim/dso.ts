@@ -244,7 +244,7 @@ function newRequest(sim: Simulation, u: UtilityState): void {
     const pull = (x: TownState): number => (map && next(x) + G.REQUESTS.mw[0] * 4 <= roomOf(u, x) ? GRID_TECH_EFFECT.roomPull : 1);
     const weights = sim.towns.map((x) => x.spec.peakMw * (1 + 20 * x.spec.growth) * pull(x)); let x = r.next() * weights.reduce((a, b) => a + b, 0);
     t = sim.towns[weights.findIndex((w) => (x -= w) < 0)] ?? sim.towns[0];
-    mw = between(r, R.mw); real = r.next() < (map ? GRID_TECH_EFFECT.realShare : R.realShare); patience = Math.round(between(r, R.patience));
+    mw = between(r, R.mw) * (has(u, 'hubs') ? GRID_TECH_EFFECT.hubMw : 1); real = r.next() < (map ? GRID_TECH_EFFECT.realShare : R.realShare); patience = Math.round(between(r, R.patience));
   }
   keepRng(u, r);
   const q: BigRequest = { id: u.requests.length + 1, year: sim.year, town: t.spec.id, mw: Math.round(mw * 10) / 10, real, patience, status: 'waiting', ...(map ? { mapped: true } : {}) };
@@ -654,7 +654,7 @@ export const playerGrid: GridOperator = {
       const m = memberOf(u, 'flexdev')!; const was = m.town!; m.town = thinTown(sim, u);
       if (m.town !== was) { const name = (id: string): string => sim.towns.find((t) => t.spec.id === id)!.spec.name; news(sim, 'market', loc`Task force: ${m.name} has asked everyone in ${name(was)} and goes on to ${name(m.town)}.`); }
     }
-    spend(u, 'reinvest', u.rab / G.GRID.lifeYears / 12);
+    spend(u, 'reinvest', (u.rab / G.GRID.lifeYears / 12) * (has(u, 'renewal') ? GRID_TECH_EFFECT.renewal : 1));
     spend(u, 'interest', (Math.max(0, u.debt) * interestOf(u, sim.year)) / 12);
     // Paid in equal parts over the months left, also when it was ordered late in a year or rushed.
     for (const p of u.projects) { const m = (p.cost - p.spent) / Math.max(1, (p.readyYear - sim.year) * 12 - sim.month); p.spent += m; spend(u, 'capex', m); }
@@ -733,7 +733,7 @@ function storms(sim: Simulation, u: UtilityState): void {
     const hours = K.hours * ((u.tiredUntil ?? 0) > sim.hour ? G.OVERTIME.tiredHours : 1) * (due ? between(r, F.hours) : S.hours[0] + (S.hours[1] - S.hours[0]) * Math.pow(r.next(), 3)) * G.CREWS[u.crews].outage * (perkOf(u).storm ?? 1) * (has(u, 'selfheal') ? GRID_TECH_EFFECT.stormHours : 1) * (1 - powerOf(u, 'automation'));
     if (!hit.length) { keepRng(u, r); news(sim, 'grid', loc`${K.name} over ${struck.map((t) => t.spec.name).join(', ')}. The lines are underground, and nobody notices.`); return; }
     let out = 0; let minutes = 0;
-    for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share) * K.share; out += c; minutes += c * hours * 60; }
+    for (const t of hit) { const c = townCustomers(sim, t) * between(r, S.share) * K.share * (has(u, 'islands') ? GRID_TECH_EFFECT.stormReach : 1); out += c; minutes += c * hours * 60; }
     u.minutes += minutes;
     spend(u, 'storms', price(u, S.repairKrPerTown) * hit.length);
     const comp = hours > S.compensateAfterHours ? out * S.compensationKr : 0;

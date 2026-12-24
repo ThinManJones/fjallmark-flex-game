@@ -438,11 +438,18 @@ test('dso: a game saved with one research project at a time carries on', () => {
   upgradeUtility(u, sim); assert.equal(u.research!.runs.length, 1); until(sim, 2012, 3); assert.deepEqual(u.research, { done: ['switches', 'sensors'], runs: [] });
 });
 
-test('dso: the control room has room for six of the nine projects, and an older game keeps the ones it has', () => {
-  const sim = newGridGame(2); until(sim, 2019, 1); const u = sim.utility!; u.research = { done: ['switches', 'selfheal', 'sensors', 'rating', 'model'], runs: [] };
-  assert.ok(dsoAct(sim, { type: 'research', id: 'map' })); const items = dsoView(sim)!.research.items; for (const id of ['drones', 'forecast', 'control']) assert.equal(items.find((x) => x.id === id)!.block, NO_ROOM);
-  assert.equal(items.find((x) => x.id === 'map')!.block, 'Under way'); assert.ok(!dsoAct(sim, { type: 'research', id: 'drones' }));
-  u.research = { done: [...GRID_TECH_IDS], runs: [] }; const back = loadGame(saveGame(sim)).sim.utility!; assert.equal(back.research!.done.length, 9);
+test('dso: the control room has room for seven of the twelve projects, and an older game keeps the ones it has', () => {
+  const sim = newGridGame(2); until(sim, 2019, 1); const u = sim.utility!; u.research = { done: ['switches', 'selfheal', 'sensors', 'rating', 'model', 'drones'], runs: [] };
+  assert.ok(dsoAct(sim, { type: 'research', id: 'map' })); const items = dsoView(sim)!.research.items; for (const id of ['islands', 'forecast', 'control']) assert.equal(items.find((x) => x.id === id)!.block, NO_ROOM);
+  assert.equal(items.find((x) => x.id === 'map')!.block, 'Under way'); assert.ok(!dsoAct(sim, { type: 'research', id: 'forecast' }));
+  u.research = { done: [...GRID_TECH_IDS], runs: [] }; const back = loadGame(saveGame(sim)).sim.utility!; assert.equal(back.research!.done.length, GRID_TECH_IDS.length);
+});
+
+test('dso: the projects of the 2020s change what their cards say', () => {
+  const run = (done: string[]) => { const sim = newGridGame(2); until(sim, 2023, 0); const u = sim.utility!; u.research = { done: done as never, runs: [] }; const before = u.cur.reinvest; until(sim, 2023, 11); return { u, renewed: u.cur.reinvest - before }; };
+  const plain = run([]), all = run(['islands', 'renewal', 'hubs']);
+  assert.ok(Math.abs(all.renewed / plain.renewed - 0.92) < 0.005, 'renewal by condition'); assert.ok(all.u.minutes < plain.u.minutes, 'island operation');
+  const mw = (x: typeof plain) => x.u.requests.filter((q) => q.year === 2023).map((q) => q.mw); assert.ok(mw(plain).length && mw(all).length === mw(plain).length); mw(plain).forEach((m, i) => assert.ok(Math.abs(mw(all)[i] - m * 0.8) < 0.11, `${mw(all)} ${mw(plain)}`));
 });
 
 test('dso: the closest companies answer whoever leads the table, each only so many times, and it moves the table', () => {

@@ -1,4 +1,4 @@
-// Research for the grid company: nine projects in three chains, paid when they start. Each changes one thing for good.
+// Research for the grid company: twelve projects in three chains, paid when they start. Each changes one thing for good.
 // Consultants run one at a time; the task force (dsoForce.ts) runs more beside it.
 import { loc } from '../i18n/i18n.ts';
 import * as D from './data.ts';
@@ -6,7 +6,7 @@ import { leaderFor, monthsFor } from './dsoForce.ts';
 import type { UtilityState } from './dso.ts';
 import type { Simulation } from './sim.ts';
 
-export type GridTech = 'switches' | 'selfheal' | 'drones' | 'sensors' | 'rating' | 'forecast' | 'model' | 'map' | 'control';
+export type GridTech = 'switches' | 'selfheal' | 'drones' | 'sensors' | 'rating' | 'forecast' | 'model' | 'map' | 'control' | 'islands' | 'renewal' | 'hubs';
 export interface GridTechSpec { name: string; about: string; effect: string; /** What the news says when it is in use. */ done: string; cost: number; months: number; from: number; needs?: GridTech[] }
 /** The size of each effect. */
 export const GRID_TECH_EFFECT = {
@@ -15,6 +15,7 @@ export const GRID_TECH_EFFECT = {
   /** Extra load every transformer carries. */ rating: 0.05, /** Extra work done by each MW of flexibility secured for the winter. */ forecast: 0.25,
   /** Years off a larger transformer's delivery. */ planYears: 1, /** Share of big customers that are serious, and how much likelier they are to ask where there is room. */ realShare: 0.65, roomPull: 2,
   /** The most of a transformer that may be on flexible agreements. */ flexShare: 0.4,
+  /** Share of customers a storm still reaches, of the yearly renewal still needed, and of the power a new big customer still asks for. */ stormReach: 0.7, renewal: 0.92, hubMw: 0.8,
 };
 const E = GRID_TECH_EFFECT; const pct = (x: number): string => `${Math.round(x * 100)}%`;
 export const GRID_TECH: Record<GridTech, GridTechSpec> = {
@@ -27,9 +28,12 @@ export const GRID_TECH: Record<GridTech, GridTechSpec> = {
   drones: { name: loc('Drone inspections'), about: loc('Drones fly along the lines and a computer looks through the pictures for bad poles and leaning trees.'), effect: loc`Fewer trips on foot and by helicopter: running costs are ${pct(1 - E.opex)} lower.`, done: loc`Running costs are ${pct(1 - E.opex)} lower.`, cost: 20_000_000, months: 8, from: 2017, needs: ['selfheal'] },
   forecast: { name: loc('Load forecasts'), about: loc('Weather, prices and sensors together tell you which hour will be the worst, so you call on flexibility just then.'), effect: loc`Each MW of flexibility bought for the winter, hydro too, does the work of ${1 + E.forecast} MW.`, done: loc`From next winter each MW of flexibility does the work of ${1 + E.forecast} MW.`, cost: 15_000_000, months: 8, from: 2018, needs: ['rating'] },
   control: { name: loc('Direct control'), about: loc('The control room can turn down customers with flexible agreements itself, second by second.'), effect: loc`Up to ${pct(E.flexShare)} of a transformer may be on flexible agreements, not just a quarter.`, done: loc`Up to ${pct(E.flexShare)} of a transformer may be on flexible agreements.`, cost: 15_000_000, months: 8, from: 2018, needs: ['map'] },
+  islands: { name: loc('Island operation'), about: loc('Batteries, solar roofs and small hydro keep a part of town running on its own while the line to it is down.'), effect: loc`When a storm cuts the line, parts of the town run on: ${pct(1 - E.stormReach)} fewer customers lose power.`, done: loc`Storms put out the lights for ${pct(1 - E.stormReach)} fewer customers.`, cost: 40_000_000, months: 12, from: 2021, needs: ['drones'] },
+  renewal: { name: loc('Renewal by condition'), about: loc('Ten years of sensor data show what is really worn out, so sound poles and cables stay up instead of being changed by age.'), effect: loc`You replace what is worn, not what is old: yearly renewal costs ${pct(1 - E.renewal)} less.`, done: loc`Yearly renewal costs ${pct(1 - E.renewal)} less.`, cost: 25_000_000, months: 9, from: 2022, needs: ['forecast'] },
+  hubs: { name: loc('Energy hubs'), about: loc('Neighbouring factories, depots and data halls share batteries and take turns at the peak, behind one connection.'), effect: loc`Big customers share batteries and take turns: new ones ask for ${pct(1 - E.hubMw)} less power.`, done: loc`New big customers ask for ${pct(1 - E.hubMw)} less power.`, cost: 25_000_000, months: 10, from: 2022, needs: ['control'] },
 };
-/** How many of the nine your control room and your people can run: which ones is your choice. */
-export const GRID_ROOM = 6;
+/** How many of the twelve your control room and your people can run: which ones is your choice. */
+export const GRID_ROOM = 7;
 export const NO_ROOM = loc('No place left');
 export const GRID_TECH_IDS = Object.keys(GRID_TECH) as GridTech[];
 export interface GridRun { id: GridTech; startHour: number; readyHour: number; /** Led by someone on the task force, not by consultants. */ led?: boolean }
@@ -41,7 +45,7 @@ export const placesTaken = (u: UtilityState): number => (u.research?.done.length
 export function techBlock(sim: Simulation, u: UtilityState, id: GridTech): string {
   const T = GRID_TECH[id]; const runs = u.research?.runs ?? []; if (!T) return loc('Unknown'); const led = !!leaderFor(u, id);
   const missing = (T.needs ?? []).filter((x) => !has(u, x));
-  return u.bankrupt ? loc('Bankrupt') : has(u, id) ? loc('In use') : runs.some((x) => x.id === id) ? loc('Under way') : placesTaken(u) >= GRID_ROOM ? NO_ROOM : sim.year < T.from ? loc`From ${T.from}` : missing.length ? loc`Needs ${missing.map((x) => GRID_TECH[x].name).join(loc(' and '))}` : !led && runs.some((x) => !x.led) ? loc('Consultants are busy') : sim.hour + monthsFor(u, id) * 730 >= (D.END_YEAR + 1 - D.START_YEAR) * 8760 ? loc('Too late to finish') : '';
+  return u.bankrupt ? loc('Bankrupt') : has(u, id) ? loc('In use') : runs.some((x) => x.id === id) ? loc('Under way') : placesTaken(u) >= GRID_ROOM ? NO_ROOM : sim.year < T.from ? loc`From ${T.from}` : missing.length ? loc`Needs ${missing.map((x) => GRID_TECH[x].name).join(loc(' and '))}` : !led && runs.some((x) => !x.led) ? loc('Consultants are busy') : D.tooLate(sim.hour, monthsFor(u, id)) ? loc('Too late to finish') : '';
 }
 /** One project on the screen. */
 export interface GridTechView { id: GridTech; name: string; description: string; effect: string; cost: number; months: number; availableFrom: number; requires: GridTech[]; state: 'done' | 'active' | 'available' | 'needs' | 'future'; block: string; /** Who on the task force leads this row. */ lead?: string; run?: GridRun }

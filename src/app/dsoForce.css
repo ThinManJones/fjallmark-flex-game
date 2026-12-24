@@ -28,3 +28,5 @@
 #d-force .ri { width: 24px; height: 24px; display: grid; place-items: center; box-sizing: border-box; border-radius: 50%; border: 1.5px solid currentColor; color: #7f918a; } #d-force .ri svg { width: 14px; height: 14px; } #d-force .ri.available { color: var(--paper); } #d-force .ri.active { color: var(--amber); } #d-force .ri.done { color: var(--green); }
 /* Swedish names are longer: on the narrowest screens with labels the buttons close up around their icons. */
 @media (min-width: 1361px) and (max-width: 1439px) { html:lang(sv) body.role-dso #topbar .nav button.dso { padding: 0 4px; gap: 3px; } html:lang(sv) body.role-dso #topbar .nav button.dso .ico { width: 12px; height: 12px; } }
+/* Four projects to a row: small enough that the words beside them fit too. */
+#d-force .frow small { margin-right: 6px; } #d-force .frow .ri { flex: none; width: 18px; height: 18px; } #d-force .frow .ri svg { width: 12px; height: 12px; } #d-force .frow i { flex: none; width: 3px; } #d-force .frow u { margin-left: 4px; }

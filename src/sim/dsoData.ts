@@ -115,7 +115,7 @@ export const PEERS = {
   names: ['Västkustens Nät', 'Norrdalens Elnät', 'Sjöbygdens Energi', 'Kustbandets Nät', 'Älvdalsnätet'],
   /** Mean and spread of value created for the owners over the whole run (kr), average bill per customer (kr/yr),
    * minutes without power per customer and year, share of wanted load left waiting. */
-  value: [1_550_000_000, 150_000_000], bill: [2_380, 40], saidi: [110, 20], queue: [0.035, 0.015],
+  value: [1_620_000_000, 150_000_000], bill: [2_380, 40], saidi: [110, 20], queue: [0.035, 0.015],
   /** Points per dimension: 25 for the peer average plus this many for each spread better, within 0 to 50. */
   pointsPerSpread: 10,
 };

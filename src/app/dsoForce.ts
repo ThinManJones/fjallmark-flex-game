@@ -38,7 +38,7 @@ export function forceSheet(g: DsoView, armed: string, townName: (id: string) => 
   return loc`<h2>${icon('team')}Task force</h2>
     <div class="fbar"><span class="fdesks">${Array.from({ length: n }, (_, i) => `<i class="${i < f.taken ? 'on' : i < f.desks ? '' : 'shut'}"></i>`).join('')}</span><b>${f.taken} of ${f.desks} desks taken</b><span>${f.moreIn ? loc`A fourth desk opens when ${f.moreIn} more research project${f.moreIn === 1 ? ' is' : 's are'} in use.` : loc('Room for one of each kind.')}</span><span class="fpay">Pay <b>${f.pay ? pay({ salary: f.pay } as ForceMember) : loc('nothing yet')}</b></span></div>
     <div class="fcols">${f.list.map((d) => `<section class="${d.member ? 'taken' : ''}"><header><span class="medal">${icon(FORCE[d.role].icon)}</span><b>${FORCE[d.role].label}</b></header><p class="about">${esc(FORCE[d.role].about)}</p>${rowStrip(g, d)}${d.member ? seated(d, d.member, armed, townName, when, ready, g.localOpen) : `<div class="foffers">${d.offers.map((m) => offer(d, m)).join('')}</div>`}</section>`).join('')}</div>
-    <div class="fine">The three small icons are the research row each desk leads: those projects go faster, and run beside what consultants do. New people offer themselves every January.</div>`;
+    <div class="fine">The small icons are the research row each desk leads: those projects go faster, and run beside what consultants do. New people offer themselves every January.</div>`;
 }
 /** The research row a desk leads, as the three projects in it. */
 function rowStrip(g: DsoView, d: ForceDesk): string {
