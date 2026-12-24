@@ -45,6 +45,7 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     const { name: _name, ...grid } = st.utility ?? {}; for (const part of [st.events, st.tenders, me?.goals, me?.incidents, me?.outcome, ...Object.values(grid)]) translateTexts(part, tr);
   }
   const fresh = newGame(Number((f.state as { seed?: number }).seed) || 1, undefined, f.meta.name, f.meta.difficulty, Number((f.state as { mapSeed?: number }).mapSeed) || 0);
+  const freshWater = fresh.water;
   const target = fresh as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(f.state)) {
     const now = target[k];
@@ -62,6 +63,8 @@ export function loadGame(json: string): { sim: Simulation; meta: SaveMeta } {
     }
     target[k] = v;
   }
+  // The water is drawn for the whole run: a save from when the run ended sooner gets the years it lacks, the same ones a new game would.
+  const water = f.state.water as number[] | undefined; if (water && water.length < freshWater.length) fresh.water = [...water, ...freshWater.slice(water.length)];
   // Saves from before battery modules held whole 1 MW batteries: each becomes four 0.25 MW modules.
   if (!(f.state as { batteryModules?: boolean }).batteryModules) {
     for (const c of fresh.companies) {

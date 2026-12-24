@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { type DsoCard, dsoAct, dsoLeague, dsoView, equity, newGridGame, damTowns, debtLimit, hydroNow, organicMw, playerGrid, promisedMw, queueMw, requestKind, upgradeUtility } from '../src/sim/dso.ts';
 import { GRID_TECH, GRID_TECH_IDS, NO_ROOM } from '../src/sim/dsoResearch.ts';
 import { PEER_MOVES, peerMoves } from '../src/sim/dsoPeers.ts';
+import * as D from '../src/sim/data.ts';
 import * as G from '../src/sim/dsoData.ts';
 import { loanHistory } from '../src/sim/dsoYears.ts';
 import { breakRisk, conditionOf, sizeCost } from '../src/sim/dsoTrafo.ts';
@@ -50,14 +51,14 @@ test('dso: a transformer joins the grid value when it is energised, and lets the
 test('dso: building everywhere at once on debt goes bankrupt; standing still leaves a queue', () => {
   const r = newGridGame(1); until(r, 2012, 1);
   for (const t of r.towns) dsoAct(r, { type: 'reinforce', town: t.spec.id });
-  until(r, 2027);
+  until(r, D.END_YEAR + 1);
   assert.ok(r.utility!.bankrupt, 'the lenders stop it');
   const idle = newGridGame(1); until(idle, 2024);
   assert.ok(queueMw(idle, idle.utility!) > 20, 'customers wait when nobody builds or buys flexibility');
 });
 
 test('dso: paper requests never connect; real ones do and add load', () => {
-  const sim = newGridGame(5); until(sim, 2027);
+  const sim = newGridGame(5); until(sim, D.END_YEAR + 1);
   const reqs = sim.utility!.requests;
   assert.ok(reqs.length > 20);
   assert.ok(reqs.every((q) => q.real || q.status !== 'connected'), 'paper never connects');
@@ -69,12 +70,12 @@ test('dso: a pilot opens local markets early; the league ranks you among five pe
   const sim = newGridGame(4); until(sim, 2016, 1);
   assert.ok(!sim.reformOpen('local'));
   assert.ok(dsoAct(sim, { type: 'pilot' })); assert.ok(sim.reformOpen('local')); assert.ok(!dsoAct(sim, { type: 'pilot' }));
-  until(sim, 2027);
+  until(sim, D.END_YEAR + 1);
   const league = dsoLeague(sim);
   assert.equal(league.length, 6); assert.equal(league.filter((r) => r.you).length, 1);
   const r = newGridGame(1); until(r, 2012, 1);
   for (const t of r.towns) dsoAct(r, { type: 'reinforce', town: t.spec.id });
-  until(r, 2027);
+  until(r, D.END_YEAR + 1);
   const l2 = dsoLeague(r); assert.ok(l2[l2.length - 1].you && l2[l2.length - 1].total === 0);
 });
 
@@ -267,7 +268,7 @@ test('dso: an open card never allows a second transformer in a town, or one that
   assert.ok(dsoAct(sim, { type: 'reinforce', town: c.town }));
   assert.ok(dsoView(sim)!.cards.find((x) => x.id === c.id)!.options.find((o) => o.key === 'cofund')!.block, 'the open card knows about the order');
   assert.ok(!dsoAct(sim, { type: 'answer', id: c.id, choice: 'cofund' })); assert.equal(u.projects.filter((p) => p.town === c.town).length, 1);
-  const late = newGridGame(5); until(late, 2026 - G.REINFORCE.leadYears, 1);
+  const late = newGridGame(5); until(late, D.END_YEAR - G.REINFORCE.leadYears, 1);
   assert.ok(!dsoAct(late, { type: 'reinforce', town: 'T08' }), 'ready only after the end');
 });
 
@@ -332,7 +333,7 @@ test('dso: transformers age; a new one comes in three sizes, and a refurbishment
   assert.ok(dsoAct(sim, { type: 'reinforce', town: old.spec.id, size: 'same' })); assert.ok(dsoAct(sim, { type: 'reinforce', town: other.spec.id, size: 'big' }));
   until(sim, 2014, 1); assert.equal(old.limitMw, l1); assert.equal(u.trafo[old.spec.id].built, 2014); assert.ok(!u.trafo[old.spec.id].refurbished);
   until(sim, 2016, 1); assert.ok(Math.abs(other.limitMw - l2 * 1.6) < 1e-9); assert.equal(u.trafo[other.spec.id].built, 2016);
-  const v = dsoView(sim)!.towns.find((t) => t.id === other.spec.id)!.trafo; assert.equal(v.sizes.length, 3); assert.equal(v.wanted.length, 11); assert.equal(v.condition, 'sound');
+  const v = dsoView(sim)!.towns.find((t) => t.id === other.spec.id)!.trafo; assert.equal(v.sizes.length, 3); assert.equal(v.wanted.length, D.END_YEAR - 2016 + 1); assert.equal(v.condition, 'sound');
 });
 
 test('dso: an old transformer breaks down; you repair it, hire one, or replace it for good', () => {

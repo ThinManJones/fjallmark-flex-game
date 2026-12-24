@@ -2,7 +2,7 @@
 import { LANG, LOCALE, loc, nth } from '../i18n/i18n.ts';
 import type { Snapshot } from './protocol.ts';
 import { esc, icon, money as small } from './ui.ts';
-import { DIFFICULTY, type Difficulty } from '../sim/data.ts';
+import { DIFFICULTY, END_YEAR, type Difficulty } from '../sim/data.ts';
 
 export interface Score { name: string; value: number; mw: number; year: number; end: 'finished' | 'sold' | 'bankrupt'; rank: number; of: number; at: number; level?: Difficulty; /** Missing for a flexibility company. */ role?: 'dso'; /** The regulator's points, for a grid company. */ points?: number }
 const money = (kr: number): string => (Math.abs(kr) >= 1e8 ? loc`${Math.round(kr / 1e6).toLocaleString(LOCALE)} Mkr` : small(kr)).replace('-', '−');
@@ -32,7 +32,7 @@ export function createScores(): { record(s: Snapshot): void; reset(level?: Diffi
     root.innerHTML = loc`<div class="sheet"><button class="x" data-close aria-label="Close">${icon('x')}</button><h2>${icon('rivals')}High scores</h2>
       <div class="kinds">${medal(!dso, 'fsp', 'bolt', loc('Flexibility companies'))}${medal(dso, 'dso', 'lensLoading', loc('Grid companies'))}</div>
       <div class="note">${dso ? loc('The regulator\'s points at the end of each run: value created, bills, outages and the queue.') : loc('Company value at the end of each run you played yourself.')} ${stored ? loc('Kept in this browser.') : loc('This browser does not allow saving, so the list lasts until the page is closed.')}</div>
-      <div class="slist">${list.length ? loc`<table class="scores"><tr><th></th><th class="l">Company</th><th class="l">Level</th><th>${dso ? loc('Points') : loc('Value')}</th><th>${dso ? loc('Value created') : loc('Portfolio')}</th><th class="l">Ending</th><th class="l">Played</th></tr>${rows}</table>` : loc`<div class="note">No finished runs yet. A run is listed when it reaches the end of 2026${dso ? '' : loc(', is taken over,')} or goes bankrupt.</div>`}</div></div>`;
+      <div class="slist">${list.length ? loc`<table class="scores"><tr><th></th><th class="l">Company</th><th class="l">Level</th><th>${dso ? loc('Points') : loc('Value')}</th><th>${dso ? loc('Value created') : loc('Portfolio')}</th><th class="l">Ending</th><th class="l">Played</th></tr>${rows}</table>` : loc`<div class="note">No finished runs yet. A run is listed when it reaches the end of ${END_YEAR}${dso ? '' : loc(', is taken over,')} or goes bankrupt.</div>`}</div></div>`;
   };
   root.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement; const k = t.closest<HTMLElement>('[data-kind]'); if (k) { dso = k.dataset.kind === 'dso'; paint(); return; } if (t === root || t.closest('[data-close]')) { isOpen = false; paint(); } });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) { isOpen = false; paint(); } });

@@ -1,5 +1,6 @@
 // End-of-run report: how the game went, shown once when the timeline ends or the company is sold. Owns its own modal element and styles.
 import { loc, nth } from '../i18n/i18n.ts';
+import { END_YEAR, START_YEAR } from '../sim/data.ts';
 import './summary.css';
 import type { Snapshot } from './protocol.ts';
 import { gridSummary } from './dsoSummary.ts';
@@ -29,7 +30,7 @@ function facts(s: Snapshot): Facts {
 function title(s: Snapshot, f: Facts): { title: string; verdict: string } {
   const me = s.companies[0]; const e = s.ending;
   if (e?.kind === 'sold') return { title: loc('Sold'), verdict: loc`You sold the company to ${esc(e.buyer ?? loc('a rival'))}${e.price ? loc` for ${money(e.price)}` : ''} in ${s.year}. The run ends here.` };
-  if (me.bankrupt) return { title: loc('Bankrupt'), verdict: loc('The company did not survive to the end of 2026.') };
+  if (me.bankrupt) return { title: loc('Bankrupt'), verdict: loc`The company did not survive to the end of ${END_YEAR}.` };
   const t = f.rank === 1 ? (me.value > 30e6 ? loc('Market leader') : me.value > 10e6 ? loc('Leading aggregator') : me.value > 0 ? loc('First among the small') : loc('Last one standing')) : me.value > 15e6 ? loc('Solid aggregator') : me.value > 3e6 ? loc('Steady business') : me.value > 0 ? loc('Survivor') : loc('In the red');
   const place = f.rank === 1 ? loc`You finish first of ${s.companies.length} companies` : loc`You finish ${ORDINAL[f.rank - 1] ?? nth(f.rank)} of ${s.companies.length} companies`;
   return { title: t, verdict: loc`${place}: the company is worth ${money(me.value)}, with ${money(f.cash)} in the bank.` };
@@ -78,7 +79,7 @@ function render(s: Snapshot): string {
   const mine = (s.player.research?.done ?? []).length;
   const takeovers = st.takeovers ?? [];
   return loc`<div class="sheet run">
-    <div class="hero"><small>${s.ending?.kind === 'sold' ? `Fjällmark, ${s.year}` : loc('Fjällmark, 2012 to 2026')}</small><h2>${tt}</h2><p>${verdict}</p></div>
+    <div class="hero"><small>${s.ending?.kind === 'sold' ? `Fjällmark, ${s.year}` : loc`Fjällmark, ${START_YEAR} to ${END_YEAR}`}</small><h2>${tt}</h2><p>${verdict}</p></div>
     <div class="figs">${kv(loc('Cash at the end'), money(f.cash), f.cash < 0 ? 'neg' : '')}${kv(loc('Result over the run'), signed(f.net), f.net < 0 ? 'neg' : 'pos')}${f.years.length ? kv(loc('Best year'), `${f.best} · ${signed(f.byYear[f.best])}`) + kv(loc('Worst year'), `${f.worst} · ${signed(f.byYear[f.worst])}`, f.byYear[f.worst] < 0 ? 'neg' : '') : ''}${kv(loc('Portfolio at the end'), loc`${me.mw.toFixed(1)} MW · ${me.sites} sites`)}${kv(loc('Largest portfolio'), loc`${Math.max(st.peakMw ?? 0, me.mw).toFixed(1)} MW`)}</div>
     <div class="cols"><div><h3>Cash at each year end</h3>${chart(s, f)}
       <h3>What shaped this run</h3><div class="story">${story(s, f)}</div></div>

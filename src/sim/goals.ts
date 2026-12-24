@@ -53,6 +53,9 @@ export const GOALS: Spec[] = [
   { id: 'first', title: loc('Lead the league'), text: loc('Be the most valuable company in the region on the first of a month.'), unit: 'flag', target: 1, months: 36, reward: 700_000, eligible: (s) => s.year >= 2014 && s.companies.filter((x) => s.active(x)).length > 1, measure: (s, c) => (rank(s, c) === 1 ? 1 : 0) },
   { id: 'cond', title: loc('Sign a conditional agreement'), text: loc('Put a group under a conditional agreement where the grid is strained.'), unit: 'MW', target: 0.1, months: 18, reward: 400_000, eligible: (s) => s.reformOpen('conditional'), measure: (_s, c) => D.TOWNS.reduce((n, t) => n + D.ASSET_TYPES.reduce((m, a) => m + (c.assign[t.id][a] === 'conditional' ? c.holdings[t.id][a] * D.ASSETS[a].mw : 0), 0), 0) },
   { id: 'mw80', title: loc('Hold 80 MW'), text: loc('The largest portfolio the region has seen. The board will remember it.'), unit: 'MW', target: 80, months: 36, reward: 900_000, after: ['mw50'], measure: (s, c) => s.totalMw(c) },
+  { id: 'projects3', title: loc('Own three big projects'), text: loc('Ferries, turbines, steel: hold a stake in three big projects at the same time.'), unit: 'n', target: 3, months: 30, reward: 800_000, eligible: (s) => s.year >= 2026, measure: (_s, c) => c.ventures?.length ?? 0 },
+  { id: 'markets10', title: loc('Earn 10 Mkr from markets in a year'), text: loc('Reserves, local markets and trading together: 10 Mkr in one calendar year, now that everybody else sells there too.'), unit: 'kr', target: 10_000_000, months: 'year', reward: 900_000, eligible: (s) => s.year >= 2026, after: ['markets3'], measure: (s, c) => MARKETS.reduce((n, k) => n + led(c, s.year, k), 0) },
+  { id: 'value150', title: loc('Be worth 150 Mkr'), text: loc('Cash, customers, batteries and projects together: a company worth 150 Mkr.'), unit: 'kr', target: 150_000_000, months: 36, reward: 1_000_000, eligible: (s) => s.year >= 2026, after: ['first'], measure: (s, c) => s.companyValue(c) },
 ];
 const SPEC = new Map(GOALS.map((g) => [g.id, g]));
 
@@ -81,6 +84,8 @@ function open(s: Simulation, c: Company, spec: Spec): Goal {
   if (spec.id === 'clean') { g.winterYear = s.year; g.mark = led(c, s.year, 'penalties'); g.deadline = (s.year + 1) * 12 + 1; }
   if (spec.id === 'fast') g.mark = sinceSet(s, c, { ...g, mark: 0 }, ['fast']);
   if (spec.id === 'profit') g.deadline = s.year * 12 + 11;
+  // No deadline after the run is over.
+  g.deadline = Math.min(g.deadline, D.END_YEAR * 12 + 11);
   return g;
 }
 
