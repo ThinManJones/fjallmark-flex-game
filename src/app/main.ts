@@ -68,7 +68,7 @@ const LENSES: [Lens, string, string, string, [string, string]][] = [
 const TOWN_PANEL_W = 360;
 // David: the town pane can be tucked away and brought back when needed. The choice sticks between towns and sessions.
 const PANE_KEY = 'fjallmark.townpane.hidden';
-let paneHidden = localStorage.getItem(PANE_KEY) === '1';
+let paneHidden = (() => { try { return localStorage.getItem(PANE_KEY) === '1'; } catch { return false; } })();
 const paneW = (): number => (paneHidden ? 0 : TOWN_PANEL_W);
 const CHEV = (d: string) => `<svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function paintPaneTab(): void {
@@ -79,7 +79,7 @@ function paintPaneTab(): void {
   if (tab.innerHTML !== html) tab.innerHTML = html;
   tab.title = paneHidden ? loc`Show the ${name} pane` : loc('Hide the town pane');
 }
-function setPane(hide: boolean): void { paneHidden = hide; localStorage.setItem(PANE_KEY, hide ? '1' : '0'); paintPaneTab(); if (!hide && map?.selected) map.focus(map.selected, TOWN_PANEL_W); }
+function setPane(hide: boolean): void { paneHidden = hide; try { localStorage.setItem(PANE_KEY, hide ? '1' : '0'); } catch { /* storage blocked: remembered for this page only */ } paintPaneTab(); if (!hide && map?.selected) map.focus(map.selected, TOWN_PANEL_W); }
 const LENS_ICON: Record<Lens, string> = { loading: 'lensLoading', price: 'lensPrice', potential: 'lensPotential', value: 'lensValue', queue: 'bolt', contracts: 'lensContracts' };
 const navIcon = icon;
 const SPEED_TIPS: Record<number, string> = { 0: loc('Pause (space or 1)'), 24: loc('One day per second (2)'), 168: loc('One week per second (3)'), 720: loc('One month per second (4)'), 4380: loc('Half a year per second (5)') };
