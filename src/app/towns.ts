@@ -12,13 +12,14 @@ export function createTowns(el: HTMLElement, onPick: (id?: string) => void): { u
   // David: the list is rarely needed and costs map room on small screens, so it folds to a thin rail and back. The choice is kept.
   const FOLD_KEY = 'fjallmark.townlist.hidden';
   const fold = (hide: boolean): void => {
-    localStorage.setItem(FOLD_KEY, hide ? '1' : '0'); document.getElementById('app')?.classList.toggle('towns-hidden', hide);
+    try { localStorage.setItem(FOLD_KEY, hide ? '1' : '0'); } catch { /* storage blocked: remembered for this page only */ }
+    document.getElementById('app')?.classList.toggle('towns-hidden', hide);
     window.dispatchEvent(new Event('resize')); // the map canvas follows its box only on resize
   };
   const CHEV = (d: string) => `<svg class="chev" viewBox="0 0 10 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   el.innerHTML = loc`<button class="tl-rail" data-fold="0" title="Show the town list">${CHEV('M3 2l5 6-5 6')}${icon('town')}<span>Towns</span></button><div class="pane-head"><h2>${icon('town')}Towns<button class="tl-fold" data-fold="1" title="Hide the town list for more map">${CHEV('M7 2L2 8l5 6')}</button></h2><div class="sortm" id="town-sort"><span class="cap" id="sort-cap"></span>${SORTS.map(([k, l, t]) => loc`<button class="medal sm" data-sort="${k}" title="${l}: ${t}" aria-label="Sort: ${l}">${medalSvg(MEDAL_ICONS[k])}</button>`).join('')}</div></div><div class="town-list" id="town-list"></div>`;
   const list = el.querySelector<HTMLElement>('#town-list')!;
-  document.getElementById('app')?.classList.toggle('towns-hidden', localStorage.getItem(FOLD_KEY) === '1');
+  try { document.getElementById('app')?.classList.toggle('towns-hidden', localStorage.getItem(FOLD_KEY) === '1'); } catch { /* storage blocked: the list stays open */ }
   // pointerdown, not click: rows are redrawn while the game runs.
   el.addEventListener('pointerdown', (e) => {
     const t = e.target as HTMLElement; const f = t.closest<HTMLElement>('[data-fold]'); if (f) { fold(f.dataset.fold === '1'); return; }
